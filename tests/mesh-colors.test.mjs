@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { meshColors, contrastRatio, fitToText, MIN_CONTRAST } from '../MeshColors.js';
+
+const data = JSON.parse(readFileSync(new URL('../artist_data.json', import.meta.url), 'utf8'));
+const themes = Object.entries(data).flatMap(([artist, entry]) =>
+  Object.entries(entry.themes || {}).map(([key, theme]) => [`${artist}/${key}`, theme]));
+
+test('every theme gets four backdrop colours the text reads on', () => {
+  assert.ok(themes.length > 0, 'no themes found');
+  for (const [name, theme] of themes) {
+    const colours = meshColors(theme);
+    assert.equal(colours.length, 4, name);
+    for (const c of colours) {
+      assert.match(c, /^#[0-9a-f]{6}$/, `${name}: ${c}`);
+      assert.ok(contrastRatio(c, theme.textColor) >= MIN_CONTRAST,
+        `${name}: ${c} on ${theme.textColor} is ${contrastRatio(c, theme.textColor).toFixed(2)}`);
+    }
+  }
+});
+
+test('a colour that already reads is kept, one that does not is moved', () => {
+  assert.equal(fitToText('#000000', '#ffffff'), '#000000');
+  const moved = fitToText('#9acde1', '#ffffff');
+  assert.notEqual(moved, '#9acde1');
+  assert.ok(contrastRatio(moved, '#ffffff') >= MIN_CONTRAST);
+  const lighter = fitToText('#333355', '#111111');
+  assert.ok(contrastRatio(lighter, '#111111') >= MIN_CONTRAST);
+});
+
+test('a theme can list its own backdrop colours', () => {
+  const theme = { backgroundColor: '#101010', textColor: '#ffffff', buttonColor: '#404040', buttonHoverColor: '#303030',
+    meshColors: ['#200000', '#002000', '#000020', '#202000'] };
+  assert.deepEqual(meshColors(theme), ['#200000', '#002000', '#000020', '#202000']);
+});
+
+test('the page colour under the backdrop reads with the text for every theme', async () => {
+  const { pageColor } = await import('../MeshColors.js');
+  for (const [name, theme] of themes) {
+    const c = pageColor(theme);
+    assert.ok(contrastRatio(c, theme.textColor) >= MIN_CONTRAST, `${name}: ${c} on ${theme.textColor}`);
+  }
+});
+
+// The fields fade into each other and into the page, mixed in sRGB, so the
+// blends need to read too, not only the solid colours.
+test('blends of the page colour and the fields read with the text', async () => {
+  const { pageColor } = await import('../MeshColors.js');
+  const mix = (a, b, t) => '#' + [1, 3, 5].map(i =>
+    Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t)
+      .toString(16).padStart(2, '0')).join('');
+  for (const [name, theme] of themes) {
+    const colours = [pageColor(theme), ...meshColors(theme)];
+    for (const a of colours) for (const b of colours) for (const t of [0.25, 0.5, 0.75]) {
+      const c = mix(a, b, t);
+      assert.ok(contrastRatio(c, theme.textColor) >= MIN_CONTRAST, `${name}: blend ${c} of ${a} and ${b}`);
+    }
+  }
+});
+
+test('fitting picks the direction the text needs', () => {
+  for (const [bg, text] of [['#808000', '#ffff00'], ['#777777', '#ffffff'], ['#777777', '#000000'], ['#8a8a8a', '#808080']]) {
+    const c = fitToText(bg, text);
+    assert.ok(contrastRatio(c, text) >= MIN_CONTRAST || ['#000000', '#ffffff'].includes(c), `${bg} on ${text}: ${c}`);
+  }
+  assert.ok(contrastRatio(fitToText('#808000', '#ffff00'), '#ffff00') >= MIN_CONTRAST);
+  assert.ok(contrastRatio(fitToText('#777777', '#ffffff'), '#ffffff') >= MIN_CONTRAST);
+});
+
+test('a bad meshColors list is refused', () => {
+  const base = { backgroundColor: '#101010', textColor: '#ffffff', buttonColor: '#404040', buttonHoverColor: '#303030' };
+  assert.throws(() => meshColors({ ...base, meshColors: ['#200000'] }));
+  assert.throws(() => meshColors({ ...base, meshColors: ['red', '#002000', '#000020', '#202000'] }));
+});
