@@ -11,13 +11,15 @@ export const SORTERS = { MergeSorter, MergeInsertionSorter };
 /**
  * Sort `items` with `SorterClass`, answering every question so that items
  * earlier in `trueOrder` win. Returns the ranking and the questions asked.
+ * `onAsk(sorter)`, if given, runs as each question is shown.
  */
-export async function runSort(SorterClass, items, trueOrder = items) {
+export async function runSort(SorterClass, items, trueOrder = items, onAsk = null) {
   const rank = new Map(trueOrder.map((s, i) => [s, i]));
   const sorter = new SorterClass();
   let asked = 0;
   sorter.requestUserComparison = (a, b) => {
     asked++;
+    onAsk?.(sorter);
     return Promise.resolve({ selectedLeft: rank.get(a) < rank.get(b), type: 'decision' });
   };
   const origLog = console.log;
