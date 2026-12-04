@@ -19,23 +19,54 @@
 
 /* Variants */
 .action-button {
-  padding: 1em 2em;
+  width: 100%;
+  padding: 0.9em 2.5em;
+  margin: 1.5em 0 1em;
+  border-radius: 999px;
+  font-size: 1em;
+  font-weight: 700;
+}
+
+.action-button.scale-hover:hover {
+  transform: scale(1.02);
+}
+
+/* Two song tiles with "or" between them */
+.choice-buttons {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0.75em;
+  align-items: stretch;
   margin: 1.5em 0;
 }
 
-.choice-buttons {
-  display: flex;
-  align-items: center;
-  justify-content: space-evenly;
-  margin: 3em auto;
+.choice-buttons::before {
+  content: "or";
+  order: 1;
+  align-self: center;
+  font-size: 0.9em;
+  opacity: 0.6;
+}
+
+#btnB {
+  order: 2;
 }
 
 .choice-button {
-  padding: 0.5em;
-  min-width: 12em;
-  max-width: 12em;
-  min-height: 4em;
-  margin: 0 2em;
+  min-width: 0;
+  min-height: 7em;
+  margin: 0;
+  padding: 1em;
+  border-radius: 16px;
+  font-size: 1.3em;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  box-shadow: 0 4px 0 var(--button-hover-color);
+  transition: background-color var(--transition-speed) ease, transform 0.15s ease;
+}
+
+.choice-button.scale-hover:hover {
+  transform: translateY(-2px);
 }
 
 .small-button {
@@ -47,7 +78,8 @@
 .select-container {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
+  margin-bottom: 1em;
 }
 
 .slider-label {
@@ -56,26 +88,29 @@
 }
 
 .song-list-select {
-  padding: 0.75em;
-  margin-bottom: 0.5em;
+  padding: 0.8em 1em;
   width: 100%;
-  max-width: 60%;
+  border-radius: var(--tile-radius);
+  font-size: 1em;
 }
 
 /* Sliders */
 .slider-container {
-  margin: 1em auto;
-  width: fit-content;
+  margin: 1em 0 0;
+  padding-top: 0.75em;
+  border-top: 1px solid var(--line-color);
 }
 
 /* Toggle‑rows */
 .toggle-row {
   display: flex;
-  margin: 0.5em auto;
+  align-items: center;
+  margin: 0.5em 0;
   text-align: left;
 }
 
 .switch {
+  flex: none;
   position: relative;
   height: 1.125em;
   width: 2.25em;
@@ -178,16 +213,19 @@
 }
 
 /* Responsive styles */
+html.sans-font .choice-button {
+  font-size: 1.1em;
+  font-weight: 700;
+}
+
 @media (max-width: 450px) {
-  .choice-buttons {
-    justify-content: space-evenly;
-    margin: 3em auto;
+  .choice-button {
+    font-size: 1.1em;
+    padding: 0.75em;
   }
 
-  .choice-button {
-    margin: 0 auto;
-    min-width: 40%;
-    max-width: 45%;
+  html.sans-font .choice-button {
+    font-size: 1em;
   }
 }
 
@@ -198,4 +236,8 @@
     background-color: var(--button-color);
     transform: none !important;
   }
+}
+.button:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
 }

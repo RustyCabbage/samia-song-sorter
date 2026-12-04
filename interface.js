@@ -16,6 +16,7 @@ const DOM = (() => {
     startButton: "startButton",
     shuffleToggle: "shuffleToggle",
     mergeTypeToggle: "mergeTypeToggle",
+    sansFontToggle: "sansFontToggle",
 
     // Sorting interface
     sortingInterface: "sortingInterface",
@@ -118,6 +119,17 @@ function applyTheme() {
     root.setProperty(prop, val);
   }
   faviconManager.setFavicon(state.themeCache[songListId]['--background-color'], state.themeCache[songListId]['--button-color']);
+}
+
+// Font choice: serif titles and song names by default, sans-serif on request.
+// The saved choice is applied by a small script in index.html before paint.
+function setSansFont(useSans) {
+  document.documentElement.classList.toggle('sans-font', useSans);
+  try {
+    localStorage.setItem('fontStyle', useSans ? 'sans' : 'serif');
+  } catch (e) {
+    // Storage can be blocked; the choice then lasts until the page closes
+  }
 }
 
 function applySongCount() {
@@ -261,6 +273,7 @@ const eventHandlers = {
     },
     shuffleToggle: (e) => state.shouldShuffle = e.target.checked,
     mergeTypeToggle: (e) => state.shouldMergeInsert = e.target.checked,
+    sansFontToggle: (e) => setSansFont(e.target.checked),
     cleanPrefsToggle: (e) => state.useCleanPrefs = e.target.checked,
     resultsCleanPrefsToggle: (e) => state.useCleanPrefs = e.target.checked
   }
@@ -362,6 +375,7 @@ function resetInterface() {
 function initializeApp() {
   state.shouldShuffle = DOM.shuffleToggle.checked;
   state.shouldMergeInsert = DOM.mergeTypeToggle.checked;
+  DOM.sansFontToggle.checked = document.documentElement.classList.contains('sans-font');
   state.useCleanPrefs = DOM.cleanPrefsToggle.checked;
 
   showInterface("selection");

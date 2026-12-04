@@ -11,6 +11,12 @@
   <link rel="icon" href="images/favicon-32x32.png" type="image/png">
 
   <link rel="modulepreload" href="interface.js">
+  <script>
+    // Apply the saved font choice before the page paints
+    try {
+      if (localStorage.getItem('fontStyle') === 'sans') document.documentElement.classList.add('sans-font');
+    } catch (e) {}
+  </script>
 </head>
 <body class="centered-container">
 <header>
@@ -19,14 +25,14 @@
 
 <!-- Selection Interface -->
 <section id="selectionInterface" aria-live="polite">
-  <b>Choose an Artist to Rank:</b>
+  <label class="field-label" for="artistSelector">Choose an Artist to Rank:</label>
   <div class="select-container">
     <select id="artistSelector" class="button song-list-select" name="artistList" aria-label="Artist selection">
       <!-- Options will be populated by JavaScript -->
     </select>
   </div>
 
-  <b>Choose a Song List to Rank:</b>
+  <label class="field-label" for="listSelector">Choose a Song List to Rank:</label>
   <div class="select-container">
     <select id="listSelector" class="button song-list-select" name="songList" aria-label="Song list selection">
       <!-- Options will be populated by JavaScript -->
@@ -60,6 +66,13 @@
               </span>
       </label>
     </div>
+    <div class="toggle-row">
+      <label class="switch">
+        <input type="checkbox" id="sansFontToggle" class="slider-toggle">
+        <span class="slider"></span>
+      </label>
+      <label for="sansFontToggle" id="sansFontLabel" class="slider-label">Use a sans-serif font</label>
+    </div>
   </div>
 </section>
 
@@ -67,8 +80,11 @@
 <section id="sortingInterface" aria-live="polite" hidden>
   <h2 class="section-title list-name">List Name</h2>
   <h3 class="section-subtitle">Which song do you prefer?</h3>
-  <div id="progress" class="progress-indicator" aria-live="polite"></div>
-  <div id="comparison" class="comparison-text" aria-live="polite"></div>
+  <div class="progress-row">
+    <div id="progress" class="progress-indicator" aria-live="polite"></div>
+    <div id="comparison" class="comparison-text" aria-live="polite"></div>
+  </div>
+  <progress id="progressBar" class="progress-bar" max="100" value="0" aria-label="Progress"></progress>
   <div id="choices" class="choice-buttons">
     <button id="btnA" class="button choice-button scale-hover" aria-label="Choose song A"></button>
     <button id="btnB" class="button choice-button scale-hover" aria-label="Choose song B"></button>
