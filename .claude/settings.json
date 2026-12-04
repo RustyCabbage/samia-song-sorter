@@ -4,7 +4,6 @@
       "Bash(npm run check:*)",
       "Bash(npm test:*)",
       "Bash(node scripts/check.mjs:*)",
-      "Bash(node --test:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",

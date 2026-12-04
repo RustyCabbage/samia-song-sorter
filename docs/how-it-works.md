@@ -14,7 +14,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | `artist_data.json` | Song names and colour themes per artist and album |
 | `sorter/BaseSorter.js` | Shared sorter logic: asks the user, records decisions, infers known answers by transitivity, progress text |
 | `sorter/MergeInsertionSorter.js` | Ford-Johnson merge-insertion sort, the fewest-comparisons option |
-| `sorter/MergeSorter.js` | Plain merge sort, the default |
+| `sorter/MergeSorter.js` | Plain merge sort, used when the merge-insertion toggle is off (it is on by default) |
 | `sorter/SongSorterFactory.js` | Picks the sorter from the toggle and exposes one API to the page |
 | `GraphUtils.js` | Transitive closure and reduction over decisions, used for inference and for clean exports |
 | `ImportExportManager.js` | Copy decisions or rankings to the clipboard, and import earlier decisions |
@@ -30,7 +30,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 
 ## Tests
 
-`npm run check` runs syntax and JSON checks, the docs lint and `node --test tests/`. `tests/sorter-harness.mjs` runs the real sorter classes in Node by stubbing `document` and `requestAnimationFrame`, and answers each question from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions asked never exceed the worst case.
+`npm run check` runs syntax and JSON checks, the docs lint and every `tests/*.test.mjs` file. `tests/sorter-harness.mjs` runs the real sorter classes in Node by stubbing `document` and `requestAnimationFrame`, and answers each question from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions asked never exceed the worst case.
 
 ## Known issues
 
@@ -40,3 +40,4 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 
 - No browser test of the page itself (Playwright is available in cloud sessions).
 - Import and export parsing has no tests.
+- The harness replaces `requestUserComparison`, so the question queue, `handleOption`, progress display and the import path (`checkCurrentComparison`) are not exercised. `doComparison` and inference run for real.

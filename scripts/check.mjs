@@ -3,9 +3,10 @@
 // CI runs the same command. Prints one line per step; shows output only on failure.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'images']);
 
 function walk(dir, out = []) {
@@ -13,7 +14,7 @@ function walk(dir, out = []) {
     if (SKIP_DIRS.has(name)) continue;
     const p = join(dir, name);
     if (statSync(p).isDirectory()) walk(p, out);
-    else out.push(relative(ROOT, p));
+    else out.push(relative(ROOT, p).split(sep).join('/'));
   }
   return out;
 }
@@ -86,7 +87,8 @@ step('tests', () => {
   const r = spawnSync(process.execPath, ['--test', ...tests], { encoding: 'utf8', cwd: ROOT });
   if (r.status === 0) return [];
   const out = (r.stdout + r.stderr).split('\n');
-  return out.filter(l => /^not ok|error:|expected|actual|# (pass|fail)/.test(l.trim())).slice(0, 40);
+  const lines = out.filter(l => /^not ok|error:|expected|actual|# (pass|fail)/.test(l.trim())).slice(0, 40);
+  return [`test run exited with ${r.status ?? r.error ?? r.signal}`, ...lines];
 });
 
 console.log(failed ? `\n${failed} step(s) failed` : '\nall checks passed');

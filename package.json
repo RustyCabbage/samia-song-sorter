@@ -5,7 +5,7 @@
   "description": "Static song-ranking site served by GitHub Pages. No build step and no dependencies.",
   "scripts": {
     "check": "node scripts/check.mjs",
-    "test": "node --test tests/"
+    "test": "node --test tests/*.test.mjs"
   },
   "engines": {
     "node": ">=22"
