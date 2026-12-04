@@ -69,6 +69,53 @@
   transform: translateY(-2px);
 }
 
+/* Focus mode: several open questions as smaller rows */
+.batch-note {
+  margin: 1em 0 0.4em;
+  font-size: 0.9em;
+  text-align: center;
+  opacity: 0.75;
+}
+
+.pair-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  margin: 0.5em 0 1.5em;
+  padding: 0;
+  list-style: none;
+}
+
+.pair-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0.5em;
+  align-items: stretch;
+}
+
+.pair-row .or {
+  align-self: center;
+  font-size: 0.8em;
+  opacity: 0.6;
+}
+
+.pair-row .choice-button {
+  min-height: 2.8em;
+  padding: 0.45em 0.7em;
+  border-radius: 12px;
+  font-size: 1em;
+  box-shadow: 0 3px 0 var(--button-hover-color);
+}
+
+.pair-row.answered .choice-button {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.pair-row.answered .picked {
+  opacity: 1;
+}
+
 .small-button {
   padding: 0.5em 1em;
   margin: 0;
@@ -240,4 +287,10 @@ html.sans-font .choice-button {
 .button:focus-visible {
   outline: 2px solid var(--text-color);
   outline-offset: 2px;
+}
+
+/* The grid and flex rules above would otherwise override the hidden attribute */
+.choice-buttons[hidden],
+.pair-list[hidden] {
+  display: none;
 }

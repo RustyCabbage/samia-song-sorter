@@ -16,6 +16,7 @@ const DOM = (() => {
     startButton: "startButton",
     shuffleToggle: "shuffleToggle",
     mergeTypeToggle: "mergeTypeToggle",
+    focusModeToggle: "focusModeToggle",
     sansFontToggle: "sansFontToggle",
 
     // Sorting interface
@@ -24,6 +25,9 @@ const DOM = (() => {
     comparison: "comparison",
     btnA: "btnA",
     btnB: "btnB",
+    choices: "choices",
+    batchNote: "batchNote",
+    pairList: "pairList",
     copyDecisionsButton: "copyDecisionsButton",
     importDecisionsButton: "importDecisionsButton",
     cleanPrefsToggle: "cleanPrefsToggle",
@@ -62,6 +66,7 @@ const state = (() => {
     currentArtist: null,
     shouldShuffle: false,
     shouldMergeInsert: false,
+    focusMode: true,
     useCleanPrefs: false,
     themeCache: {},
     currentThemeId: null,
@@ -297,6 +302,7 @@ const eventHandlers = {
     },
     shuffleToggle: (e) => state.shouldShuffle = e.target.checked,
     mergeTypeToggle: (e) => state.shouldMergeInsert = e.target.checked,
+    focusModeToggle: (e) => state.focusMode = e.target.checked,
     sansFontToggle: (e) => setSansFont(e.target.checked),
     cleanPrefsToggle: (e) => state.useCleanPrefs = e.target.checked,
     resultsCleanPrefsToggle: (e) => state.useCleanPrefs = e.target.checked
@@ -323,6 +329,7 @@ function setupEventListeners() {
   }
 
   window.addEventListener('resize', tooltipManager.handleResize);
+  DOM.pairList.addEventListener('click', answerFromList);
 }
 
 // Interface management
@@ -341,6 +348,60 @@ function showInterface(type) {
   requestAnimationFrame(tooltipManager.positionAllTooltips);
 }
 
+// Focus mode: every question that doesn't wait on another answer, up to this many
+const FOCUS_MODE_MAX = 10;
+
+function renderOpenQuestions(shown, openCount) {
+  if (!state.focusMode) return;
+
+  // Keep rows that are still open so the list doesn't jump; add new ones at the end
+  const keep = new Set(shown.map(q => String(q.id)));
+  for (const row of [...DOM.pairList.children]) {
+    if (!keep.has(row.dataset.id)) row.remove();
+  }
+  const present = new Set([...DOM.pairList.children].map(row => row.dataset.id));
+  for (const q of shown) {
+    if (present.has(String(q.id))) continue;
+    const row = document.createElement('li');
+    row.className = 'pair-row';
+    row.dataset.id = q.id;
+    const or = document.createElement('span');
+    or.className = 'or';
+    or.textContent = 'or';
+    row.append(pairButton(q.songA, true), or, pairButton(q.songB, false));
+    DOM.pairList.append(row);
+  }
+
+  const waiting = openCount - shown.length;
+  let note;
+  if (shown.length === 1) {
+    note = waiting > 0 ? `1 question shown. ${waiting} more waiting.` : 'Your answer here decides the next question.';
+  } else {
+    note = `These ${shown.length} don't depend on each other. Answer in any order.`;
+    if (waiting > 0) note += ` ${waiting} more ${waiting === 1 ? 'is' : 'are'} waiting.`;
+  }
+  DOM.batchNote.textContent = note;
+}
+
+function pairButton(song, isLeft) {
+  const button = document.createElement('button');
+  button.className = 'button choice-button pair-button';
+  button.dataset.left = isLeft;
+  button.textContent = song;
+  return button;
+}
+
+function answerFromList(e) {
+  const button = e.target.closest('.pair-button');
+  if (!button) return;
+  const row = button.closest('.pair-row');
+  if (row.classList.contains('answered')) return;
+  row.classList.add('answered');
+  button.classList.add('picked');
+  button.blur();
+  songSorterFactory.handleOption(button.dataset.left === 'true', Number(row.dataset.id));
+}
+
 function startSortingProcess() {
   if (!state.currentSongList) {
     alert('Please select an artist and song list first.');
@@ -350,7 +411,13 @@ function startSortingProcess() {
   showInterface("sorting");
   document.getElementById("progressBar").value = 0;
   console.log(`Starting sorting with ${state.shouldMergeInsert ? 'merge-insertion' : 'merge'} algorithm`);
-  songSorterFactory.startSorting(state.currentSongList.songs, state.shouldShuffle, state.shouldMergeInsert)
+  DOM.choices.hidden = state.focusMode;
+  DOM.pairList.hidden = !state.focusMode;
+  DOM.batchNote.hidden = !state.focusMode;
+  DOM.pairList.replaceChildren();
+  songSorterFactory.startSorting(state.currentSongList.songs, state.shouldShuffle, state.shouldMergeInsert, {
+    showAll: state.focusMode, maxShown: FOCUS_MODE_MAX, onQueueChange: renderOpenQuestions
+  })
     .then(showResult);
 }
 
@@ -400,6 +467,7 @@ function resetInterface() {
 function initializeApp() {
   state.shouldShuffle = DOM.shuffleToggle.checked;
   state.shouldMergeInsert = DOM.mergeTypeToggle.checked;
+  state.focusMode = DOM.focusModeToggle.checked;
   DOM.sansFontToggle.checked = document.documentElement.classList.contains('sans-font');
   state.useCleanPrefs = DOM.cleanPrefsToggle.checked;
 

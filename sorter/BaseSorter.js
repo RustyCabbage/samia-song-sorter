@@ -242,9 +242,11 @@ export default class BaseSorter {
     this.DOM.progress.textContent = `Progress: ${progressPercentage}% sorted`;
     if (this.DOM.progressBar) this.DOM.progressBar.value = progressPercentage;
 
-    const comparisonText = (this.sortState.comparisons.bestCase === this.sortState.comparisons.worstCase)
-      ? `Comparison #${this.sortState.comparisons.completed + 1} of ${this.sortState.comparisons.bestCase}`
-      : `Comparison #${this.sortState.comparisons.completed + 1} of ${this.sortState.comparisons.bestCase} to ${this.sortState.comparisons.worstCase}`;
+    const {completed, bestCase, worstCase} = this.sortState.comparisons;
+    const total = bestCase === worstCase ? `${bestCase}` : `${bestCase} to ${worstCase}`;
+    const comparisonText = this.showAll
+      ? `${completed} answered of ${total}`
+      : `Comparison #${completed + 1} of ${total}`;
 
     if (this.DOM.comparison.textContent !== comparisonText) {
       this.DOM.comparison.textContent = comparisonText;

@@ -18,14 +18,21 @@ export class SongSorterFactory {
     return this.currentSorter;
   }
 
-  async startSorting(songs, shuffle = false, useMergeInsertion = false) {
+  /**
+   * `view.showAll` shows every open question (up to `view.maxShown`) at once;
+   * `view.onQueueChange(shown, openCount)` is called whenever they change.
+   */
+  async startSorting(songs, shuffle = false, useMergeInsertion = false, view = {}) {
     const sorter = this.createSorter(useMergeInsertion);
+    sorter.showAll = Boolean(view.showAll);
+    if (view.maxShown) sorter.maxShown = view.maxShown;
+    sorter.onQueueChange = view.onQueueChange ?? null;
     return await sorter.startSorting(songs, shuffle);
   }
 
-  handleOption(selectedLeft) {
+  handleOption(selectedLeft, id = null) {
     if (this.currentSorter) {
-      this.currentSorter.handleOption(selectedLeft);
+      this.currentSorter.handleOption(selectedLeft, id);
     }
   }
 
@@ -51,8 +58,8 @@ export const songSorterFactory = new SongSorterFactory();
 
 // Named exports for individual methods (maintains backward compatibility)
 export const createSorter = (useMergeInsertion = false) => songSorterFactory.createSorter(useMergeInsertion);
-export const startSorting = (songs, shuffle = false, useMergeInsertion = false) => songSorterFactory.startSorting(songs, shuffle, useMergeInsertion);
-export const handleOption = (selectedLeft) => songSorterFactory.handleOption(selectedLeft);
+export const startSorting = (songs, shuffle = false, useMergeInsertion = false, view = {}) => songSorterFactory.startSorting(songs, shuffle, useMergeInsertion, view);
+export const handleOption = (selectedLeft, id = null) => songSorterFactory.handleOption(selectedLeft, id);
 export const getDecisionHistory = () => songSorterFactory.getDecisionHistory();
 export const addImportedDecision = (decision) => songSorterFactory.addImportedDecision(decision);
 export const checkCurrentComparison = () => songSorterFactory.checkCurrentComparison();

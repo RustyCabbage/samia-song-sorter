@@ -43,6 +43,8 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 - `calculateWorstCase` and `calculateBestCase` set the starting "Comparison #x of a to b" range. `MergeInsertionSorter.calculateWorstCase` matches Ford-Johnson's known worst case (OEIS A001768) for 1 to 42 songs.
 - During a merge-insertion sort, each binary-search insertion first counts as the range the starting formulas assume for it. Before each of its questions, and once when it ends, that range is swapped for the exact range still possible (a search over s songs takes floor(log2(s + 1)) or ceil(log2(s + 1)) more questions). So the range always holds the real final count, only narrows, and closes on it when the sort ends.
 - There are no ties by design.
+- Every question that does not wait on another answer is open at once. Merge sort runs all its merges at the same time, and each merge passes songs on as soon as it places them, so a merge in the next round can ask about the top songs of its two lists early. Ford-Johnson asks each pairing as soon as both songs are known, including pairings of winners in deeper rounds; its insertions stay one at a time, since each answer picks the next question. The questions asked are the same whatever order they are answered in (`tests/open-questions.test.mjs`).
+- Focus mode (on by default) shows up to 10 open questions as rows, oldest first, with a note saying how many more are waiting. Answering a row removes it and the next waiting question joins the bottom. With focus mode off, the page shows the oldest open question as two big buttons, as before. Open questions live in `compareQueue` with an id; `handleOption(selectedLeft, id)` answers one, and an import answers every open question it settles.
 
 ## Tests
 
@@ -56,4 +58,4 @@ None.
 
 - No browser test of the page itself (Playwright is available in cloud sessions).
 - Import and export parsing has no tests.
-- The harness replaces `requestUserComparison`, so the question queue, `handleOption`, progress display and the import path (`checkCurrentComparison`) are not exercised. `doComparison` and inference run for real.
+- `runSort` in the harness replaces `requestUserComparison`; `runQueued` goes through the real question queue and `handleOption`, answering open questions in a chosen order. `doComparison` and inference run for real.
