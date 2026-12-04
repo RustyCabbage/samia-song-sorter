@@ -38,34 +38,6 @@ class FaviconManager {
     this.link.href = this.canvas.toDataURL();
   }
 
-  // If you have actual image files per theme, use this instead
-  setFaviconFromImage(imageUrl) {
-    const img = new Image();
-
-    img.onload = () => {
-      this.ctx.clearRect(0, 0, this.size, this.size);
-      this.ctx.drawImage(img, 0, 0, this.size, this.size);
-
-      if (!this.link) {
-        this.link = document.querySelector("link[rel~='icon']");
-        if (!this.link) {
-          this.link = document.createElement('link');
-          this.link.rel = 'icon';
-          document.head.appendChild(this.link);
-        }
-      }
-
-      this.link.type = 'image/x-icon';
-      this.link.href = this.canvas.toDataURL();
-    };
-
-    img.onerror = () => {
-      console.error('Failed to load favicon image:', imageUrl);
-    };
-
-    img.src = imageUrl;
-  }
-
   reset() {
     // Reset to default favicon
     if (this.link) {
