@@ -1,0 +1,29 @@
+name: check
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # Drafts are skipped; the thread marks the PR ready once, when done.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    # Concurrency sits on the job so a skipped draft run cannot cancel a real one.
+    concurrency:
+      group: check-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check.mjs
