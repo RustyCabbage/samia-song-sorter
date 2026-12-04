@@ -25,9 +25,6 @@ export function computeTransitiveClosure(history) {
   const nodes = Array.from(allNodes);
   const nodeCount = nodes.length;
 
-  //console.log(`Transitive Closure Nodes (${nodeCount}): ` + [...allNodes].map((value, index) => `${index+1}: ${value}`).join(", "));
-  //console.log(`Direct Edges: ` + [...directEdgeSet].map((value, index) => `${index+1}: ${value}`).join(", "));
-
   if (nodeCount <= 1) return [...history];
 
   const nodeToIndex = new Map();
@@ -81,7 +78,6 @@ export function computeTransitiveClosure(history) {
       }
     }
   }
-  //console.log(`Transitive Closure size: ${allPreferences.length}`);
   return allPreferences;
 }
 
@@ -257,11 +253,3 @@ export function topologicalSortPreferences(preferences) {
 
   return sortedPreferences;
 }
-
-export const GraphUtils = {
-  computeTransitiveClosure,
-  computeTransitiveReduction,
-  topologicalSortPreferences,
-};
-
-export default GraphUtils;
