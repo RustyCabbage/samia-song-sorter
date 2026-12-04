@@ -1,0 +1,69 @@
+/* Album backdrop: soft colour fields drifting behind the page, with grain.
+   Built only from the five theme colours, so every album gets one. */
+:root {
+  /* interface.js sets --mesh-1 to --mesh-4 per theme (MeshColors.js);
+     these are fallbacks */
+  --mesh-1: var(--button-color);
+  --mesh-2: var(--button-hover-color);
+  --mesh-3: var(--button-color);
+  --mesh-4: var(--button-hover-color);
+  /* The page colour, made darker or lighter where the text would not read
+     on it; the cards are mixed from it too */
+  --page-color: var(--background-color);
+  --surface-color: color-mix(in srgb, var(--text-color) 7%, var(--page-color));
+  /* How much of each colour field shows over the page colour */
+  --mesh-strength: 100%;
+}
+
+/* Let the colour show a little through each screen's card */
+#selectionInterface:not([hidden]),
+#sortingInterface:not([hidden]),
+#resultsInterface:not([hidden]) {
+  background-color: color-mix(in srgb, var(--surface-color) 82%, transparent);
+}
+
+body.centered-container { background-color: transparent; }
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: var(--page-color);
+  transition: background-color 0.6s;
+}
+
+.backdrop span {
+  position: absolute;
+  width: 90vmax;
+  height: 90vmax;
+  border-radius: 50%;
+  will-change: transform;
+  animation: drift 38s ease-in-out infinite alternate;
+}
+
+.backdrop span:nth-child(1) { background: radial-gradient(closest-side, color-mix(in srgb, var(--mesh-1) var(--mesh-strength), var(--page-color)) 30%, transparent 72%); top: -35vmax; left: -30vmax; }
+.backdrop span:nth-child(2) { background: radial-gradient(closest-side, color-mix(in srgb, var(--mesh-2) var(--mesh-strength), var(--page-color)) 30%, transparent 72%); bottom: -40vmax; right: -30vmax; animation-duration: 46s; animation-delay: -12s; }
+.backdrop span:nth-child(3) { background: radial-gradient(closest-side, color-mix(in srgb, var(--mesh-3) var(--mesh-strength), var(--page-color)) 30%, transparent 72%); top: 20vh; right: -45vmax; animation-duration: 54s; animation-delay: -30s; }
+.backdrop span:nth-child(4) { background: radial-gradient(closest-side, color-mix(in srgb, var(--mesh-4) var(--mesh-strength), var(--page-color)) 30%, transparent 72%); bottom: -30vmax; left: -40vmax; animation-duration: 42s; animation-delay: -20s; }
+
+/* Grain: SVG noise tiled over the colour, fixed so it does not swim */
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.22;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.6 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes drift {
+  0%   { transform: translate(0, 0) rotate(0deg) scale(1); }
+  50%  { transform: translate(14vmax, 8vmax) rotate(40deg) scale(1.15); }
+  100% { transform: translate(-6vmax, 16vmax) rotate(-25deg) scale(0.95); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop span { animation: none; }
+}

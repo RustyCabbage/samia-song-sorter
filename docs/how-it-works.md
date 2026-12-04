@@ -9,6 +9,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | File | Role |
 |---|---|
 | `index.html`, `styles/` | Page and styles. Each screen sits on one card. Colours come from the album theme (five variables set by `interface.js`); the card and line colours are mixed from those with `color-mix()`. The album name and progress bar use `--accent-color`: the button colour when its contrast with the page is 3 or more, otherwise the text colour. Titles, song buttons, the ranking and the decision history use a serif font (`--display-font`); the "Sans-serif" switch adds `sans-font` to `<html>`, saved in `localStorage` as `fontStyle` and applied by an inline script in `<head>` before paint |
+| `styles/backdrop.css`, `MeshColors.js` | The moving backdrop: four soft colour fields (`--mesh-1` to `--mesh-4`) drift behind the page under a fixed grain layer, and stay still under `prefers-reduced-motion`. `MeshColors.js` takes the fields from the button colours and two hue-shifted neighbours, or from a theme's own `meshColors` list of 4 colours if it has one, then moves each lighter or darker (same hue) until the text colour has a contrast ratio of at least 4.5 on it. The cards are 82% opaque so the colour shows through. Written from scratch: Spicy Lyrics, which inspired it, is AGPL |
 | `interface.js` | Wires the DOM: list selection, the two choice buttons, results, toggles |
 | `SongListFactory.js` | Builds every sortable list (one per album, plus hand-built discography lists) from `artist_data.json` |
 | `artist_data.json` | Song names and colour themes per artist and album |
@@ -32,7 +33,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 - A new artist, or one in the data whose line is missing or commented out (such as `other`), gets an `addArtistToRepo` line in `SongListFactory.js`, with `displayName` when the key cannot spell the name. A list name that the key cannot spell is set in the album name map, replacing any earlier entry for that key.
 - List keys are shared by every artist on the site, so a key already used by another artist is refused, and so are keys ending in `_discography` (the hand-built lists use those ids). Keys may hold letters, numbers, `_`, `&`, `!`, `?`, `.` and `-`.
 - Files with CRLF line endings (a Windows checkout) keep them. Relative `--file` and `--html` paths are read from the folder the command was typed in.
-- A new list gets a starting theme from the colours Spotify picks from the cover. Existing themes are kept.
+- A new list gets a starting theme from the colours Spotify picks from the cover. Existing themes are kept. A theme can also take a `meshColors` list of 4 colours (for example from `images/album_art_decomposition.R`) to set the backdrop by hand.
 - Artists with a hand-built discography list need the new songs added to it by hand; the script says so.
 - Embed pages show at most 100 songs of a playlist. If Spotify changes the page, the script stops with an error and `--file` still works.
 
