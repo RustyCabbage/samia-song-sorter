@@ -1,0 +1,38 @@
+# How it works
+
+As of 2026-12-04.
+
+## Shape
+
+A static site with no build step and no runtime dependencies. GitHub Pages serves `main` as is, so a merge to `main` is live within a minute or two. `index.html` loads `interface.js` as an ES module, and everything else is imported from there.
+
+| File | Role |
+|---|---|
+| `index.html`, `styles/` | Page and styles |
+| `interface.js` | Wires the DOM: list selection, the two choice buttons, results, toggles |
+| `SongListFactory.js` | Builds every sortable list (one per album, plus hand-built discography lists) from `artist_data.json` |
+| `artist_data.json` | Song names and colour themes per artist and album |
+| `sorter/BaseSorter.js` | Shared sorter logic: asks the user, records decisions, infers known answers by transitivity, progress text |
+| `sorter/MergeInsertionSorter.js` | Ford-Johnson merge-insertion sort, the fewest-comparisons option |
+| `sorter/MergeSorter.js` | Plain merge sort, the default |
+| `sorter/SongSorterFactory.js` | Picks the sorter from the toggle and exposes one API to the page |
+| `GraphUtils.js` | Transitive closure and reduction over decisions, used for inference and for clean exports |
+| `ImportExportManager.js` | Copy decisions or rankings to the clipboard, and import earlier decisions |
+| `FaviconManager.js`, `NotificationManager.js` | Favicon colour per theme; toast messages |
+| `images/album_art_decomposition.R` | Offline R script used to pick theme colours from album art |
+
+## Sorting
+
+- Songs are identified by name, so a name must not repeat within one list (`tests/artist-data.test.mjs` checks this).
+- Each answer is stored as `chosen > rejected`. Before asking, the sorter checks earlier answers and their transitive closure, so imported decisions can skip questions.
+- `calculateWorstCase` and `calculateBestCase` drive the "Comparison #x of a to b" text. `MergeInsertionSorter.calculateWorstCase` matches Ford-Johnson's known worst case (OEIS A001768) for 1 to 42 songs.
+- There are no ties by design.
+
+## Tests
+
+`npm run check` runs syntax and JSON checks, the docs lint and `node --test tests/`. `tests/sorter-harness.mjs` runs the real sorter classes in Node by stubbing `document` and `requestAnimationFrame`, and answers each question from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions asked never exceed the worst case.
+
+## Not covered yet
+
+- No browser test of the page itself (Playwright is available in cloud sessions).
+- Import and export parsing has no tests.

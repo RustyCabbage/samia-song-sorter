@@ -1,0 +1,13 @@
+{
+  "name": "samia-song-sorter",
+  "private": true,
+  "type": "module",
+  "description": "Static song-ranking site served by GitHub Pages. No build step and no dependencies.",
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "test": "node --test tests/"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
