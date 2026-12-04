@@ -162,13 +162,13 @@ function addArtistToRepo(repository, artistKey, config = {}) {
 }
 
 // Helper function to format artist names
-function formatArtistName(artistKey) {
+export function formatArtistName(artistKey) {
   // Convert snake_case to Title Case
   return artistKey.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
 }
 
 // Helper function to format album names
-function formatAlbumName(albumKey) {
+export function formatAlbumName(albumKey) {
   const albumMap = {
     'preBaby': 'Pre-Baby',
     'debut': 'Debut (Taylor Swift)',
