@@ -103,7 +103,9 @@
 
 .modal-content {
   background-color: var(--background-color);
-  border-radius: var(--border-radius);
+  background-image: linear-gradient(var(--surface-color), var(--surface-color));
+  border: 1px solid var(--line-color);
+  border-radius: var(--card-radius);
   padding: 1.5em;
   max-width: 80%;
   max-height: 80vh;
@@ -133,7 +135,9 @@
   background-color: var(--button-color);
   color: var(--button-text-color);
   border: none;
-  border-radius: var(--border-radius);
+  border-radius: var(--tile-radius);
+  padding: 0.75em;
+  box-sizing: border-box;
   resize: vertical;
 }
 
@@ -161,27 +165,90 @@
   font-weight: normal;
 }
 
-.results-container ol,
-.decision-table table {
+#resultsInterface h2 {
+  font-size: 1.35em;
+  font-weight: 400;
+  margin: 0 0 0.75em;
   text-align: left;
-  background-color: var(--button-color);
-  color: var(--button-text-color);
-  border-radius: var(--border-radius);
-  margin: 0 auto;
 }
 
+.results-container,
+.history-container {
+  text-align: left;
+}
+
+.history-container {
+  margin-top: 1.5em;
+}
+
+/* Ranking: one rounded row per song, number in a badge */
 .results-container ol {
-  padding: 0.5em 2.5em;
+  list-style: none;
+  counter-reset: rank;
+  padding: 0;
+  margin: 0 0 0.5em;
 }
 
 .results-container li {
+  counter-increment: rank;
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
   margin: 0.3em 0;
+  padding: 0.55em 0.75em;
+  border-radius: var(--tile-radius);
+  background-color: var(--line-color);
+}
+
+.results-container li::before {
+  content: counter(rank);
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 1.8em;
+  height: 1.8em;
+  padding: 0 0.2em;
+  box-sizing: border-box;
+  border-radius: 999px;
+  font-size: 0.85em;
+  font-weight: 700;
+  background-color: var(--button-color);
+  color: var(--button-text-color);
+}
+
+.results-container li {
+  font-size: 1.05em;
+}
+
+.results-container li:nth-child(-n+3) {
+  font-weight: 700;
+  font-size: 1.15em;
+}
+
+html.sans-font #resultsInterface h2 {
+  font-size: 1.2em;
+  font-weight: 700;
+}
+
+html.sans-font .results-container li {
+  font-size: 1em;
+}
+
+html.sans-font .results-container li:nth-child(-n+3) {
+  font-size: 1.05em;
 }
 
 .decision-table {
   overflow-x: auto;
   display: block;
-  border-radius: var(--border-radius);
+  border-radius: var(--tile-radius);
+  margin-bottom: 0.5em;
+}
+
+.decision-table table {
+  text-align: left;
+  background-color: var(--line-color);
+  color: var(--text-color);
 }
 
 .decision-table table {
@@ -199,13 +266,14 @@
 .decision-table th {
   padding: 0.75em 0.5em;
   text-align: left;
-  background-color: var(--button-hover-color);
+  background-color: var(--button-color);
+  color: var(--button-text-color);
   font-weight: bold;
 }
 
 .decision-table td {
   padding: 0.5em 0.3em;
-  border-bottom: 1px solid var(--button-hover-color);
+  border-bottom: 1px solid var(--line-color);
 }
 
 .decision-table tr:last-child td {

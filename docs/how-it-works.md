@@ -8,11 +8,11 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 
 | File | Role |
 |---|---|
-| `index.html`, `styles/` | Page and styles |
+| `index.html`, `styles/` | Page and styles. Each screen sits on one card. Colours come from the album theme (five variables set by `interface.js`); the card and line colours are mixed from those with `color-mix()`. The album name and progress bar use `--accent-color`: the button colour when its contrast with the page is 3 or more, otherwise the text colour. Titles, song buttons, the ranking and the decision history use a serif font (`--display-font`); the "Sans-serif" switch adds `sans-font` to `<html>`, saved in `localStorage` as `fontStyle` and applied by an inline script in `<head>` before paint |
 | `interface.js` | Wires the DOM: list selection, the two choice buttons, results, toggles |
 | `SongListFactory.js` | Builds every sortable list (one per album, plus hand-built discography lists) from `artist_data.json` |
 | `artist_data.json` | Song names and colour themes per artist and album |
-| `sorter/BaseSorter.js` | Shared sorter logic: asks the user, records decisions, infers known answers by transitivity, progress text |
+| `sorter/BaseSorter.js` | Shared sorter logic: asks the user, records decisions, infers known answers by transitivity, progress text and the `#progressBar` value |
 | `sorter/MergeInsertionSorter.js` | Ford-Johnson merge-insertion sort, the fewest-comparisons option |
 | `sorter/MergeSorter.js` | Plain merge sort, used when the merge-insertion toggle is off (it is on by default) |
 | `sorter/SongSorterFactory.js` | Picks the sorter from the toggle and exposes one API to the page |
@@ -31,7 +31,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 
 ## Tests
 
-`npm run check` runs syntax and JSON checks, the docs lint and every `tests/*.test.mjs` file. `tests/sorter-harness.mjs` runs the real sorter classes in Node by stubbing `document` and `requestAnimationFrame`, and answers each question from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions asked never exceed the worst case. `tests/progress-estimates.test.mjs` checks, for 1 to 60 songs and 12 seeded orders each, that the merge-insertion progress range holds the real count at every question, never widens, and ends with best case, worst case and questions asked equal.
+`npm run check` runs syntax and JSON checks, the docs lint and every `tests/*.test.mjs` file. `tests/sorter-harness.mjs` runs the real sorter classes in Node by stubbing `document` and `requestAnimationFrame`, and answers each question from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions asked never exceed the worst case. `tests/progress-bar.test.mjs` checks that the progress bar shows the same percent as the progress text. `tests/progress-estimates.test.mjs` checks, for 1 to 60 songs and 12 seeded orders each, that the merge-insertion progress range holds the real count at every question, never widens, and ends with best case, worst case and questions asked equal.
 
 ## Known issues
 

@@ -53,6 +53,7 @@ export default class BaseSorter {
 
     this.DOM = {
       progress: document.getElementById("progress"),
+      progressBar: document.getElementById("progressBar"),
       comparison: document.getElementById("comparison"),
       btnA: document.getElementById("btnA"),
       btnB: document.getElementById("btnB")
@@ -211,8 +212,10 @@ export default class BaseSorter {
    * Update the progress display
    */
   updateProgressDisplay() {
-    const progressPercentage = Math.round((this.sortState.comparisons.completed / this.sortState.comparisons.bestCase) * 100);
+    // Floor, so 100% only shows once the last answer is in
+    const progressPercentage = Math.floor((this.sortState.comparisons.completed / this.sortState.comparisons.bestCase) * 100);
     this.DOM.progress.textContent = `Progress: ${progressPercentage}% sorted`;
+    if (this.DOM.progressBar) this.DOM.progressBar.value = progressPercentage;
 
     const comparisonText = (this.sortState.comparisons.bestCase === this.sortState.comparisons.worstCase)
       ? `Comparison #${this.sortState.comparisons.completed + 1} of ${this.sortState.comparisons.bestCase}`
