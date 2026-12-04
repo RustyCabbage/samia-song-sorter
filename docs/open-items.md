@@ -14,4 +14,6 @@ Nothing.
 
 ## Ideas from the README todo list
 
-Listed in `todo.md`: Spotify or pasted song-list import, elapsed-time column in the decision history, undo, skip, restart mid-sort with a seeded shuffle.
+Listed in `todo.md`: elapsed-time column in the decision history, undo, skip, restart mid-sort with a seeded shuffle.
+
+Adding lists from Spotify links is done (`npm run add`). A paste-your-own-list box for visitors was mocked up and parked on 2026-12-04; the owner chose the owner-side script instead.
