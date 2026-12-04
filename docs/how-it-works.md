@@ -12,16 +12,17 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | `styles/backdrop.css`, `MeshColors.js` | The moving backdrop: four soft colour fields (`--mesh-1` to `--mesh-4`) drift behind the page under a fixed grey grain layer (SVG noise, overlay blend). They stay still under `prefers-reduced-motion`; at 600px wide or less only three fields show and they drift slower. `MeshColors.js` takes the fields from the button colours and two hue-shifted neighbours, or from a theme's own `meshColors` list of 4 hex colours (any other shape is refused and the plain button colours are used). Each colour keeps its hue and saturation and is moved lighter or darker, whichever is the smaller move, until the text colour reads on it: 4.5 for the page colour (`--page-color`) and 4.7 or more for the fields, raised per theme until every 25, 50 and 75% blend of page and fields also reaches 4.5. If no lightness gets there, black or white is used. The accent is checked against `--page-color`. The cards are 82% opaque so the colour shows through. Written from scratch: Spicy Lyrics, which inspired it, is AGPL |
 | `interface.js` | Wires the DOM: list selection, the two choice buttons, the focus-mode question rows, results, toggles |
 | `SongListFactory.js` | Builds every sortable list (one per album, plus hand-built discography lists) from `artist_data.json` |
-| `artist_data.json` | Song names and colour themes per artist and album |
+| `artist_data.json` | Song names per artist and list, a theme per list (`themes`) and one per artist (`theme`) |
 | `sorter/BaseSorter.js` | Shared sorter logic: asks the user, records decisions, infers known answers by transitivity, progress text and the `#progressBar` value |
 | `sorter/MergeInsertionSorter.js` | Ford-Johnson merge-insertion sort, the fewest-comparisons option |
 | `sorter/MergeSorter.js` | Plain merge sort, used when the merge-insertion toggle is off (it is on by default) |
 | `sorter/SongSorterFactory.js` | Picks the sorter from the toggle and exposes one API to the page |
 | `GraphUtils.js` | Transitive closure and reduction over decisions, used for inference and for clean exports |
-| `scripts/add-list.mjs` | Adds an album or playlist to `artist_data.json` from a Spotify link or a tracklist (`npm run add`) |
+| `scripts/add-list.mjs` | Adds an album or playlist to `artist_data.json` from a Spotify link or a tracklist, and sets themes from Spotify images (`npm run add`) |
+| `scripts/cover-theme.mjs`, `scripts/jpeg-thumb.mjs` | Turn a cover JPEG into a theme (see Themes below). The JPEG reader is written for this repo so there is no image dependency |
 | `ImportExportManager.js` | Copy decisions or rankings to the clipboard, and import earlier decisions |
 | `FaviconManager.js`, `NotificationManager.js` | Favicon colour per theme; toast messages |
-| `images/album_art_decomposition.R` | Offline R script used to pick theme colours from album art |
+| `images/album_art_decomposition.R` | Offline R script that was used to pick the old hand-made theme colours; no longer needed |
 
 ## Adding lists
 
@@ -33,9 +34,19 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 - A new artist, or one in the data whose line is missing or commented out (such as `other`), gets an `addArtistToRepo` line in `SongListFactory.js`, with `displayName` when the key cannot spell the name. A list name that the key cannot spell is set in the album name map, replacing any earlier entry for that key.
 - List keys are shared by every artist on the site, so a key already used by another artist is refused, and so are keys ending in `_discography` (the hand-built lists use those ids). Keys may hold letters, numbers, `_`, `&`, `!`, `?`, `.` and `-`.
 - Files with CRLF line endings (a Windows checkout) keep them. Relative `--file` and `--html` paths are read from the folder the command was typed in.
-- A new list gets a starting theme from the colours Spotify picks from the cover. Existing themes are kept. A theme can also take a `meshColors` list of 4 colours (for example from `images/album_art_decomposition.R`) to set the backdrop by hand.
+- A new list gets its theme from its cover (see Themes). `--replace` replaces the theme too; `--theme-only` redoes only the theme of an existing list (`--key` names it when the key is not made from the album name). An artist link (`npm run add -- "<artist link>"`) sets the artist's theme from their photo and changes no songs. `--image` reads a saved JPEG instead of fetching the cover.
 - Artists with a hand-built discography list need the new songs added to it by hand; the script says so.
 - Embed pages show at most 100 songs of a playlist. If Spotify changes the page, the script stops with an error and `--file` still works.
+
+## Themes
+
+Every theme comes from a Spotify image, not by hand. `npm run add` reads the image link from the embed page (the size closest to 300 pixels), fetches it from Spotify's image servers and builds the theme in `scripts/cover-theme.mjs`:
+
+1. `jpeg-thumb.mjs` reads one colour per 8x8 block from the JPEG (the block average, from the DC coefficient), for baseline and progressive files.
+2. The block colours are grouped into up to 6 colours by k-means, started from colours spread by brightness so the result is the same each run. Groups closer than 12 (RGB distance) are merged.
+3. The page colour is the biggest group. The text is a cover colour with contrast 7 or more on the page, else near-white or near-black tinted with the page. The button is the most colourful group at least 50 away from the page. Hover is the button moved 18% to black or white; button text is whichever of text, page, near-white and near-black reads best on the button. `meshColors` are the 4 biggest groups that differ from the page and each other by 28 or more.
+
+Each theme stores the image it came from in `cover` (`album/<id>`, `playlist/<id>` or `artist/<id>`). If the image cannot be read, Spotify's own colour picks from the embed page are used. A list without its own theme (no cover, such as a pasted tracklist or a hand-built discography list) takes the artist's theme from their photo; an artist without one takes Bloodless (`DEFAULT_THEME` in `SongListFactory.js`), which is also the look before a list is picked. `tests/artist-data.test.mjs` checks that every list on the site has a theme with a `cover`.
 
 ## Sorting
 

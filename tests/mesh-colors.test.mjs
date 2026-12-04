@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs';
 import { meshColors, contrastRatio, fitToText, MIN_CONTRAST } from '../MeshColors.js';
 
 const data = JSON.parse(readFileSync(new URL('../artist_data.json', import.meta.url), 'utf8'));
-const themes = Object.entries(data).flatMap(([artist, entry]) =>
-  Object.entries(entry.themes || {}).map(([key, theme]) => [`${artist}/${key}`, theme]));
+const themes = Object.entries(data).flatMap(([artist, entry]) => [
+  ...(entry.theme ? [[`${artist} (artist photo)`, entry.theme]] : []),
+  ...Object.entries(entry.themes || {}).map(([key, theme]) => [`${artist}/${key}`, theme])
+]);
 
 test('every theme gets four backdrop colours the text reads on', () => {
   assert.ok(themes.length > 0, 'no themes found');
