@@ -122,16 +122,21 @@ function applyTheme() {
       '--button-color': buttonColor,
       '--button-hover-color': buttonHoverColor,
       '--button-text-color': buttonTextColor,
-      '--accent-color': pickAccent(buttonColor, backgroundColor, textColor)
     };
+    let page = backgroundColor;
     try {
       meshColors(state.currentSongList._theme).forEach((c, i) => {
         state.themeCache[songListId][`--mesh-${i + 1}`] = c;
       });
-      state.themeCache[songListId]['--page-color'] = pageColor(state.currentSongList._theme);
+      page = pageColor(state.currentSongList._theme);
     } catch (e) {
-      // The CSS fallbacks in styles/backdrop.css still give a backdrop
+      // Bad theme data: plain fields from the theme, so the last album's stay out
+      ['--button-color', '--button-hover-color', '--button-color', '--button-hover-color'].forEach((v, i) => {
+        state.themeCache[songListId][`--mesh-${i + 1}`] = `var(${v})`;
+      });
     }
+    state.themeCache[songListId]['--page-color'] = page;
+    state.themeCache[songListId]['--accent-color'] = pickAccent(buttonColor, page, textColor);
   }
 
   const root = document.documentElement.style;

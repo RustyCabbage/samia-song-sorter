@@ -9,6 +9,10 @@
 // "source" link outside the card stay readable wherever the fields drift.
 
 export const MIN_CONTRAST = 4.5;
+// Fields aim a little higher, since fields that each just pass can blend
+// (in sRGB) into a colour that just misses
+const FIELD_CONTRAST = 4.7;
+export const HEX = /^#(?:[0-9a-fA-F]{3}){1,2}$/;
 
 function hexToRgb(hex) {
   const h = hex.replace('#', '');
@@ -66,18 +70,21 @@ function shiftHue(hex, degrees, saturate = 1) {
   return rgbToHex(hslToRgb([h + degrees, Math.min(1, s * saturate), l]));
 }
 
-// Moves the colour's lightness away from the text colour until the text
-// reads on it. Light text pushes the field darker, dark text lighter.
+// Moves the colour's lightness, keeping hue and saturation, until the text
+// reads on it. Both directions are tried and the smaller move wins; if
+// neither reaches `min`, black or white is used, whichever reads better.
 export function fitToText(hex, textColor, min = MIN_CONTRAST) {
   if (contrastRatio(hex, textColor) >= min) return rgbToHex(hexToRgb(hex));
   const [h, s, l0] = rgbToHsl(hexToRgb(hex));
-  const textLight = rgbToHsl(hexToRgb(textColor))[2] > 0.5;
   for (let step = 1; step <= 100; step++) {
-    const l = textLight ? l0 - step * 0.01 : l0 + step * 0.01;
-    const c = rgbToHex(hslToRgb([h, s, Math.min(1, Math.max(0, l))]));
-    if (contrastRatio(c, textColor) >= min) return c;
+    for (const dir of [-1, 1]) {
+      const l = l0 + dir * step * 0.01;
+      if (l < 0 || l > 1) continue;
+      const c = rgbToHex(hslToRgb([h, s, l]));
+      if (contrastRatio(c, textColor) >= min) return c;
+    }
   }
-  return textLight ? '#000000' : '#ffffff';
+  return contrastRatio('#000000', textColor) >= contrastRatio('#ffffff', textColor) ? '#000000' : '#ffffff';
 }
 
 // The page colour under the fields, held to the same contrast rule. Most
@@ -88,13 +95,33 @@ export function pageColor(theme) {
 
 export function meshColors(theme) {
   const { backgroundColor, textColor, buttonColor, buttonHoverColor } = theme;
-  const sources = Array.isArray(theme.meshColors) && theme.meshColors.length >= 4
-    ? theme.meshColors.slice(0, 4)
+  const own = theme.meshColors;
+  if (own !== undefined && !(Array.isArray(own) && own.length === 4 && own.every(c => HEX.test(c)))) {
+    throw new Error('meshColors must be a list of 4 "#rrggbb" colours');
+  }
+  const sources = own
+    ? own
     : [
         buttonColor,
         buttonHoverColor,
         shiftHue(buttonColor, 28, 1.2),
         shiftHue(backgroundColor, -28, 1.3)
       ];
-  return sources.map(c => fitToText(c, textColor));
+  // Raise the target until every 25/50/75% blend of page and fields reads
+  const page = pageColor(theme);
+  let fields;
+  for (let target = FIELD_CONTRAST; target <= 12; target += 0.2) {
+    fields = sources.map(c => fitToText(c, textColor, target));
+    if (blendsRead([page, ...fields], textColor)) break;
+  }
+  return fields;
+}
+
+function blendsRead(colours, textColor) {
+  const rgb = colours.map(hexToRgb);
+  for (const a of rgb) for (const b of rgb) for (const t of [0.25, 0.5, 0.75]) {
+    const c = rgbToHex(a.map((v, i) => v * (1 - t) + b[i] * t));
+    if (contrastRatio(c, textColor) < MIN_CONTRAST) return false;
+  }
+  return true;
 }
