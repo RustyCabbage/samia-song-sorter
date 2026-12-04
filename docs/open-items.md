@@ -4,9 +4,7 @@ Only work that must wait: on the owner, a date, or another change. Work that can
 
 ## Waiting on the owner
 
-| Item | Asked |
-|---|---|
-| Answer the setup questions (goal, time zone, auto-merge in own words, model ladder) | 2026-12-04 |
+Nothing.
 
 ## Owner to-dos
 

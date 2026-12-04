@@ -32,6 +32,10 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 
 `npm run check` runs syntax and JSON checks, the docs lint and `node --test tests/`. `tests/sorter-harness.mjs` runs the real sorter classes in Node by stubbing `document` and `requestAnimationFrame`, and answers each question from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions asked never exceed the worst case.
 
+## Known issues
+
+- From 21 songs up, the merge-insertion sorter's running best-case estimate can end one or two above the real count (for example 66 against 65 asked), so the "of a to b" text and the percent are off near the end. The ranking itself is correct. Found 2026-12-04; fix pending.
+
 ## Not covered yet
 
 - No browser test of the page itself (Playwright is available in cloud sessions).

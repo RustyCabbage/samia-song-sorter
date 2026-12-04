@@ -23,17 +23,16 @@ Before merge, run `docs/templates/REVIEW.md` with a fresh read-only agent that d
 
 | Change | Reviewer |
 |---|---|
-| `sorter/`, `GraphUtils.js`, `ImportExportManager.js`, or anything that changes rankings or comparison counts | Fable, medium |
-| Other logic or UI behaviour | Opus, medium |
+| Any logic or UI behaviour, including `sorter/`, `GraphUtils.js` and `ImportExportManager.js` | Opus, medium |
 | Cosmetic only (wording, colour, spacing), song-list or theme data only, docs only | skipped; the PR says so |
 
 ## Merging
 
-- PRs open as drafts; CI skips drafts. The thread marks its PR ready once, when done, and merges it itself once `check` passes and review findings are fixed (standing rule, pending the owner's confirmation in project memory).
+- PRs open as drafts; CI skips drafts. The thread marks its PR ready once, when done, and merges it itself once `check` passes and review findings are fixed (standing rule, confirmed by the owner on 2026-12-04).
 - A merge to `main` is live on the site immediately.
 - No check run within about 10 minutes: merge on a local `npm run check` pass from a clean checkout, pasted in the PR.
 - A PR with a question open for the owner stays draft until answered or 50 minutes pass.
 
 ## Usage
 
-No usage cap set by the owner yet. CI minutes are free (public repo).
+No usage cap (owner, 2026-12-04). CI minutes are free (public repo). Builds and tests use the America/Edmonton time zone.
