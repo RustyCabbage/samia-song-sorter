@@ -43,9 +43,16 @@ export default class BaseSorter {
       comparisons: {completed: 0, worstCase: 0, bestCase: 0},
       decisionHistory: [],
       compareQueue: [],
+      nextQuestionId: 0,
       lastDecisionTimestamp: null,
       inferCount: 0
     };
+
+    // Show every open question at once (up to maxShown) instead of one
+    this.showAll = false;
+    this.maxShown = 10;
+    this.showPending = false;
+    this.onQueueChange = null;
 
     this.cache = {
       preferences: new Map(), transitiveClosure: null, transitiveClosureVersion: 0
@@ -131,24 +138,41 @@ export default class BaseSorter {
   }
 
   /**
-   * Request user comparison between two songs
+   * Request user comparison between two songs. Several can be open at once:
+   * every question that does not wait on another answer is in the queue.
    */
   requestUserComparison(songA, songB) {
     return new Promise(resolve => {
-      const comparison = {
-        songA: songA, songB: songB, resolve: resolve
-      };
-
-      this.sortState.compareQueue.push(comparison);
-
-      if (this.sortState.compareQueue.length === 1) {
-        requestAnimationFrame(() => this.showComparison());
-      }
+      this.sortState.compareQueue.push({
+        id: ++this.sortState.nextQuestionId, songA: songA, songB: songB, resolve: resolve
+      });
+      this.scheduleShow();
     });
   }
 
   /**
-   * Display a comparison for the user
+   * Show the queue on the next frame, once for any number of changes
+   */
+  scheduleShow() {
+    if (this.showPending) return;
+    this.showPending = true;
+    requestAnimationFrame(() => {
+      this.showPending = false;
+      this.showComparison();
+    });
+  }
+
+  /**
+   * The open questions to show: the first one, or the first `maxShown` when
+   * showing all open questions at once
+   */
+  getShownComparisons() {
+    const limit = this.showAll ? this.maxShown : 1;
+    return this.sortState.compareQueue.slice(0, limit);
+  }
+
+  /**
+   * Display the open comparisons for the user
    */
   showComparison() {
     if (this.sortState.compareQueue.length === 0) return;
@@ -156,21 +180,22 @@ export default class BaseSorter {
     const comparison = this.sortState.compareQueue[0];
     this.DOM.btnA.textContent = comparison.songA;
     this.DOM.btnB.textContent = comparison.songB;
+    this.onQueueChange?.(this.getShownComparisons(), this.sortState.compareQueue.length);
     this.updateProgressDisplay();
   }
 
   /**
-   * Handle user option selection
+   * Handle user option selection for the question with `id`, or the first
+   * open question when no id is given
    */
-  handleOption(selectedLeft) {
-    if (this.sortState.compareQueue.length === 0) return;
+  handleOption(selectedLeft, id = null) {
+    const queue = this.sortState.compareQueue;
+    const index = id === null ? 0 : queue.findIndex(c => c.id === id);
+    if (index < 0 || index >= queue.length) return;
 
-    const comparison = this.sortState.compareQueue.shift();
+    const [comparison] = queue.splice(index, 1);
     comparison.resolve({selectedLeft: selectedLeft, type: 'decision'});
-
-    if (this.sortState.compareQueue.length > 0) {
-      requestAnimationFrame(() => this.showComparison());
-    }
+    this.scheduleShow();
   }
 
   /**
@@ -330,23 +355,22 @@ export default class BaseSorter {
   }
 
   /**
-   * Check the current comparison after import
+   * After an import, answer every open question the imported decisions settle
    */
   checkCurrentComparison() {
-    if (!this.sortState.compareQueue || this.sortState.compareQueue.length === 0) return;
+    const queue = this.sortState.compareQueue;
+    if (!queue || queue.length === 0) return;
 
-    const currentComparison = this.sortState.compareQueue[0];
-    const pref = this.getKnownPreference(currentComparison.songA, currentComparison.songB);
+    for (const comparison of [...queue]) {
+      const pref = this.getKnownPreference(comparison.songA, comparison.songB);
+      if (pref.selectedLeft === null) continue;
 
-    if (pref.selectedLeft !== null) {
-      const [winner, loser] = pref.selectedLeft ? [currentComparison.songA, currentComparison.songB] : [currentComparison.songB, currentComparison.songA];
+      const [winner, loser] = pref.selectedLeft ? [comparison.songA, comparison.songB] : [comparison.songB, comparison.songA];
       console.log(`After import, we now know: ${winner} > ${loser}`);
-      this.sortState.compareQueue.shift();
-      currentComparison.resolve({selectedLeft: null, type: 'import'});
-      if (this.sortState.compareQueue.length > 0) {
-        requestAnimationFrame(() => this.showComparison());
-      }
+      queue.splice(queue.indexOf(comparison), 1);
+      comparison.resolve({selectedLeft: null, type: 'import'});
     }
+    this.scheduleShow();
   }
 
   /**

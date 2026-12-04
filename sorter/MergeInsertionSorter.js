@@ -40,31 +40,37 @@ export default class MergeInsertionSorter extends BaseSorter {
   }
 
   /**
-   * Main merge-insertion sort function
+   * Main merge-insertion sort function.
+   *
+   * `arr` holds songs or promises of songs. A pair is asked as soon as both
+   * of its songs are known, so every pairing question that does not wait on
+   * another answer is open at once, including pairings of winners in the
+   * deeper rounds. The questions asked are the same as in a one-at-a-time
+   * run; only the order they can be answered in changes.
    */
   async mergeInsertionSort(arr, depth = 0) {
     if (arr.length <= 1) {
-      return arr;
+      return Promise.all(arr);
     }
 
-    // Step 1: Create pairs
-    const pairs = [];
+    // Steps 1 and 2: pair the songs and compare each pair when both are known
+    const pairTasks = [];
     for (let i = 0; i < arr.length - 1; i += 2) {
-      pairs.push([arr[i], arr[i + 1]]);
-    }
-    const unpaired = arr.length % 2 === 1 ? arr[arr.length - 1] : null;
-
-    // Step 2: Compare elements in each pair
-    const orderedPairs = new Map();
-    for (const pair of pairs) {
-      const pref = await this.doComparison(pair[0], pair[1]);
-      orderedPairs.set(pref.chosen, pref.rejected);
-      this.recordPreference(pref.chosen, pref.rejected, pref.type);
+      pairTasks.push((async () => {
+        const [songA, songB] = await Promise.all([arr[i], arr[i + 1]]);
+        const pref = await this.doComparison(songA, songB);
+        this.recordPreference(pref.chosen, pref.rejected, pref.type);
+        return [pref.chosen, pref.rejected];
+      })());
     }
 
-    // Step 3: Recursively sort the larger elements
-    const largerElements = Array.from(orderedPairs.keys());
+    // Step 3: recursively sort the larger elements, starting on each as soon
+    // as its pair is decided
+    const largerElements = pairTasks.map(task => task.then(([chosen]) => chosen));
     const sortedLargerElements = await this.mergeInsertionSort(largerElements, depth + 1);
+
+    const orderedPairs = new Map(await Promise.all(pairTasks));
+    const unpaired = arr.length % 2 === 1 ? await arr[arr.length - 1] : null;
 
     // Prepare the result array with sorted larger elements
     const result = [...sortedLargerElements];
