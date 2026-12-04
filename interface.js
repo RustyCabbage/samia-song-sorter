@@ -95,6 +95,29 @@ const state = (() => {
   });
 })();
 
+// WCAG contrast ratio between two "#rrggbb" colours
+function contrastRatio(hexA, hexB) {
+  const luminance = (hex) => {
+    const [r, g, b] = [1, 3, 5].map(i => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [hi, lo] = [luminance(hexA), luminance(hexB)].sort((a, b) => b - a);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+// Accent for the album name and progress bar: the button colour if it stands
+// out from the page (ratio 3 or more), otherwise the text colour.
+function pickAccent(buttonColor, backgroundColor, textColor) {
+  try {
+    return contrastRatio(buttonColor, backgroundColor) >= 3 ? buttonColor : textColor;
+  } catch (e) {
+    return buttonColor;
+  }
+}
+
 // Theme management with caching
 function applyTheme() {
   let songListId = state.currentSongList?.id;
@@ -110,7 +133,8 @@ function applyTheme() {
       '--text-color': textColor,
       '--button-color': buttonColor,
       '--button-hover-color': buttonHoverColor,
-      '--button-text-color': buttonTextColor
+      '--button-text-color': buttonTextColor,
+      '--accent-color': pickAccent(buttonColor, backgroundColor, textColor)
     };
   }
 
@@ -324,6 +348,7 @@ function startSortingProcess() {
   }
 
   showInterface("sorting");
+  document.getElementById("progressBar").value = 0;
   console.log(`Starting sorting with ${state.shouldMergeInsert ? 'merge-insertion' : 'merge'} algorithm`);
   songSorterFactory.startSorting(state.currentSongList.songs, state.shouldShuffle, state.shouldMergeInsert)
     .then(showResult);

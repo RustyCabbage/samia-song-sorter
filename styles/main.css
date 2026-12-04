@@ -4,6 +4,9 @@
   --button-color: #6F7275;
   --button-hover-color: #484950;
   --button-text-color: #e9e9e9;
+  /* Button colour, or the text colour where the button colour is too close
+     to the page; interface.js picks it per theme by contrast */
+  --accent-color: var(--button-color);
   --border-radius: 0.5em;
   --transition-speed: 0.3s;
 
@@ -107,10 +110,8 @@ html.sans-font .section-title {
   margin: 0.4em 0 1em;
 }
 
-/* Album name in the album's accent colour, pulled toward the text colour so
-   it stays readable on themes where the button colour is close to the page */
 .list-name {
-  color: color-mix(in srgb, var(--button-color) 50%, var(--text-color));
+  color: var(--accent-color);
 }
 
 .song-count {
@@ -162,13 +163,13 @@ html.sans-font .section-title {
 }
 
 .progress-bar::-webkit-progress-value {
-  background-color: var(--button-color);
+  background-color: var(--accent-color);
   border-radius: 99px;
   transition: width var(--transition-speed) ease;
 }
 
 .progress-bar::-moz-progress-bar {
-  background-color: var(--button-color);
+  background-color: var(--accent-color);
   border-radius: 99px;
 }
 

@@ -8,11 +8,11 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 
 | File | Role |
 |---|---|
-| `index.html`, `styles/` | Page and styles. Each screen sits on one card. Colours come from the album theme (five variables set by `interface.js`); the card, line and album-name colours are mixed from those with `color-mix()`. Titles, song buttons and the ranking use a serif font (`--display-font`); the "Use a sans-serif font" switch adds `sans-font` to `<html>`, saved in `localStorage` as `fontStyle` and applied by an inline script in `<head>` before paint |
+| `index.html`, `styles/` | Page and styles. Each screen sits on one card. Colours come from the album theme (five variables set by `interface.js`); the card and line colours are mixed from those with `color-mix()`. The album name and progress bar use `--accent-color`: the button colour when its contrast with the page is 3 or more, otherwise the text colour. Titles, song buttons and the ranking use a serif font (`--display-font`); the "Use a sans-serif font" switch adds `sans-font` to `<html>`, saved in `localStorage` as `fontStyle` and applied by an inline script in `<head>` before paint |
 | `interface.js` | Wires the DOM: list selection, the two choice buttons, results, toggles |
 | `SongListFactory.js` | Builds every sortable list (one per album, plus hand-built discography lists) from `artist_data.json` |
 | `artist_data.json` | Song names and colour themes per artist and album |
-| `sorter/BaseSorter.js` | Shared sorter logic: asks the user, records decisions, infers known answers by transitivity, progress text |
+| `sorter/BaseSorter.js` | Shared sorter logic: asks the user, records decisions, infers known answers by transitivity, progress text and the `#progressBar` value |
 | `sorter/MergeInsertionSorter.js` | Ford-Johnson merge-insertion sort, the fewest-comparisons option |
 | `sorter/MergeSorter.js` | Plain merge sort, used when the merge-insertion toggle is off (it is on by default) |
 | `sorter/SongSorterFactory.js` | Picks the sorter from the toggle and exposes one API to the page |

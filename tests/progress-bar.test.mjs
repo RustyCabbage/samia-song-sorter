@@ -14,6 +14,11 @@ test('progress bar value matches the percent in the progress text', () => {
       const percent = Number(sorter.DOM.progress.textContent.match(/(\d+)%/)[1]);
       assert.equal(sorter.DOM.progressBar.value, percent, `${SorterClass.name} at ${completed} of ${bestCase}`);
     }
+    // 299 of 300 is 99.7%: a question is still showing, so neither may say 100
+    Object.assign(sorter.sortState.comparisons, { completed: 299, bestCase: 300, worstCase: 310 });
+    sorter.updateProgressDisplay();
+    assert.equal(sorter.DOM.progressBar.value, 99);
+    assert.match(sorter.DOM.progress.textContent, /99% sorted/);
   }
 });
 
