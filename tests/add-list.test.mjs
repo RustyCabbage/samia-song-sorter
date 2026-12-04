@@ -4,8 +4,9 @@ import { readFileSync, writeFileSync, mkdtempSync, copyFileSync, rmSync } from '
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { themeFromJpeg } from '../scripts/cover-theme.mjs';
 import {
-  parseSpotifyLink, parseEmbedHtml, cleanLine, tracksFromText, makeKey, buildSongList, themeFromColors, main
+  parseSpotifyLink, parseEmbedHtml, cleanLine, tracksFromText, makeKey, buildSongList, themeFromColors, coverTheme, fetchCover, main
 } from '../scripts/add-list.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -296,6 +297,98 @@ test('relative --file paths are read from the folder the command was typed in', 
     assert.equal(code, 0);
   } finally {
     if (saved === undefined) delete process.env.INIT_CWD; else process.env.INIT_CWD = saved;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the embed page gives the cover closest to 300 pixels wide', () => {
+  const r = parseEmbedHtml(readFileSync(FIX('spotify-embed-artist.html'), 'utf8'));
+  assert.equal(r.type, 'artist');
+  assert.equal(r.artist, 'Samia');
+  assert.equal(r.image, 'https://image-cdn-ak.spotifycdn.com/image/ab676161000051742d2126fd7b1dac0a7e138d54');
+  assert.equal(parseEmbedHtml(readFileSync(FIX('spotify-embed-album.html'), 'utf8')).image, null);
+});
+
+test('cover images are only fetched from Spotify image servers', async () => {
+  await assert.rejects(fetchCover('https://example.com/x.jpg'), /Not a Spotify image/);
+});
+
+test('a new list takes its colours from the cover image and records where they came from', async () => {
+  const dir = sandbox();
+  try {
+    const link = 'https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h';
+    const { code, out } = await run(dir, [link, '--html', FIX('spotify-embed-album.html'), '--image', FIX('jpeg/base420.jpg'), '--key', 'bloodless_2']);
+    assert.equal(code, 0, out);
+    assert.match(out, /Colours taken from the cover/);
+    const t = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).samia.themes.bloodless_2;
+    assert.deepEqual(t, { ...themeFromJpeg(readFileSync(FIX('jpeg/base420.jpg'))), cover: 'album/37mwvUCrctINwVYeayXa7h' });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an unreadable cover falls back to Spotify's colour picks", () => {
+  const source = parseEmbedHtml(readFileSync(FIX('spotify-embed-album.html'), 'utf8'));
+  const { theme, note } = coverTheme(source, new Uint8Array([1, 2, 3]));
+  assert.match(note, /Could not read the cover image/);
+  assert.equal(theme.buttonColor, '#53535A');
+  assert.equal(theme.cover, 'album/37mwvUCrctINwVYeayXa7h');
+});
+
+test('an artist link sets the artist colours, used by the discography list and lists without a cover', async () => {
+  const dir = sandbox();
+  try {
+    const data = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8'));
+    delete data.samia.themes.honey;
+    writeFileSync(join(dir, 'artist_data.json'), JSON.stringify(data, null, 2));
+    const before = readFileSync(join(dir, 'SongListFactory.js'), 'utf8');
+    const { code, out } = await run(dir, [
+      'https://open.spotify.com/artist/1Uk1GyijF6fSfX4mWq5bfR', '--html', FIX('spotify-embed-artist.html'), '--image', FIX('jpeg/base444.jpg')
+    ]);
+    assert.equal(code, 0, out);
+    assert.match(out, /artist photo/);
+    assert.equal(readFileSync(join(dir, 'SongListFactory.js'), 'utf8'), before);
+    const after = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8'));
+    assert.equal(after.samia.theme.cover, 'artist/1Uk1GyijF6fSfX4mWq5bfR');
+    assert.deepEqual(after.samia.songs, data.samia.songs);
+    const repo = await loadRepo(dir);
+    assert.equal(repo.getList('samia_discography').theme.cover, 'artist/1Uk1GyijF6fSfX4mWq5bfR');
+    assert.equal(repo.getList('honey').theme.cover, 'artist/1Uk1GyijF6fSfX4mWq5bfR');
+    assert.notEqual(repo.getList('bloodless').theme.cover, 'artist/1Uk1GyijF6fSfX4mWq5bfR');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--theme-only redoes one list\'s colours and leaves its songs alone', async () => {
+  const dir = sandbox();
+  try {
+    const before = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8'));
+    const args = ['https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h', '--html', FIX('spotify-embed-album.html'), '--image', FIX('jpeg/prog420.jpg'), '--theme-only'];
+    const { code, out } = await run(dir, args);
+    assert.equal(code, 0, out);
+    const after = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8'));
+    assert.deepEqual(after.samia.songs, before.samia.songs);
+    assert.equal(after.samia.themes.bloodless.cover, 'album/37mwvUCrctINwVYeayXa7h');
+    await assert.rejects(run(dir, [...args, '--key', 'nope']), /samia has no list "nope"/);
+    await assert.rejects(run(dir, ['--file', FIX('jpeg/base444.jpg'), '--theme-only']), /needs a Spotify link/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--image needs a Spotify link, and --replace from a tracklist drops the old cover colours', async () => {
+  const dir = sandboxWithFile();
+  try {
+    await assert.rejects(plain(dir, ['--artist', 'Samia', '--name', 'X', '--image', FIX('jpeg/base444.jpg')]), /--image needs a Spotify link/);
+    const { code, out } = await plain(dir, ['--artist', 'Samia', '--name', 'Honey', '--replace']);
+    assert.equal(code, 0, out);
+    assert.match(out, /now uses the artist colours/);
+    const data = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8'));
+    assert.ok(!Object.hasOwn(data.samia.themes, 'honey'));
+    const repo = await loadRepo(dir);
+    assert.equal(repo.getList('honey').theme.cover, data.samia.theme.cover);
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

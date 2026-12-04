@@ -31,3 +31,34 @@ test('no song name repeats within a sortable list', async () => {
     }
   }
 });
+
+// Themes are made from Spotify images by `npm run add`, not by hand, so each
+// one records the image it came from.
+test('every list on the site has colours made from a Spotify cover or artist photo', async () => {
+  const { songListRepo, DEFAULT_THEME } = await import('../SongListFactory.js');
+  const COVER = /^(album|playlist|artist)\/[A-Za-z0-9]{22}$/;
+  assert.match(DEFAULT_THEME.cover, COVER, 'default (Bloodless) theme');
+  for (const { id } of songListRepo.getAllLists()) {
+    const theme = songListRepo.getList(id).theme;
+    assert.match(theme?.cover ?? '', COVER, `${id}: theme not from a Spotify image`);
+  }
+  for (const [artist, entry] of Object.entries(data)) {
+    for (const [key, theme] of Object.entries(entry.themes || {})) {
+      assert.ok(Object.hasOwn(entry.songs, key), `${artist}: theme "${key}" has no list`);
+      assert.match(theme.cover ?? '', COVER, `${artist}/${key}`);
+    }
+  }
+});
+
+test('every theme has readable button text and a button that stands out from the page', async () => {
+  const { contrastRatio } = await import('../MeshColors.js');
+  for (const [artist, entry] of Object.entries(data)) {
+    for (const [key, t] of Object.entries({ '(artist photo)': entry.theme, ...(entry.themes || {}) })) {
+      if (!t) continue;
+      const name = `${artist}/${key}`;
+      assert.ok(contrastRatio(t.buttonTextColor, t.buttonColor) >= 4.5, `${name}: button text on button`);
+      assert.ok(contrastRatio(t.buttonTextColor, t.buttonHoverColor) >= 4.5, `${name}: button text on hover`);
+      assert.ok(contrastRatio(t.buttonColor, t.backgroundColor) >= 2, `${name}: button on page`);
+    }
+  }
+});

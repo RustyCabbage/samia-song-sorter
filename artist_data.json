@@ -70,41 +70,62 @@
         "Cinder Block"
       ]
     },
+    "theme": {
+      "backgroundColor": "#AAB0AE",
+      "textColor": "#141515",
+      "buttonColor": "#2F2626",
+      "buttonHoverColor": "#271F1F",
+      "buttonTextColor": "#F8F9F9",
+      "meshColors": [
+        "#A1A097",
+        "#727168",
+        "#5F4D42",
+        "#2F2626"
+      ],
+      "cover": "artist/1Uk1GyijF6fSfX4mWq5bfR"
+    },
     "themes": {
       "bloodless": {
         "backgroundColor": "#292929",
-        "textColor": "#e9e9e9",
-        "buttonColor": "#6F7275",
-        "buttonHoverColor": "#484950",
-        "buttonTextColor": "#e9e9e9"
+        "textColor": "#EEEEEE",
+        "buttonColor": "#949A9B",
+        "buttonHoverColor": "#A7ACAD",
+        "buttonTextColor": "#050505",
+        "meshColors": [
+          "#6B6E71",
+          "#4B4D52",
+          "#949A9B",
+          "#323135"
+        ],
+        "cover": "album/37mwvUCrctINwVYeayXa7h"
       },
       "honey": {
-        "backgroundColor": "#0B5380",
-        "textColor": "#9ACDE1",
-        "buttonColor": "#9ACDE1",
-        "buttonHoverColor": "#76AFCA",
-        "buttonTextColor": "#0A1D3B"
+        "backgroundColor": "#112E52",
+        "textColor": "#95CADE",
+        "buttonColor": "#95CADE",
+        "buttonHoverColor": "#A8D4E4",
+        "buttonTextColor": "#02060A",
+        "meshColors": [
+          "#95CADE",
+          "#080D1A",
+          "#0D527D",
+          "#1F7A9F"
+        ],
+        "cover": "album/6xQIAbfKyR8HaoJmxTnOHv"
       },
       "the_baby": {
-        "backgroundColor": "#617679",
-        "textColor": "#C6BCBD",
-        "buttonColor": "#2C3534",
-        "buttonHoverColor": "#1B2525",
-        "buttonTextColor": "#C6BCBD"
-      },
-      "scout": {
-        "backgroundColor": "#EC8F30",
-        "textColor": "#102512",
-        "buttonColor": "#F6AF9E",
-        "buttonHoverColor": "#F6A98F",
-        "buttonTextColor": "#102512"
-      },
-      "bloodless_live": {
-        "backgroundColor": "#6E6B7E",
-        "textColor": "#102512",
-        "buttonColor": "#E6BB54",
-        "buttonHoverColor": "#F7BC86",
-        "buttonTextColor": "#102512"
+        "backgroundColor": "#0F1112",
+        "textColor": "#C8BAB9",
+        "buttonColor": "#C8BAB9",
+        "buttonHoverColor": "#D2C6C6",
+        "buttonTextColor": "#020202",
+        "meshColors": [
+          "#272625",
+          "#C8BAB9",
+          "#AD897E",
+          "#47413E"
+        ],
+        "cover": "album/0psSmeA56xuOptTm4N8meu"
       }
     }
   },
@@ -435,97 +456,188 @@
         "Carolina"
       ]
     },
+    "theme": {
+      "backgroundColor": "#040403",
+      "textColor": "#EBEBEB",
+      "buttonColor": "#A87660",
+      "buttonHoverColor": "#B88F7D",
+      "buttonTextColor": "#000000",
+      "meshColors": [
+        "#261F1D",
+        "#67473B",
+        "#A87660",
+        "#15110F"
+      ],
+      "cover": "artist/06HL4z0CvFAxyc27GXpf02"
+    },
     "themes": {
-      "showgirl": {
-        "backgroundColor": "#3E5C35",
-        "textColor": "#BDD6BA",
-        "buttonColor": "#D76938",
-        "buttonHoverColor": "#B83F27",
-        "buttonTextColor": "#232F1E"
+      "debut": {
+        "backgroundColor": "#B68E6E",
+        "textColor": "#16110D",
+        "buttonColor": "#146C7E",
+        "buttonHoverColor": "#105967",
+        "buttonTextColor": "#F9F6F3",
+        "meshColors": [
+          "#E0C0A0",
+          "#283620",
+          "#726247",
+          "#1A8AA1"
+        ],
+        "cover": "album/7mzrIsaAjnXihW3InKjlC3"
       },
-      "ttpd": {
-        "backgroundColor": "#312C28",
-        "textColor": "#DBD5D1",
-        "buttonColor": "#8D8882",
-        "buttonHoverColor": "#5C5753",
-        "buttonTextColor": "#DBD5D1"
+      "fearless": {
+        "backgroundColor": "#5B3C22",
+        "textColor": "#F2EFED",
+        "buttonColor": "#E9D39D",
+        "buttonHoverColor": "#EDDBAF",
+        "buttonTextColor": "#0B0704",
+        "meshColors": [
+          "#71502B",
+          "#E9D39D",
+          "#D3B375",
+          "#8B6838"
+        ],
+        "cover": "album/4hDok0OAJd57SGIT8xuWJH"
       },
-      "midnights": {
-        "backgroundColor": "#0F0F25",
-        "textColor": "#DBD5D1",
-        "buttonColor": "#474555",
-        "buttonHoverColor": "#2E2339",
-        "buttonTextColor": "#DBD5D1"
-      },
-      "evermore": {
-        "backgroundColor": "#40211B",
-        "textColor": "#DBD5D1",
-        "buttonColor": "#AB6F50",
-        "buttonHoverColor": "#5F4A3F",
-        "buttonTextColor": "#DBD5D1"
-      },
-      "folklore": {
-        "backgroundColor": "#464646",
-        "textColor": "#DBD5D1",
-        "buttonColor": "#8C8C8C",
-        "buttonHoverColor": "#6E6E6E",
-        "buttonTextColor": "#DBD5D1"
-      },
-      "lover": {
-        "backgroundColor": "#F7C9D6",
-        "textColor": "#102512",
-        "buttonColor": "#A5BAD8",
-        "buttonHoverColor": "#83B3D7",
-        "buttonTextColor": "#102512"
-      },
-      "reputation": {
-        "backgroundColor": "#0C0C0C",
-        "textColor": "#DBD5D1",
-        "buttonColor": "#525252",
-        "buttonHoverColor": "#2C2C2C",
-        "buttonTextColor": "#DBD5D1"
-      },
-      "album1989_tv": {
-        "backgroundColor": "#648FB0",
-        "textColor": "#102512",
-        "buttonColor": "#AAB9C5",
-        "buttonHoverColor": "#88A6BC",
-        "buttonTextColor": "#102512"
-      },
-      "red_tv": {
-        "backgroundColor": "#6c210a",
-        "textColor": "#DBD5D1",
-        "buttonColor": "#A88B73",
-        "buttonHoverColor": "#8C705B",
-        "buttonTextColor": "#102512"
+      "speakNow": {
+        "backgroundColor": "#191316",
+        "textColor": "#F5CCAC",
+        "buttonColor": "#F5CCAC",
+        "buttonHoverColor": "#F7D5BB",
+        "buttonTextColor": "#030203",
+        "meshColors": [
+          "#381E30",
+          "#703072",
+          "#C07F61",
+          "#F5CCAC"
+        ],
+        "cover": "album/5AEDGbliTTfjOB8TSm1sxt"
       },
       "red": {
-        "backgroundColor": "#B11F4A",
-        "textColor": "#102512",
-        "buttonColor": "#A19781",
-        "buttonHoverColor": "#9A6E65",
-        "buttonTextColor": "#102512"
+        "backgroundColor": "#9C806A",
+        "textColor": "#130F0D",
+        "buttonColor": "#330E06",
+        "buttonHoverColor": "#2A0B05",
+        "buttonTextColor": "#F7F5F3",
+        "meshColors": [
+          "#330E06",
+          "#7F6451",
+          "#664A3A",
+          "#522A18"
+        ],
+        "cover": "album/6kZ42qRrzov54LcAk4onW9"
       },
-      "speakNow_tv": {
-        "backgroundColor": "#391C3F",
-        "textColor": "#DBD5D1",
-        "buttonColor": "#763477",
-        "buttonHoverColor": "#58285B",
-        "buttonTextColor": "#DBD5D1"
+      "album1989": {
+        "backgroundColor": "#ACBBC5",
+        "textColor": "#151618",
+        "buttonColor": "#694637",
+        "buttonHoverColor": "#56392D",
+        "buttonTextColor": "#F8FAFA",
+        "meshColors": [
+          "#D0CCC2",
+          "#90AABD",
+          "#B98664",
+          "#6F90AA"
+        ],
+        "cover": "album/64LU4c1nfjz1t4VnGhagcg"
       },
-      "fearless_tv": {
-        "backgroundColor": "#D9B878",
-        "textColor": "#102512",
-        "buttonColor": "#AB864B",
-        "buttonHoverColor": "#95723F",
-        "buttonTextColor": "#102512"
+      "reputation": {
+        "backgroundColor": "#FCFCFC",
+        "textColor": "#1D1D1D",
+        "buttonColor": "#1D1D1D",
+        "buttonHoverColor": "#181818",
+        "buttonTextColor": "#FFFFFF",
+        "meshColors": [
+          "#B2B2B2",
+          "#8F8F8F",
+          "#D9D9D9",
+          "#1D1D1D"
+        ],
+        "cover": "album/6DEjYFkNZh67HP7R9PSZvv"
       },
-      "debut": {
-        "backgroundColor": "#3FAEC5",
-        "textColor": "#102512",
-        "buttonColor": "#D8B18D",
-        "buttonHoverColor": "#BD9270",
-        "buttonTextColor": "#102512"
+      "lover": {
+        "backgroundColor": "#F0CBDF",
+        "textColor": "#1D181B",
+        "buttonColor": "#6D9BC1",
+        "buttonHoverColor": "#87ADCC",
+        "buttonTextColor": "#1D181B",
+        "meshColors": [
+          "#C5BED6",
+          "#F5B2D0",
+          "#FEE2C8",
+          "#8DB1CF"
+        ],
+        "cover": "album/1NAmidJlEaVgA3MpcPFYGq"
+      },
+      "folklore": {
+        "backgroundColor": "#989898",
+        "textColor": "#121212",
+        "buttonColor": "#ECECEC",
+        "buttonHoverColor": "#EFEFEF",
+        "buttonTextColor": "#121212",
+        "meshColors": [
+          "#B0B0B0",
+          "#7C7C7C",
+          "#CCCCCC",
+          "#ECECEC"
+        ],
+        "cover": "album/2fenSS68JI1h4Fo296JfGr"
+      },
+      "evermore": {
+        "backgroundColor": "#211211",
+        "textColor": "#BBB4B2",
+        "buttonColor": "#ECEBEB",
+        "buttonHoverColor": "#EFEFEF",
+        "buttonTextColor": "#040202",
+        "meshColors": [
+          "#736354",
+          "#988B80",
+          "#BBB4B2",
+          "#573E34"
+        ],
+        "cover": "album/2Xoteh7uEpea4TohMxjtaq"
+      },
+      "midnights": {
+        "backgroundColor": "#E8E6E2",
+        "textColor": "#6E3A3F",
+        "buttonColor": "#251729",
+        "buttonHoverColor": "#1E1322",
+        "buttonTextColor": "#FDFDFD",
+        "meshColors": [
+          "#6E3A3F",
+          "#251729",
+          "#AC7262",
+          "#C4C6C9"
+        ],
+        "cover": "album/151w1FgRZfnKZA9FEcg9Z3"
+      },
+      "ttpd": {
+        "backgroundColor": "#ECEAE7",
+        "textColor": "#504841",
+        "buttonColor": "#504841",
+        "buttonHoverColor": "#423B35",
+        "buttonTextColor": "#FDFDFD",
+        "meshColors": [
+          "#8A8379",
+          "#ACA69D",
+          "#CECAC2",
+          "#504841"
+        ],
+        "cover": "album/1Mo4aZ8pdj6L1jx8zSwJnt"
+      },
+      "showgirl": {
+        "backgroundColor": "#4A643B",
+        "textColor": "#F1F3EF",
+        "buttonColor": "#B28B54",
+        "buttonHoverColor": "#C0A073",
+        "buttonTextColor": "#090C07",
+        "meshColors": [
+          "#81743F",
+          "#508B69",
+          "#72AC8D",
+          "#B28B54"
+        ],
+        "cover": "album/4a6NzYL1YHRUgx9e3YZI6I"
       }
     }
   },
@@ -591,34 +703,76 @@
         "David"
       ]
     },
+    "theme": {
+      "backgroundColor": "#977C7E",
+      "textColor": "#120F0F",
+      "buttonColor": "#463738",
+      "buttonHoverColor": "#392D2E",
+      "buttonTextColor": "#F7F5F5",
+      "meshColors": [
+        "#7E6564",
+        "#B29498",
+        "#463738",
+        "#624E4F"
+      ],
+      "cover": "artist/163tK9Wjr9P9DmM0AVK7lm"
+    },
     "themes": {
       "pure_heroine": {
         "backgroundColor": "#1B1B1B",
-        "textColor": "#E5E4E3",
-        "buttonColor": "#7B7B7B",
-        "buttonHoverColor": "#5C5C5C",
-        "buttonTextColor": "#E5E4E3"
+        "textColor": "#EDEDED",
+        "buttonColor": "#9A9998",
+        "buttonHoverColor": "#ACABAB",
+        "buttonTextColor": "#030303",
+        "meshColors": [
+          "#434242",
+          "#9A9998",
+          "#6E6D6D",
+          "#3B3B3A"
+        ],
+        "cover": "album/0rmhjUgoVa17LZuS8xWQ3v"
       },
       "melodrama": {
-        "backgroundColor": "#0548AE",
-        "textColor": "#E5E4E3",
-        "buttonColor": "#B74852",
-        "buttonHoverColor": "#4D1E39",
-        "buttonTextColor": "#E5E4E3"
+        "backgroundColor": "#0E1331",
+        "textColor": "#B4BEC9",
+        "buttonColor": "#147ED0",
+        "buttonHoverColor": "#3E95D8",
+        "buttonTextColor": "#020206",
+        "meshColors": [
+          "#147ED0",
+          "#0B429C",
+          "#B4BEC9",
+          "#582844"
+        ],
+        "cover": "album/2B87zXm9bOWvAJdkJBTpzF"
       },
       "solar_power": {
-        "backgroundColor": "#77ADDB",
-        "textColor": "#301A07",
-        "buttonColor": "#E4E520",
-        "buttonHoverColor": "#D6C51D",
-        "buttonTextColor": "#301A07"
+        "backgroundColor": "#9FC9E5",
+        "textColor": "#13181B",
+        "buttonColor": "#85430F",
+        "buttonHoverColor": "#6D370C",
+        "buttonTextColor": "#F7FBFD",
+        "meshColors": [
+          "#C2DFEB",
+          "#78ABD7",
+          "#85430F",
+          "#4889C9"
+        ],
+        "cover": "album/4SBl4zvNIL4H137YRf2P0J"
       },
       "virgin": {
-        "backgroundColor": "#026A99",
-        "textColor": "#B1D2EB",
-        "buttonColor": "#B1D2EB",
-        "buttonHoverColor": "#83BBE0",
-        "buttonTextColor": "#054566"
+        "backgroundColor": "#128FC5",
+        "textColor": "#021118",
+        "buttonColor": "#96C9E5",
+        "buttonHoverColor": "#A9D3EA",
+        "buttonTextColor": "#021118",
+        "meshColors": [
+          "#54A8D5",
+          "#0575A7",
+          "#8EC1E2",
+          "#E0EEF9"
+        ],
+        "cover": "album/28bHj2enHkHVFLwuWmkwlQ"
       }
     }
   },
@@ -690,55 +844,90 @@
         "Care"
       ]
     },
+    "theme": {
+      "backgroundColor": "#365C72",
+      "textColor": "#EFF2F4",
+      "buttonColor": "#0E2832",
+      "buttonHoverColor": "#0B2129",
+      "buttonTextColor": "#EFF2F4",
+      "meshColors": [
+        "#55707F",
+        "#7A878D",
+        "#1F4050",
+        "#0E2832"
+      ],
+      "cover": "artist/4Uc8Dsxct0oMqx0P6i60ea"
+    },
     "themes": {
       "sunset_season": {
-        "backgroundColor": "#563434",
-        "textColor": "#E1C2F2",
-        "buttonColor": "#CA98B9",
-        "buttonHoverColor": "#A2615D",
-        "buttonTextColor": "#1A2329"
+        "backgroundColor": "#1B232E",
+        "textColor": "#D5A8D4",
+        "buttonColor": "#C87E6D",
+        "buttonHoverColor": "#D29587",
+        "buttonTextColor": "#030406",
+        "meshColors": [
+          "#A24A3E",
+          "#613A38",
+          "#C87E6D",
+          "#865F6C"
+        ],
+        "cover": "album/16pubXUlqRziVWRsT6lLNz"
       },
       "kid_krow": {
-        "backgroundColor": "#EBEAE6",
-        "textColor": "#1E1A11",
-        "buttonColor": "#D7C4B2",
-        "buttonHoverColor": "#929792",
-        "buttonTextColor": "#1E1A11"
+        "backgroundColor": "#E7E6E1",
+        "textColor": "#2C2920",
+        "buttonColor": "#2C2920",
+        "buttonHoverColor": "#24221A",
+        "buttonTextColor": "#FDFDFD",
+        "meshColors": [
+          "#2C2920",
+          "#A1A5A1",
+          "#D8C7B7",
+          "#7C756B"
+        ],
+        "cover": "album/2CMlkzFI2oDAy5MbyV7OV5"
       },
       "superache": {
-        "backgroundColor": "#070604",
-        "textColor": "#e9e9e9",
-        "buttonColor": "#821D18",
-        "buttonHoverColor": "#5F1611",
-        "buttonTextColor": "#e9e9e9"
+        "backgroundColor": "#050504",
+        "textColor": "#EBEBEB",
+        "buttonColor": "#A6201D",
+        "buttonHoverColor": "#881A18",
+        "buttonTextColor": "#EBEBEB",
+        "meshColors": [
+          "#751814",
+          "#4F130E",
+          "#32150E",
+          "#A6201D"
+        ],
+        "cover": "album/5hIOd0FvjlgG4uLjXHkFWI"
       },
       "found_heaven": {
-        "backgroundColor": "#D0BC33",
-        "textColor": "#110C0A",
-        "buttonColor": "#C39135",
-        "buttonHoverColor": "#BD7F36",
-        "buttonTextColor": "#110C0A"
+        "backgroundColor": "#CBB730",
+        "textColor": "#15110D",
+        "buttonColor": "#15110D",
+        "buttonHoverColor": "#110E0B",
+        "buttonTextColor": "#FBF9EE",
+        "meshColors": [
+          "#15110D",
+          "#4B3F26",
+          "#927235",
+          "#B2A8AA"
+        ],
+        "cover": "album/39gMxRpFKgIVvw3krIIam5"
       },
       "wishbone": {
-        "backgroundColor": "#3E637A",
-        "textColor": "#C3C3C5",
-        "buttonColor": "#214659",
-        "buttonHoverColor": "#0E2630",
-        "buttonTextColor": "#C3C3C5"
-      },
-      "overdrive": {
-        "backgroundColor": "#251C18",
-        "textColor": "#B7A78E",
-        "buttonColor": "#A47648",
-        "buttonHoverColor": "#7A4C30",
-        "buttonTextColor": "#1E1A11"
-      },
-      "telepath": {
-        "backgroundColor": "#100F05",
-        "textColor": "#D4C99F",
-        "buttonColor": "#C72C12",
-        "buttonHoverColor": "#84140A",
-        "buttonTextColor": "#100F05"
+        "backgroundColor": "#3F647B",
+        "textColor": "#F0F3F4",
+        "buttonColor": "#102D38",
+        "buttonHoverColor": "#0D252E",
+        "buttonTextColor": "#F0F3F4",
+        "meshColors": [
+          "#71828B",
+          "#102D38",
+          "#24495D",
+          "#B2B1B2"
+        ],
+        "cover": "album/1Q0kTJx8DrQd8RJW9L7eIN"
       }
     }
   },
@@ -797,27 +986,62 @@
         "Goodbye"
       ]
     },
+    "theme": {
+      "backgroundColor": "#341D1B",
+      "textColor": "#F0EDED",
+      "buttonColor": "#F0EDED",
+      "buttonHoverColor": "#F3F0F0",
+      "buttonTextColor": "#060303",
+      "meshColors": [
+        "#F0EDED",
+        "#A45C54",
+        "#C97B74",
+        "#7C3F38"
+      ],
+      "cover": "artist/74KM79TiuVKeVCqs8QtB0B"
+    },
     "themes": {
       "emails": {
-        "backgroundColor": "#E4C09D",
-        "textColor": "#1A1B18",
-        "buttonColor": "#7D9E97",
-        "buttonHoverColor": "#518F94",
-        "buttonTextColor": "#1A1B18"
+        "backgroundColor": "#F3D2B2",
+        "textColor": "#36352D",
+        "buttonColor": "#36352D",
+        "buttonHoverColor": "#2C2B25",
+        "buttonTextColor": "#FEFBF9",
+        "meshColors": [
+          "#CEAA7C",
+          "#36352D",
+          "#607D78",
+          "#F2E8DF"
+        ],
+        "cover": "album/5kDmlA2g9Y1YCbNo2Ufxlz"
       },
       "sns": {
-        "backgroundColor": "#2A5197",
-        "textColor": "#EADED9",
-        "buttonColor": "#69A7BA",
-        "buttonHoverColor": "#477D8D",
-        "buttonTextColor": "#21130F"
+        "backgroundColor": "#2A559F",
+        "textColor": "#EEF1F7",
+        "buttonColor": "#CE895B",
+        "buttonHoverColor": "#D79E79",
+        "buttonTextColor": "#050A13",
+        "meshColors": [
+          "#835538",
+          "#432012",
+          "#CE895B",
+          "#415D8A"
+        ],
+        "cover": "album/3iPSVi54hsacKKl1xIR2eH"
       },
       "mans_best_friend": {
-        "backgroundColor": "#DFD4DA",
-        "textColor": "#341D1C",
-        "buttonColor": "#D18F8D",
-        "buttonHoverColor": "#AF6662",
-        "buttonTextColor": "#341D1C"
+        "backgroundColor": "#F5F1EE",
+        "textColor": "#361E1D",
+        "buttonColor": "#361E1D",
+        "buttonHoverColor": "#2C1918",
+        "buttonTextColor": "#FEFEFE",
+        "meshColors": [
+          "#361E1D",
+          "#E5DCE0",
+          "#AE716E",
+          "#894D49"
+        ],
+        "cover": "album/1aqg30bNvLSWgShZgX4oop"
       }
     }
   },
@@ -856,20 +1080,48 @@
         "so american"
       ]
     },
+    "theme": {
+      "backgroundColor": "#DDDDDA",
+      "textColor": "#3C3425",
+      "buttonColor": "#3C3425",
+      "buttonHoverColor": "#312B1E",
+      "buttonTextColor": "#FCFCFC",
+      "meshColors": [
+        "#3C3425",
+        "#9F968B",
+        "#C2B7AD",
+        "#817364"
+      ],
+      "cover": "artist/1McMsnEElThX1knmY4oliG"
+    },
     "themes": {
       "SOUR": {
-        "backgroundColor": "#8780C3",
-        "textColor": "#090909",
-        "buttonColor": "#E6C9BC",
-        "buttonHoverColor": "#BF957A",
-        "buttonTextColor": "#090909"
+        "backgroundColor": "#817BBE",
+        "textColor": "#0F0F17",
+        "buttonColor": "#E0C0B2",
+        "buttonHoverColor": "#E6CBC0",
+        "buttonTextColor": "#0F0F17",
+        "meshColors": [
+          "#38332F",
+          "#E0C0B2",
+          "#AA8672",
+          "#655F6B"
+        ],
+        "cover": "album/6s84u2TUpR3wdUv4NgKA2j"
       },
       "GUTS": {
-        "backgroundColor": "#3E2F58",
-        "textColor": "#D6C9C6",
-        "buttonColor": "#5A4878",
-        "buttonHoverColor": "#4C3C68",
-        "buttonTextColor": "#D6C9C6"
+        "backgroundColor": "#070309",
+        "textColor": "#CBAB95",
+        "buttonColor": "#CBAB95",
+        "buttonHoverColor": "#D4BAA8",
+        "buttonTextColor": "#010001",
+        "meshColors": [
+          "#474175",
+          "#161138",
+          "#382E49",
+          "#CBAB95"
+        ],
+        "cover": "album/1xJHno7SmdVtZAtXbdbDZp"
       }
     }
   },
@@ -960,55 +1212,118 @@
         "Love Is Not Over (Full Length Edition)"
       ]
     },
+    "theme": {
+      "backgroundColor": "#0E0E0E",
+      "textColor": "#CBCBCB",
+      "buttonColor": "#CBCBCB",
+      "buttonHoverColor": "#D4D4D4",
+      "buttonTextColor": "#020202",
+      "meshColors": [
+        "#CBCBCB",
+        "#9A9A9A",
+        "#393939",
+        "#626262"
+      ],
+      "cover": "artist/3Nrfpe0tUJi4K4DXYWgMUX"
+    },
     "themes": {
       "2_cool_4_skool": {
-        "backgroundColor": "#35302C",
-        "textColor": "#e9e9e9",
-        "buttonColor": "#CA9E51",
-        "buttonHoverColor": "#9D7D46",
-        "buttonTextColor": "#090909"
+        "backgroundColor": "#35312C",
+        "textColor": "#EFEFEE",
+        "buttonColor": "#B58B45",
+        "buttonHoverColor": "#C2A066",
+        "buttonTextColor": "#060605",
+        "meshColors": [
+          "#6C5938",
+          "#B58B45",
+          "#755E39",
+          "#554832"
+        ],
+        "cover": "album/6egaEe9JaULuUCkihSnYlH"
       },
       "O!RUL8,2?": {
         "backgroundColor": "#FEFEFE",
-        "textColor": "#090909",
-        "buttonColor": "#CD0506",
-        "buttonHoverColor": "#920607",
-        "buttonTextColor": "#090909"
+        "textColor": "#1E1E1E",
+        "buttonColor": "#D83C3C",
+        "buttonHoverColor": "#B13131",
+        "buttonTextColor": "#FFFFFF",
+        "meshColors": [
+          "#EDCACA",
+          "#D94040",
+          "#E18787",
+          "#F4F0F0"
+        ],
+        "cover": "album/6rWmdSJIaGTVtdMJQ35Lvf"
       },
       "skool_luv_affair": {
-        "backgroundColor": "#35493C",
-        "textColor": "#FEFEFE",
-        "buttonColor": "#E4B7C0",
-        "buttonHoverColor": "#B09698",
-        "buttonTextColor": "#090909"
+        "backgroundColor": "#33473A",
+        "textColor": "#EFF0EF",
+        "buttonColor": "#C99FA7",
+        "buttonHoverColor": "#D3B0B7",
+        "buttonTextColor": "#060907",
+        "meshColors": [
+          "#49594E",
+          "#696C66",
+          "#968485",
+          "#C99FA7"
+        ],
+        "cover": "album/5r35iS0uSSoQBKzQj0IeI3"
       },
       "dark_&_wild": {
-        "backgroundColor": "#080808",
-        "textColor": "#F6F6F6",
-        "buttonColor": "#BC0F12",
-        "buttonHoverColor": "#920607",
-        "buttonTextColor": "#F6F6F6"
+        "backgroundColor": "#252323",
+        "textColor": "#EEEDED",
+        "buttonColor": "#A4A4A4",
+        "buttonHoverColor": "#B4B4B4",
+        "buttonTextColor": "#040404",
+        "meshColors": [
+          "#0A0A0A",
+          "#3F3232",
+          "#A4A4A4",
+          "#5D5252"
+        ],
+        "cover": "album/35voVqYGkotyJ945O9egDY"
       },
       "tmbmil_1": {
-        "backgroundColor": "#FEF6F4",
-        "textColor": "#080808",
-        "buttonColor": "#ECC3BF",
-        "buttonHoverColor": "#C5A6A3",
-        "buttonTextColor": "#080808"
+        "backgroundColor": "#FFF7F5",
+        "textColor": "#1F1E1D",
+        "buttonColor": "#E6A09B",
+        "buttonHoverColor": "#EBB1AD",
+        "buttonTextColor": "#1F1E1D",
+        "meshColors": [
+          "#EDE7E6",
+          "#EEBFBC",
+          "#EFD2CF",
+          "#F9EEEC"
+        ],
+        "cover": "album/0mEeCuKJQ8Xh9tQ5dMm89X"
       },
       "tmbmil_2": {
-        "backgroundColor": "#7BCDEF",
-        "textColor": "#080808",
-        "buttonColor": "#517485",
-        "buttonHoverColor": "#3B5460",
-        "buttonTextColor": "#F6F6F6"
+        "backgroundColor": "#DFE6EA",
+        "textColor": "#1B1C1C",
+        "buttonColor": "#23AEE6",
+        "buttonHoverColor": "#4BBDEB",
+        "buttonTextColor": "#1B1C1C",
+        "meshColors": [
+          "#C2D9E5",
+          "#9BD2EB",
+          "#71CBEF",
+          "#91AAB6"
+        ],
+        "cover": "album/2ds8iT4wkaN1Q1gZe1qcOD"
       },
       "tmbmil_young_forever": {
-        "backgroundColor": "#F0F0EF",
-        "textColor": "#206B78",
-        "buttonColor": "#E4C82F",
-        "buttonHoverColor": "#A76818",
-        "buttonTextColor": "#206B78"
+        "backgroundColor": "#EFEFEF",
+        "textColor": "#1D1D1D",
+        "buttonColor": "#CAA71D",
+        "buttonHoverColor": "#D4B746",
+        "buttonTextColor": "#1D1D1D",
+        "meshColors": [
+          "#E2C038",
+          "#406E63",
+          "#E3E0C3",
+          "#B3B491"
+        ],
+        "cover": "album/1k5bJ8l5oL5xxVBVHjil09"
       }
     }
   },
@@ -1030,13 +1345,34 @@
         "18th Floor Balcony"
       ]
     },
+    "theme": {
+      "backgroundColor": "#1A1A1A",
+      "textColor": "#C3C3C3",
+      "buttonColor": "#C3C3C3",
+      "buttonHoverColor": "#CECECE",
+      "buttonTextColor": "#030303",
+      "meshColors": [
+        "#383838",
+        "#8C8C8C",
+        "#606060",
+        "#C3C3C3"
+      ],
+      "cover": "artist/1TJbmc7jTpw78GKCiMpvDh"
+    },
     "themes": {
       "foiled": {
-        "backgroundColor": "#141D21",
-        "textColor": "#D9DCDA",
-        "buttonColor": "#386873",
-        "buttonHoverColor": "#134250",
-        "buttonTextColor": "#D9DCDA"
+        "backgroundColor": "#000102",
+        "textColor": "#EBEBEB",
+        "buttonColor": "#08576A",
+        "buttonHoverColor": "#074757",
+        "buttonTextColor": "#EBEBEB",
+        "meshColors": [
+          "#16454D",
+          "#08576A",
+          "#0F2A32",
+          "#05171E"
+        ],
+        "cover": "album/5Ei19SrGnifFjMYXnohFfn"
       }
     }
   },

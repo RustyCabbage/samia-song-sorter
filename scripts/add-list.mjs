@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 // Adds an album or playlist to artist_data.json from a Spotify link or a
-// pasted tracklist, so new lists need no hand-editing of JSON.
+// pasted tracklist, so new lists need no hand-editing of JSON. Each list's
+// colours come from its cover; an artist link sets the artist's colours from
+// their photo (used by the discography list and lists without a cover).
 //
 //   npm run add -- "https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h"
 //   npm run add -- "<playlist link>" --artist "Samia" --name "Live Set 2025"
 //   npm run add -- --file tracks.txt --artist "Samia" --name "Bloodless"
+//   npm run add -- "<artist link>"
+//   npm run add -- "<album link>" --theme-only --key fearless
 //
 // Options:
 //   --artist NAME   artist to file the list under (default: the album's artist;
@@ -14,7 +18,9 @@
 //   --skip SONG     leave a song out; repeat for more (matching ignores case)
 //   --file PATH     read song names from a text file, one per line
 //   --html PATH     read a saved Spotify embed page instead of fetching it
-//   --replace       overwrite a list that already has this key
+//   --replace       overwrite a list (and its colours) that already has this key
+//   --theme-only    only redo an existing list's colours from its cover
+//   --image PATH    read a saved cover image (JPEG) instead of fetching it
 //   --dry-run       show what would change and write nothing
 //
 // Put the link in quotes: share links can hold "&", which Windows shells split on.
@@ -24,6 +30,7 @@
 import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { themeFromJpeg } from './cover-theme.mjs';
 
 const DEFAULT_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -48,22 +55,36 @@ export async function fetchEmbedHtml({ type, id }) {
   return res.text();
 }
 
-// Returns {type, name, artist, tracks: [{title, ms}], colors} from an embed page.
+// Cover images come from Spotify's image servers only.
+export async function fetchCover(url) {
+  const host = new URL(url).hostname;
+  if (!/(^|\.)(scdn\.co|spotifycdn\.com)$/.test(host)) throw new Error(`Not a Spotify image: ${url}`);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Spotify answered ${res.status} for ${url}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+// Returns {type, id, name, artist, tracks: [{title, ms}], colors, image} from an
+// embed page. image is the cover (or artist photo) closest to 300 pixels wide.
 export function parseEmbedHtml(html) {
   const m = html.match(/<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/s);
   if (!m) throw new Error('No tracklist found in the Spotify page. Spotify may have changed the page; try --file instead.');
   const entity = JSON.parse(m[1])?.props?.pageProps?.state?.data?.entity;
-  if (!entity || !Array.isArray(entity.trackList)) {
+  if (!entity || (!Array.isArray(entity.trackList) && entity.type !== 'artist')) {
     throw new Error('The Spotify page has no tracklist. Try --file instead.');
   }
+  const images = (entity.visualIdentity?.image || []).filter(i => i?.url);
+  const image = images.sort((a, b) => Math.abs((a.maxWidth ?? 0) - 300) - Math.abs((b.maxWidth ?? 0) - 300))[0]?.url ?? null;
   return {
     type: entity.type,
+    id: entity.id || '',
     name: entity.name || entity.title || '',
-    artist: entity.type === 'album' ? (entity.subtitle || '') : '',
-    tracks: entity.trackList
+    artist: entity.type === 'album' ? (entity.subtitle || '') : entity.type === 'artist' ? (entity.name || '') : '',
+    tracks: (entity.trackList || [])
       .filter(t => !t.entityType || t.entityType === 'track')
       .map(t => ({ title: t.title, ms: t.duration ?? null })),
-    colors: entity.visualIdentity || null
+    colors: entity.visualIdentity || null,
+    image
   };
 }
 
@@ -128,7 +149,7 @@ export function buildSongList(tracks, skip = []) {
 const hex = c => '#' + [c.red, c.green, c.blue].map(v => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase();
 const darken = (c, f) => ({ red: c.red * f, green: c.green * f, blue: c.blue * f });
 
-// A starting theme from the colours Spotify picks from the cover art.
+// Spotify's own colour picks, used only when the cover image can't be read.
 export function themeFromColors(colors) {
   const base = colors?.backgroundBase;
   const tinted = colors?.backgroundTintedBase;
@@ -141,6 +162,25 @@ export function themeFromColors(colors) {
     buttonHoverColor: hex(darken(base, 0.7)),
     buttonTextColor: hex(text)
   };
+}
+
+// The theme for a list or artist, from the cover image when it can be read,
+// else from Spotify's own colour picks. Returns { theme, note }.
+export function coverTheme(source, imageBytes) {
+  const cover = source.id ? `${source.type}/${source.id}` : undefined;
+  if (imageBytes) {
+    try {
+      return { theme: { ...themeFromJpeg(imageBytes), cover }, note: 'Colours taken from the cover.' };
+    } catch (e) {
+      const fallback = themeFromColors(source.colors);
+      return {
+        theme: fallback && { ...fallback, cover },
+        note: `Could not read the cover image (${e.message}); ${fallback ? "used Spotify's colour picks instead" : 'no colours set'}.`
+      };
+    }
+  }
+  const fallback = themeFromColors(source.colors);
+  return { theme: fallback && { ...fallback, cover }, note: fallback ? "No cover image found; used Spotify's colour picks." : 'No cover, so the list uses the artist colours.' };
 }
 
 // ---------- writing ----------
@@ -208,10 +248,14 @@ export function planChange({ dataText, factoryText, formatArtistName, formatAlbu
   if (has(artist.songs, key)) notes.push(`Replaced the existing "${key}" list.`);
   artist.songs[key] = list.songs;
 
-  if (list.theme && !has(artist.themes, key)) {
+  if (list.theme && (!has(artist.themes, key) || list.replace)) {
     artist.themes ??= {};
     artist.themes[key] = list.theme;
-    notes.push('Added a theme from the cover colours. Adjust it in artist_data.json if it looks off.');
+    notes.push('Set the list colours from the cover.');
+  } else if (!list.theme && list.replace && has(artist.themes, key)) {
+    // The old colours belong to the old cover; the list now uses the artist's
+    delete artist.themes[key];
+    notes.push('Removed the old list colours; the list now uses the artist colours.');
   }
 
   if (formatAlbumName(key) !== list.name) {
@@ -238,6 +282,27 @@ export function planChange({ dataText, factoryText, formatArtistName, formatAlbu
   };
 }
 
+// Sets only colours: an existing list's (key given) or the artist's own
+// (key null, from their photo). Returns the new data text; writes nothing.
+export function planTheme({ dataText, formatArtistName }, { artist: artistName, key, theme }) {
+  if (!theme) throw new Error('No colours could be made from this link.');
+  const data = JSON.parse(dataText);
+  const artistKey = findArtistKey(data, artistName, formatArtistName);
+  if (!artistKey) throw new Error(`"${artistName}" is not in artist_data.json. Add one of their lists first.`);
+  const artist = data[artistKey];
+  if (key === null) {
+    artist.theme = theme;
+  } else {
+    if (!has(artist.songs, key)) {
+      throw new Error(`${artistKey} has no list "${key}". Name it with --key; lists: ${Object.keys(artist.songs || {}).join(', ')}.`);
+    }
+    artist.themes ??= {};
+    artist.themes[key] = theme;
+  }
+  const text = JSON.stringify(data, null, 2);
+  return { dataText: dataText.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text, artistKey };
+}
+
 // ---------- command line ----------
 
 function parseArgs(argv) {
@@ -256,7 +321,9 @@ function parseArgs(argv) {
     else if (a === '--file') opts.file = val();
     else if (a === '--html') opts.html = val();
     else if (a === '--root') opts.root = val();
+    else if (a === '--image') opts.image = val();
     else if (a === '--replace') opts.replace = true;
+    else if (a === '--theme-only') opts.themeOnly = true;
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--help' || a === '-h') opts.help = true;
     else if (a.startsWith('--')) throw new Error(`Unknown option ${a}`);
@@ -285,16 +352,53 @@ export async function main(argv, log = console.log) {
   const here = p => resolve(process.env.INIT_CWD || process.cwd(), p);
 
   let source;
+  let link = null;
   if (opts.file) {
-    source = { type: 'text', name: '', artist: '', tracks: tracksFromText(readFileSync(here(opts.file), 'utf8')), colors: null };
+    if (opts.themeOnly) throw new Error('--theme-only needs a Spotify link, not --file.');
+    if (opts.image) throw new Error('--image needs a Spotify link too, so the colours record which cover they came from.');
+    source = { type: 'text', id: '', name: '', artist: '', tracks: tracksFromText(readFileSync(here(opts.file), 'utf8')), colors: null, image: null };
   } else {
-    const link = parseSpotifyLink(opts.link);
-    if (!link) throw new Error('That is not a Spotify album or playlist link.');
-    if (link.type === 'artist' || link.type === 'track') {
-      throw new Error(`Spotify ${link.type} links only show a few songs. Use an album or playlist link.`);
+    link = parseSpotifyLink(opts.link);
+    if (!link) throw new Error('That is not a Spotify album, playlist or artist link.');
+    if (link.type === 'track') {
+      throw new Error('Spotify track links only show one song. Use an album or playlist link.');
     }
     const html = opts.html ? readFileSync(here(opts.html), 'utf8') : await fetchEmbedHtml(link);
     source = parseEmbedHtml(html);
+  }
+  let imageBytes = null, fetchNote = '';
+  if (opts.image) imageBytes = readFileSync(here(opts.image));
+  else if (source.image) {
+    try { imageBytes = await fetchCover(source.image); }
+    catch (e) { fetchNote = `Could not fetch the cover (${e.message}). `; }
+  }
+  const covered = coverTheme(source, imageBytes);
+  const theme = covered.theme;
+  const themeNote = fetchNote + covered.note;
+
+  // Name formatting comes from this repo's own factory. Importing the --root copy
+  // here would cache its artist_data.json before the write.
+  const { formatArtistName, formatAlbumName } = await import(pathToFileURL(join(DEFAULT_ROOT, 'SongListFactory.js')).href);
+  const dataPath = join(root, 'artist_data.json');
+
+  if (link?.type === 'artist' || opts.themeOnly) {
+    const forArtist = link.type === 'artist';
+    const artistName = (opts.artist || source.artist || '').trim();
+    if (!artistName) throw new Error('Say which artist this is for with --artist "Name".');
+    const key = forArtist ? null : (opts.key || makeKey(opts.name || source.name));
+    const plan = planTheme({ dataText: readFileSync(dataPath, 'utf8'), formatArtistName }, { artist: artistName, key, theme });
+    log(forArtist
+      ? `${artistName}: colours from the artist photo, used by the discography list and lists without a cover.`
+      : `${artistName}, ${key}: colours from the cover.`);
+    log(themeNote);
+    if (opts.dryRun) {
+      log(JSON.stringify(theme, null, 2));
+      log('Dry run: nothing written.');
+      return 0;
+    }
+    writeFileSync(dataPath, plan.dataText);
+    log('Written. Run `npm run check`, then look at it with `python3 -m http.server`.');
+    return 0;
   }
 
   const artist = (opts.artist || source.artist || '').trim();
@@ -308,17 +412,13 @@ export async function main(argv, log = console.log) {
   const { songs, repeats, skipped, unmatched } = buildSongList(source.tracks, opts.skip);
   if (songs.length < 2) throw new Error(`Only ${songs.length} song(s) found; a list needs at least 2.`);
 
-  // Name formatting comes from this repo's own factory. Importing the --root copy
-  // here would cache its artist_data.json before the write.
-  const { formatArtistName, formatAlbumName } = await import(pathToFileURL(join(DEFAULT_ROOT, 'SongListFactory.js')).href);
-  const dataPath = join(root, 'artist_data.json');
   const factoryPath = join(root, 'SongListFactory.js');
   const plan = planChange({
     dataText: readFileSync(dataPath, 'utf8'),
     factoryText: readFileSync(factoryPath, 'utf8'),
     formatArtistName,
     formatAlbumName
-  }, { artist, name, key: opts.key, songs, replace: opts.replace, theme: themeFromColors(source.colors) });
+  }, { artist, name, key: opts.key, songs, replace: opts.replace, theme });
 
   log(`${name} by ${artist}: ${songs.length} songs (key ${plan.artistKey}.${plan.key})`);
   const byTitle = new Map(source.tracks.map(t => [t.title, t.ms]));
@@ -329,6 +429,7 @@ export async function main(argv, log = console.log) {
   if (unmatched.length) log(`No song matched --skip ${unmatched.map(s => `"${s}"`).join(', ')}`);
   if (repeats.length) log(`Left out repeats: ${repeats.join(', ')}`);
   if (source.type === 'playlist' && source.tracks.length >= 100) log('Spotify only shows the first 100 songs of a playlist, so the list may be cut short.');
+  log(themeNote);
   for (const n of plan.notes) log(n);
 
   if (opts.dryRun) {
