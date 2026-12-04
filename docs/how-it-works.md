@@ -25,16 +25,17 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 
 - Songs are identified by name, so a name must not repeat within one list (`tests/artist-data.test.mjs` checks this).
 - Each answer is stored as `chosen > rejected`. Before asking, the sorter checks earlier answers and their transitive closure, so imported decisions can skip questions.
-- `calculateWorstCase` and `calculateBestCase` drive the "Comparison #x of a to b" text. `MergeInsertionSorter.calculateWorstCase` matches Ford-Johnson's known worst case (OEIS A001768) for 1 to 42 songs.
+- `calculateWorstCase` and `calculateBestCase` set the starting "Comparison #x of a to b" range. `MergeInsertionSorter.calculateWorstCase` matches Ford-Johnson's known worst case (OEIS A001768) for 1 to 42 songs.
+- During a merge-insertion sort, each binary-search insertion first counts as the range the starting formulas assume for it. Before each of its questions, and once when it ends, that range is swapped for the exact range still possible (a search over s songs takes floor(log2(s + 1)) or ceil(log2(s + 1)) more questions). So the range always holds the real final count, only narrows, and closes on it when the sort ends.
 - There are no ties by design.
 
 ## Tests
 
-`npm run check` runs syntax and JSON checks, the docs lint and every `tests/*.test.mjs` file. `tests/sorter-harness.mjs` runs the real sorter classes in Node by stubbing `document` and `requestAnimationFrame`, and answers each question from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions asked never exceed the worst case.
+`npm run check` runs syntax and JSON checks, the docs lint and every `tests/*.test.mjs` file. `tests/sorter-harness.mjs` runs the real sorter classes in Node by stubbing `document` and `requestAnimationFrame`, and answers each question from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions asked never exceed the worst case. `tests/progress-estimates.test.mjs` checks, for 1 to 60 songs and 12 seeded orders each, that the merge-insertion progress range holds the real count at every question, never widens, and ends with best case, worst case and questions asked equal.
 
 ## Known issues
 
-- From 21 songs up, the merge-insertion sorter's running best-case estimate can end one or two above the real count (for example 66 against 65 asked), so the "of a to b" text and the percent are off near the end. The ranking itself is correct. Found 2026-12-04; fix pending.
+None.
 
 ## Not covered yet
 

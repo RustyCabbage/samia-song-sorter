@@ -1,5 +1,8 @@
 import BaseSorter from './BaseSorter.js';
 
+const floorLog2 = (x) => 31 - Math.clz32(x);
+const ceilLog2 = (x) => (x <= 1 ? 0 : 32 - Math.clz32(x - 1));
+
 /**
  * Merge-Insertion Sort (Ford-Johnson algorithm) implementation extending BaseSorter
  */
@@ -100,6 +103,8 @@ export default class MergeInsertionSorter extends BaseSorter {
 
     for (const elem of reorderedElements) {
       currentGroupCount++;
+      const isFirstInGroup = currentGroupCount === 1;
+      const isFullGroup = insertionGroups[groupIndex] === this.insertionGroups[groupIndex];
       const isLastInGroup = currentGroupCount === insertionGroups[groupIndex];
 
       let subsequenceOfS = [...result];
@@ -109,7 +114,14 @@ export default class MergeInsertionSorter extends BaseSorter {
         subsequenceOfS = result.slice(0, index);
       }
 
-      const index = await this.getInsertionIndex(subsequenceOfS, elem, isLastInGroup);
+      // The starting estimates count an insertion in group g (from 0) as
+      // g + 1 to g + 2 questions, or exactly g + 2 for the first insertion
+      // of a full group (see G). getInsertionIndex narrows that range.
+      const assumed = {
+        min: groupIndex + 1 + (isFirstInGroup && isFullGroup ? 1 : 0),
+        max: groupIndex + 2
+      };
+      const index = await this.getInsertionIndex(subsequenceOfS, elem, assumed);
       result.splice(index, 0, elem);
 
       if (isLastInGroup) {
@@ -121,24 +133,36 @@ export default class MergeInsertionSorter extends BaseSorter {
   }
 
   /**
-   * Get insertion index through binary search
+   * Get insertion index through binary search.
+   *
+   * `assumed` is the question range the current estimates hold for this
+   * insertion. Before each question, and once at the end, the range is
+   * replaced by the exact range still possible, so that bestCase and
+   * worstCase always bracket the final count and meet when sorting ends.
    */
-  async getInsertionIndex(arr, elem, isLastInGroup) {
+  async getInsertionIndex(arr, elem, assumed) {
     let left = 0;
     let right = arr.length - 1;
-    let keepUpdatingEstimates = true;
+    let asked = 0;
+    let range = assumed;
+
+    const narrow = () => {
+      // A binary search over s items takes floor(log2(s + 1)) or
+      // ceil(log2(s + 1)) more questions.
+      const s = right - left + 1;
+      const next = {min: asked + floorLog2(s + 1), max: asked + ceilLog2(s + 1)};
+      this.sortState.comparisons.bestCase += next.min - range.min;
+      this.sortState.comparisons.worstCase -= range.max - next.max;
+      range = next;
+    };
 
     while (left <= right) {
+      narrow();
       const mid = Math.floor((left + right) / 2);
       const pref = await this.doComparison(arr[mid], elem);
+      asked++;
 
       this.recordPreference(pref.chosen, pref.rejected, pref.type);
-
-      if (keepUpdatingEstimates) {
-        keepUpdatingEstimates = this.updateMergeInsertionEstimates(
-          pref.selectedLeft, arr.length, left, mid, right, isLastInGroup
-        );
-      }
 
       if (pref.selectedLeft) {
         right = mid - 1;
@@ -146,39 +170,8 @@ export default class MergeInsertionSorter extends BaseSorter {
         left = mid + 1;
       }
     }
+    narrow();
     return left;
-  }
-
-  /**
-   * Update estimates for merge-insertion sort
-   *
-   */
-  updateMergeInsertionEstimates(selectedLeft, insertionLength, left, mid, right, isLastInGroup) {
-    const shouldGoLeft = !Number.isInteger(Math.log2(insertionLength + 1));
-
-    // Handle right direction case
-    if (!shouldGoLeft && !isLastInGroup && selectedLeft) {
-      this.sortState.comparisons.bestCase++;
-      return false;
-    }
-    // Handle left direction case
-    if (shouldGoLeft) {
-      // Check for best case increment condition
-      if ((right - left) % 2 !== 0 && Number.isInteger(Math.log2(right - mid + 1)) && !selectedLeft) {
-        this.sortState.comparisons.bestCase++;
-        return false;
-      }
-      if (selectedLeft) {
-        right = mid - 1;
-      } else {
-        left = mid + 1;
-      }
-      if (left >= right) {
-        this.sortState.comparisons.worstCase--;
-        return false;
-      }
-    }
-    return true;
   }
 
   /**
