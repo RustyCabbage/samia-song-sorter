@@ -54,6 +54,10 @@ test('pasted tracklists lose numbering and play times but keep real titles', () 
   assert.equal(cleanLine('21'), '21');
   assert.equal(cleanLine('Pool - Stripped'), 'Pool - Stripped');
   assert.equal(cleanLine('2.0'), '2.0');
+  // A table row copied with tabs keeps only the title column.
+  assert.equal(cleanLine('1\tPool\tSamia\tThe Baby\t3:42'), 'Pool');
+  assert.equal(cleanLine('Pool\tSamia'), 'Pool');
+  assert.throws(() => tracksFromText('https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC\n'), /track links/);
   assert.deepEqual(tracksFromText('1. A\n\n2. B 3:00\n').map(t => t.title), ['A', 'B']);
 });
 
@@ -63,6 +67,9 @@ test('keys follow the style already in artist_data.json', () => {
   assert.equal(makeKey('Dark & Wild'), 'dark_&_wild');
   assert.equal(makeKey('Beyoncé'), 'beyonce');
   assert.equal(makeKey('Short n’ Sweet'), 'short_n_sweet');
+  // Names without Latin letters keep their own letters instead of collapsing to one key.
+  assert.equal(makeKey('東京事変'), '東京事変');
+  assert.notEqual(makeKey('東京'), makeKey('大阪'));
 });
 
 test('repeats and skipped songs are left out, and every name is unique', () => {
@@ -114,7 +121,7 @@ test('a new artist from an album link shows up on the site with its own theme', 
   const dir = sandbox();
   try {
     // Pretend the album is by someone new, so the artist is created.
-    const html = readFileSync(FIX('spotify-embed-album.html'), 'utf8').replace(/"subtitle": "Samia"/g, '"subtitle": "Phoebe Bridgers"');
+    const html = readFileSync(FIX('spotify-embed-album.html'), 'utf8').replace(/"subtitle":"Samia"/g, '"subtitle":"Phoebe Bridgers"');
     const htmlPath = join(dir, 'page.html');
     writeFileSync(htmlPath, html);
     const link = 'https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h';
@@ -193,6 +200,102 @@ test('a pasted tracklist file adds a list for an artist whose name needs a displ
     assert.ok(repo.getAllArtists().includes('MUNA'));
     assert.deepEqual(repo.getList('muna').songs, ['Intro', 'Song One', 'Song Two']);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+async function plain(dir, args) {
+  return run(dir, ['--file', join(dir, 't.txt'), ...args]);
+}
+function sandboxWithFile() {
+  const dir = sandbox();
+  writeFileSync(join(dir, 't.txt'), 'One\nTwo\n');
+  return dir;
+}
+
+test('a Windows checkout with CRLF line endings keeps CRLF and still gets the new artist line', async () => {
+  const dir = sandboxWithFile();
+  try {
+    for (const f of ['artist_data.json', 'SongListFactory.js']) {
+      const p = join(dir, f);
+      writeFileSync(p, readFileSync(p, 'utf8').replace(/\n/g, '\r\n'));
+    }
+    const { code, out } = await plain(dir, ['--artist', 'New Person', '--name', 'Thing One']);
+    assert.equal(code, 0, out);
+    const factory = readFileSync(join(dir, 'SongListFactory.js'), 'utf8');
+    const data = readFileSync(join(dir, 'artist_data.json'), 'utf8');
+    assert.match(factory, /addArtistToRepo\(repo, "new_person"\);\r\n  return repo;/);
+    assert.doesNotMatch(factory.replace(/\r\n/g, ''), /\n/, 'factory has a bare LF');
+    assert.doesNotMatch(data.replace(/\r\n/g, ''), /\n/, 'data has a bare LF');
+    assert.deepEqual(JSON.parse(data).new_person.songs.thing_one, ['One', 'Two']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('keys that would clash with a hand-built discography or are not plain names are refused', async () => {
+  const dir = sandboxWithFile();
+  try {
+    await assert.rejects(plain(dir, ['--artist', 'X', '--name', 'Mix', '--key', 'samia_discography']), /_discography/);
+    await assert.rejects(plain(dir, ['--artist', 'Conan Gray', '--name', 'Conan Gray Discography']), /_discography/);
+    await assert.rejects(plain(dir, ['--artist', 'Samia', '--name', 'Mix', '--key', 'constructor']), /can't be a key/);
+    await assert.rejects(plain(dir, ['--artist', 'Samia', '--name', 'Mix', '--key', 'my key']), /can't be a key/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an artist in the data but missing from the site gets its line added', async () => {
+  const dir = sandboxWithFile();
+  try {
+    const { code, out } = await plain(dir, ['--artist', 'Other', '--name', 'Mix']);
+    assert.equal(code, 0, out);
+    assert.match(out, /not on the site/);
+    const repo = await loadRepo(dir);
+    assert.deepEqual(repo.getList('mix').songs, ['One', 'Two']);
+    assert.equal(repo.getList('mix').artist, 'Other');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('replacing a list with a new name changes its display name instead of adding a second one', async () => {
+  const dir = sandboxWithFile();
+  try {
+    const { code } = await plain(dir, ['--artist', 'Sabrina Carpenter', '--name', ' emails i still can\'t send ', '--key', 'emails', '--replace']);
+    assert.equal(code, 0);
+    const factory = readFileSync(join(dir, 'SongListFactory.js'), 'utf8');
+    assert.equal(factory.match(/^ *['"]emails['"]:/gm).length, 1);
+    const repo = await loadRepo(dir);
+    assert.equal(repo.getList('emails').name, "emails i still can't send");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an album credited to several artists asks which one it goes under', async () => {
+  const dir = sandbox();
+  try {
+    const htmlPath = join(dir, 'page.html');
+    writeFileSync(htmlPath, readFileSync(FIX('spotify-embed-album.html'), 'utf8').replace(/"subtitle":"Samia"/g, '"subtitle":"Samia, Someone Else"'));
+    const link = 'https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h';
+    await assert.rejects(run(dir, [link, '--html', htmlPath]), /--artist/);
+    const { code } = await run(dir, [link, '--html', htmlPath, '--artist', 'Samia', '--key', 'bloodless_2', '--dry-run']);
+    assert.equal(code, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('relative --file paths are read from the folder the command was typed in', async () => {
+  const dir = sandboxWithFile();
+  const saved = process.env.INIT_CWD;
+  try {
+    process.env.INIT_CWD = dir;
+    const { code } = await run(dir, ['--file', 't.txt', '--artist', 'Samia', '--name', 'Rel', '--dry-run']);
+    assert.equal(code, 0);
+  } finally {
+    if (saved === undefined) delete process.env.INIT_CWD; else process.env.INIT_CWD = saved;
     rmSync(dir, { recursive: true, force: true });
   }
 });

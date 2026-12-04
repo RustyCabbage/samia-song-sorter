@@ -24,12 +24,14 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 
 ## Adding lists
 
-`npm run add -- <Spotify album or playlist link>` adds a list to `artist_data.json` (`scripts/add-list.mjs`). It reads the tracklist from Spotify's public embed page (`open.spotify.com/embed/...`), so no Spotify account or API key is needed. Spotify's Web API was not used because since February 2026 it needs a Premium account and caps an app at 5 users, and it no longer returns the songs of playlists the user does not own.
+`npm run add -- "<Spotify album or playlist link>"` adds a list to `artist_data.json` (`scripts/add-list.mjs`). It reads the tracklist from Spotify's public embed page (`open.spotify.com/embed/...`), so no Spotify account or API key is needed. Spotify's Web API was not used because since February 2026 it needs a Premium account and caps an app at 5 users, and it no longer returns the songs of playlists the user does not own.
 
-- Albums take the artist and name from Spotify. Playlists need `--artist`. `--file` reads a pasted tracklist (track numbers and play times are trimmed).
+- The link goes in quotes, since share links can hold `&`, which Windows shells split on.
+- Albums take the artist and name from Spotify; an album credited to several artists needs `--artist`. Playlists need `--artist`. `--file` reads a pasted tracklist (track numbers and play times are trimmed).
 - Repeats (ignoring case) are left out, since songs are keyed by name. `--skip` leaves out intros and the like; songs under a minute are listed as candidates.
-- A new artist gets an `addArtistToRepo` line in `SongListFactory.js`, with `displayName` when the key cannot spell the name. A list name that the key cannot spell is added to the album name map.
-- List keys are shared by every artist on the site, so a key already used by another artist is refused.
+- A new artist, or one in the data whose line is missing or commented out (such as `other`), gets an `addArtistToRepo` line in `SongListFactory.js`, with `displayName` when the key cannot spell the name. A list name that the key cannot spell is set in the album name map, replacing any earlier entry for that key.
+- List keys are shared by every artist on the site, so a key already used by another artist is refused, and so are keys ending in `_discography` (the hand-built lists use those ids). Keys may hold letters, numbers, `_`, `&`, `!`, `?`, `.` and `-`.
+- Files with CRLF line endings (a Windows checkout) keep them. Relative `--file` and `--html` paths are read from the folder the command was typed in.
 - A new list gets a starting theme from the colours Spotify picks from the cover. Existing themes are kept.
 - Artists with a hand-built discography list need the new songs added to it by hand; the script says so.
 - Embed pages show at most 100 songs of a playlist. If Spotify changes the page, the script stops with an error and `--file` still works.

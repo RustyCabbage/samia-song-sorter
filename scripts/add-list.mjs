@@ -2,8 +2,8 @@
 // Adds an album or playlist to artist_data.json from a Spotify link or a
 // pasted tracklist, so new lists need no hand-editing of JSON.
 //
-//   npm run add -- https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h
-//   npm run add -- <playlist link> --artist "Samia" --name "Live Set 2025"
+//   npm run add -- "https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h"
+//   npm run add -- "<playlist link>" --artist "Samia" --name "Live Set 2025"
 //   npm run add -- --file tracks.txt --artist "Samia" --name "Bloodless"
 //
 // Options:
@@ -17,10 +17,11 @@
 //   --replace       overwrite a list that already has this key
 //   --dry-run       show what would change and write nothing
 //
+// Put the link in quotes: share links can hold "&", which Windows shells split on.
 // Spotify's public embed page holds the tracklist, so no Spotify account or
 // API key is needed. Playlists show at most their first 100 songs there.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -68,8 +69,18 @@ export function parseEmbedHtml(html) {
 
 // "1. ", "1) ", "01 - ", "1<tab>" numbering, bullets and trailing play times.
 // A line that is only a number (Samia's "21") stays a song name.
+const IS_NUMBER = /^\d{1,3}\.?$/;
+const IS_TIME = /^\d{1,2}:\d{2}(?::\d{2})?$/;
+
 export function cleanLine(line) {
-  return String(line).trim()
+  let text = String(line);
+  // A row copied from a table ("1<tab>Pool<tab>Samia<tab>3:42"): the first
+  // column that is not a track number or a play time is the title.
+  if (text.includes('\t')) {
+    const cells = text.split('\t').map(c => c.trim()).filter(Boolean);
+    text = cells.find(c => !IS_NUMBER.test(c) && !IS_TIME.test(c)) ?? '';
+  }
+  return text.trim()
     .replace(/^[-*•]\s+/, '')
     .replace(/^\d{1,3}\s*(?:[.)]\s+|\s-\s+|\t+)/, '')
     .replace(/\s+\d{1,2}:\d{2}(?::\d{2})?$/, '')
@@ -78,6 +89,9 @@ export function cleanLine(line) {
 }
 
 export function tracksFromText(text) {
+  if (/open\.spotify\.com\/track\/|spotify:track:/.test(text)) {
+    throw new Error('The file holds Spotify track links, not song names. Use the album or playlist link instead.');
+  }
   return String(text).split(/\r?\n/).map(cleanLine).filter(Boolean).map(title => ({ title, ms: null }));
 }
 
@@ -87,8 +101,8 @@ export function makeKey(name) {
   return String(name).trim().toLowerCase()
     .normalize('NFKD').replace(/[̀-ͯ]/g, '')
     .replace(/['’]/g, '')
-    .replace(/[^a-z0-9&!?]+/g, '_')
-    .replace(/^_+|_+$/g, '') || 'list';
+    .replace(/[^\p{L}\p{N}&!?]+/gu, '_')
+    .replace(/^_+|_+$/g, '');
 }
 
 // Drops skipped songs and repeats (ignoring case), keeping the first spelling.
@@ -131,6 +145,22 @@ export function themeFromColors(colors) {
 
 // ---------- writing ----------
 
+const VALID_KEY = /^[\p{L}\p{N}_&!?.-]+$/u;
+const has = (obj, k) => obj != null && Object.hasOwn(obj, k);
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function isRegistered(factory, artistKey) {
+  return new RegExp(`^\\s*addArtistToRepo\\(repo, ['"]${escapeRe(artistKey)}['"]`, 'm').test(factory);
+}
+
+function addArtistLine(factory, artistKey, artistName, formatArtistName) {
+  const display = formatArtistName(artistKey) === artistName ? '' : `, { displayName: ${JSON.stringify(artistName)} }`;
+  const call = `  addArtistToRepo(repo, ${JSON.stringify(artistKey)}${display});\n`;
+  const at = factory.lastIndexOf('\n  return repo;\n');
+  if (at < 0) throw new Error('Could not find "return repo;" in SongListFactory.js');
+  return factory.slice(0, at + 1) + call + factory.slice(at + 1);
+}
+
 function findArtistKey(data, artistName, formatArtistName) {
   const want = artistName.trim().toLowerCase();
   return Object.keys(data).find(k => k.toLowerCase() === want || formatArtistName(k).toLowerCase() === want)
@@ -141,34 +171,44 @@ function findArtistKey(data, artistName, formatArtistName) {
 export function planChange({ dataText, factoryText, formatArtistName, formatAlbumName }, list) {
   const data = JSON.parse(dataText);
   const notes = [];
-  let factory = factoryText;
+  // Work in LF; a Windows checkout may use CRLF, which is put back on return.
+  const crlf = factoryText.includes('\r\n');
+  let factory = factoryText.replace(/\r\n/g, '\n');
 
   let artistKey = findArtistKey(data, list.artist, formatArtistName);
   const newArtist = !artistKey;
   if (newArtist) {
     artistKey = makeKey(list.artist);
+    if (!artistKey) throw new Error(`Could not make a key from "${list.artist}". Use an artist name with letters or numbers.`);
     data[artistKey] = { songs: {}, themes: {} };
-    const display = formatArtistName(artistKey) === list.artist ? '' : `, { displayName: ${JSON.stringify(list.artist)} }`;
-    const call = `  addArtistToRepo(repo, ${JSON.stringify(artistKey)}${display});\n`;
-    const at = factory.lastIndexOf('\n  return repo;\n');
-    if (at < 0) throw new Error('Could not find "return repo;" in SongListFactory.js');
-    factory = factory.slice(0, at + 1) + call + factory.slice(at + 1);
+    factory = addArtistLine(factory, artistKey, list.artist, formatArtistName);
     notes.push(`New artist "${list.artist}" (key ${artistKey}), added to SongListFactory.js.`);
+  } else if (!isRegistered(factory, artistKey)) {
+    // In the data but not shown on the site (for example "other", whose line is commented out).
+    factory = addArtistLine(factory, artistKey, list.artist, formatArtistName);
+    notes.push(`"${list.artist}" was in artist_data.json but not on the site; added its line to SongListFactory.js.`);
   }
   const artist = data[artistKey];
   artist.songs ??= {};
 
   const key = list.key || makeKey(list.name);
-  // List ids are shared by all artists on the site, so a key must be unique overall.
-  const clash = Object.keys(data).find(k => k !== artistKey && data[k].songs?.[key]);
+  if (!key || !VALID_KEY.test(key) || key in Object.prototype) {
+    throw new Error(`"${key}" can't be a key. Use letters, numbers and _ only, for example --key my_list.`);
+  }
+  // List ids are shared by all artists on the site, so a key must be unique
+  // overall, and "<artist>_discography" ids belong to the hand-built lists.
+  if (key.endsWith('_discography')) {
+    throw new Error(`Keys ending in "_discography" are kept for the hand-built discography lists. Pick another key with --key.`);
+  }
+  const clash = Object.keys(data).find(k => k !== artistKey && has(data[k].songs, key));
   if (clash) throw new Error(`${clash} already has a list "${key}". Pick another key with --key, such as --key ${key}_${artistKey}.`);
-  if (artist.songs[key] && !list.replace) {
+  if (has(artist.songs, key) && !list.replace) {
     throw new Error(`${artistKey} already has a list "${key}". Use --replace to overwrite it, or --key to pick another key.`);
   }
-  if (artist.songs[key]) notes.push(`Replaced the existing "${key}" list.`);
+  if (has(artist.songs, key)) notes.push(`Replaced the existing "${key}" list.`);
   artist.songs[key] = list.songs;
 
-  if (list.theme && !artist.themes?.[key]) {
+  if (list.theme && !has(artist.themes, key)) {
     artist.themes ??= {};
     artist.themes[key] = list.theme;
     notes.push('Added a theme from the cover colours. Adjust it in artist_data.json if it looks off.');
@@ -177,22 +217,21 @@ export function planChange({ dataText, factoryText, formatArtistName, formatAlbu
   if (formatAlbumName(key) !== list.name) {
     const anchor = "    'nonAlbumSingles': 'Non-Album Singles',";
     const entry = `    ${JSON.stringify(key)}: ${JSON.stringify(list.name)},\n`;
+    const existing = new RegExp(`^ *['"]${escapeRe(key)}['"]: .*,\\n`, 'm');
     if (!factory.includes(anchor)) throw new Error('Could not find the album name map in SongListFactory.js');
-    if (!factory.includes(entry)) {
-      factory = factory.replace(anchor, entry + anchor);
-      notes.push(`Added the display name "${list.name}" to SongListFactory.js.`);
-    }
+    if (existing.test(factory)) factory = factory.replace(existing, entry);
+    else factory = factory.replace(anchor, entry + anchor);
+    notes.push(`Set the display name "${list.name}" in SongListFactory.js.`);
   }
 
-  const esc = artistKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const call = factory.match(new RegExp(`addArtistToRepo\\(repo, ['"]${esc}['"],[\\s\\S]*?\\n  \\}\\);`));
+  const call = factory.match(new RegExp(`addArtistToRepo\\(repo, ['"]${escapeRe(artistKey)}['"],[\\s\\S]*?\\n  \\}\\);`));
   if (!newArtist && call && /discography/.test(call[0])) {
     notes.push(`${list.artist} has a hand-built discography list in SongListFactory.js. Add the new songs there if they belong in it.`);
   }
 
   return {
-    dataText: JSON.stringify(data, null, 2),
-    factoryText: factory,
+    dataText: dataText.includes('\r\n') ? JSON.stringify(data, null, 2).replace(/\n/g, '\r\n') : JSON.stringify(data, null, 2),
+    factoryText: crlf ? factory.replace(/\n/g, '\r\n') : factory,
     artistKey,
     key,
     notes
@@ -236,26 +275,33 @@ const fmtTime = ms => {
 export async function main(argv, log = console.log) {
   const opts = parseArgs(argv);
   if (opts.help || (!opts.link && !opts.file)) {
-    log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 23).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+    const lines = readFileSync(fileURLToPath(import.meta.url), 'utf8').split(/\r?\n/).slice(1);
+    const end = lines.findIndex(l => !l.startsWith('//'));
+    log(lines.slice(0, end).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
     return opts.help ? 0 : 1;
   }
   const root = opts.root || DEFAULT_ROOT;
+  // npm runs scripts from the repo root; INIT_CWD is where the command was typed.
+  const here = p => resolve(process.env.INIT_CWD || process.cwd(), p);
 
   let source;
   if (opts.file) {
-    source = { type: 'text', name: '', artist: '', tracks: tracksFromText(readFileSync(opts.file, 'utf8')), colors: null };
+    source = { type: 'text', name: '', artist: '', tracks: tracksFromText(readFileSync(here(opts.file), 'utf8')), colors: null };
   } else {
     const link = parseSpotifyLink(opts.link);
     if (!link) throw new Error('That is not a Spotify album or playlist link.');
     if (link.type === 'artist' || link.type === 'track') {
       throw new Error(`Spotify ${link.type} links only show a few songs. Use an album or playlist link.`);
     }
-    const html = opts.html ? readFileSync(opts.html, 'utf8') : await fetchEmbedHtml(link);
+    const html = opts.html ? readFileSync(here(opts.html), 'utf8') : await fetchEmbedHtml(link);
     source = parseEmbedHtml(html);
   }
 
-  const artist = opts.artist || source.artist;
-  const name = opts.name || source.name;
+  const artist = (opts.artist || source.artist || '').trim();
+  const name = (opts.name || source.name || '').trim();
+  if (!opts.artist && source.artist.includes(', ')) {
+    throw new Error(`Spotify lists this album under "${source.artist}". Say which artist it goes under with --artist "Name".`);
+  }
   if (!artist) throw new Error('Say which artist this list goes under with --artist "Name".');
   if (!name) throw new Error('Give the list a name with --name "Name".');
 
@@ -295,7 +341,22 @@ export async function main(argv, log = console.log) {
   return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+// Run only when started directly, not when a test imports this file. Real
+// paths, compared without case on Windows, so links and drive-letter case match.
+function isMain() {
+  if (!process.argv[1]) return false;
+  try {
+    const norm = p => {
+      const r = realpathSync(p);
+      return process.platform === 'win32' ? r.toLowerCase() : r;
+    };
+    return norm(fileURLToPath(import.meta.url)) === norm(resolve(process.argv[1]));
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) {
   main(process.argv.slice(2)).then(
     code => process.exit(code),
     err => { console.error(`Error: ${err.message}`); process.exit(1); }
