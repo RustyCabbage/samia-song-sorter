@@ -18,7 +18,9 @@ const QUADS = [
 ];
 
 for (const [file, grey] of [
-  ['base444.jpg'], ['base420.jpg'], ['base422.jpg'], ['prog420.jpg'], ['restart.jpg'],
+  ['base444.jpg'], ['base420.jpg'], ['base422.jpg'], ['prog420.jpg'], ['restart.jpg'], ['progrestart.jpg'],
+  // base420.jpg with 0xFF fill bytes before a table and before the scan
+  ['fillbytes.jpg'],
   ['grey.jpg', true], ['greyprog.jpg', true]
 ]) {
   test(`block colours come out right from ${file}`, () => {
@@ -35,8 +37,22 @@ for (const [file, grey] of [
   });
 }
 
-test('files that are not baseline or progressive JPEGs are refused', () => {
+test('files that are not 8-bit baseline or progressive JPEGs are refused', () => {
   assert.throws(() => jpegBlockColours(new Uint8Array([0x89, 0x50, 0x4e, 0x47])), /Not a JPEG/);
+  const base = JPEG('base420.jpg');
+  const sof = base.indexOf(Buffer.from([0xFF, 0xC0]));
+  const arithmetic = Buffer.from(base); arithmetic[sof + 1] = 0xC9;
+  assert.throws(() => jpegBlockColours(arithmetic), /kind of coding/);
+  const twelveBit = Buffer.from(base); twelveBit[sof + 4] = 12;
+  assert.throws(() => jpegBlockColours(twelveBit), /8-bit/);
+  assert.throws(() => jpegBlockColours(JPEG('cmyk.jpg')), /CMYK/);
+});
+
+test('a cut-off file or one with no image data gives an error, not grey colours', () => {
+  const base = JPEG('base420.jpg');
+  assert.throws(() => jpegBlockColours(base.subarray(0, base.length - 20)), /cut short/);
+  const sos = base.indexOf(Buffer.from([0xFF, 0xDA]));
+  assert.throws(() => jpegBlockColours(Buffer.concat([base.subarray(0, sos), Buffer.from([0xFF, 0xD9])])), /no readable image data/);
 });
 
 test('the palette holds the four quadrants, biggest share first', () => {
@@ -70,6 +86,35 @@ test('a light cover gives a light page, and its colours feed the backdrop', () =
   assert.notEqual(t.buttonColor, t.backgroundColor);
   assert.equal(t.meshColors.length, 4);
   assert.ok(!t.meshColors.includes(t.backgroundColor));
+});
+
+// Seeded random palettes, as from many different covers
+function* palettes(n) {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const hex = () => '#' + Array.from({ length: 3 }, () => Math.floor(rnd() * 256).toString(16).padStart(2, '0')).join('').toUpperCase();
+  for (let i = 0; i < n; i++) {
+    const k = 1 + Math.floor(rnd() * 6);
+    const raw = Array.from({ length: k }, () => rnd());
+    const sum = raw.reduce((a, b) => a + b, 0);
+    yield raw.map(r => ({ hex: hex(), share: r / sum })).sort((a, b) => b.share - a.share);
+  }
+}
+
+test('every theme keeps its button text readable and its button visible on the page', () => {
+  for (const pal of palettes(400)) {
+    const t = themeFromPalette(pal);
+    const name = pal.map(p => p.hex).join(' ');
+    assert.ok(contrastRatio(t.buttonTextColor, t.buttonColor) >= 4.5, `button text on button: ${name}`);
+    assert.ok(contrastRatio(t.buttonTextColor, t.buttonHoverColor) >= 4.5, `button text on hover: ${name}`);
+    assert.ok(contrastRatio(t.textColor, t.backgroundColor) >= 4.5, `text on page: ${name}`);
+  }
+});
+
+test('a button colour close to the page is moved until it stands out', () => {
+  // Lover-like: pink page, pale blue as the only colourful group
+  const t = themeFromPalette([{ hex: '#F0CBDF', share: 0.5 }, { hex: '#8DB1CF', share: 0.3 }, { hex: '#1D181B', share: 0.2 }]);
+  assert.ok(contrastRatio(t.buttonColor, t.backgroundColor) >= 2, t.buttonColor);
 });
 
 test('a one-colour image still gives a full, valid theme', () => {

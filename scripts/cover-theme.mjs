@@ -73,7 +73,9 @@ export function themeFromPalette(palette) {
   const page = palette[0].hex;
   const light = mix('#FFFFFF', page, 0.08), dark = mix('#000000', page, 0.12);
   const textCandidate = palette.filter(p => contrastRatio(p.hex, page) >= 7).sort((a, b) => b.share - a.share)[0]?.hex;
-  const text = textCandidate ?? (contrastRatio(light, page) >= contrastRatio(dark, page) ? light : dark);
+  let text = textCandidate ?? (contrastRatio(light, page) >= contrastRatio(dark, page) ? light : dark);
+  // On a mid-tone page the tint can cost too much; plain white or black always reads
+  if (contrastRatio(text, page) < 4.5) text = contrastRatio('#FFFFFF', page) >= contrastRatio('#000000', page) ? '#FFFFFF' : '#000000';
 
   const others = palette.slice(1);
   const apart = others.filter(p => dist(p.hex, page) >= 50);

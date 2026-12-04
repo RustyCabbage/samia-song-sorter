@@ -49,3 +49,16 @@ test('every list on the site has colours made from a Spotify cover or artist pho
     }
   }
 });
+
+test('every theme has readable button text and a button that stands out from the page', async () => {
+  const { contrastRatio } = await import('../MeshColors.js');
+  for (const [artist, entry] of Object.entries(data)) {
+    for (const [key, t] of Object.entries({ '(artist photo)': entry.theme, ...(entry.themes || {}) })) {
+      if (!t) continue;
+      const name = `${artist}/${key}`;
+      assert.ok(contrastRatio(t.buttonTextColor, t.buttonColor) >= 4.5, `${name}: button text on button`);
+      assert.ok(contrastRatio(t.buttonTextColor, t.buttonHoverColor) >= 4.5, `${name}: button text on hover`);
+      assert.ok(contrastRatio(t.buttonColor, t.backgroundColor) >= 2, `${name}: button on page`);
+    }
+  }
+});

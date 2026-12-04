@@ -376,3 +376,19 @@ test('--theme-only redoes one list\'s colours and leaves its songs alone', async
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('--image needs a Spotify link, and --replace from a tracklist drops the old cover colours', async () => {
+  const dir = sandboxWithFile();
+  try {
+    await assert.rejects(plain(dir, ['--artist', 'Samia', '--name', 'X', '--image', FIX('jpeg/base444.jpg')]), /--image needs a Spotify link/);
+    const { code, out } = await plain(dir, ['--artist', 'Samia', '--name', 'Honey', '--replace']);
+    assert.equal(code, 0, out);
+    assert.match(out, /now uses the artist colours/);
+    const data = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8'));
+    assert.ok(!Object.hasOwn(data.samia.themes, 'honey'));
+    const repo = await loadRepo(dir);
+    assert.equal(repo.getList('honey').theme.cover, data.samia.theme.cover);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

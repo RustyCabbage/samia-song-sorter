@@ -74,7 +74,7 @@
       "backgroundColor": "#AAB0AE",
       "textColor": "#141515",
       "buttonColor": "#2F2626",
-      "buttonHoverColor": "#544D4D",
+      "buttonHoverColor": "#271F1F",
       "buttonTextColor": "#F8F9F9",
       "meshColors": [
         "#A1A097",
@@ -89,7 +89,7 @@
         "backgroundColor": "#292929",
         "textColor": "#EEEEEE",
         "buttonColor": "#949A9B",
-        "buttonHoverColor": "#797E7F",
+        "buttonHoverColor": "#A7ACAD",
         "buttonTextColor": "#050505",
         "meshColors": [
           "#6B6E71",
@@ -103,7 +103,7 @@
         "backgroundColor": "#112E52",
         "textColor": "#95CADE",
         "buttonColor": "#95CADE",
-        "buttonHoverColor": "#7AA6B6",
+        "buttonHoverColor": "#A8D4E4",
         "buttonTextColor": "#02060A",
         "meshColors": [
           "#95CADE",
@@ -117,7 +117,7 @@
         "backgroundColor": "#0F1112",
         "textColor": "#C8BAB9",
         "buttonColor": "#C8BAB9",
-        "buttonHoverColor": "#A49998",
+        "buttonHoverColor": "#D2C6C6",
         "buttonTextColor": "#020202",
         "meshColors": [
           "#272625",
@@ -460,7 +460,7 @@
       "backgroundColor": "#040403",
       "textColor": "#EBEBEB",
       "buttonColor": "#A87660",
-      "buttonHoverColor": "#8A614F",
+      "buttonHoverColor": "#B88F7D",
       "buttonTextColor": "#000000",
       "meshColors": [
         "#261F1D",
@@ -474,9 +474,9 @@
       "debut": {
         "backgroundColor": "#B68E6E",
         "textColor": "#16110D",
-        "buttonColor": "#1A8AA1",
-        "buttonHoverColor": "#157184",
-        "buttonTextColor": "#16110D",
+        "buttonColor": "#146C7E",
+        "buttonHoverColor": "#105967",
+        "buttonTextColor": "#F9F6F3",
         "meshColors": [
           "#E0C0A0",
           "#283620",
@@ -489,7 +489,7 @@
         "backgroundColor": "#5B3C22",
         "textColor": "#F2EFED",
         "buttonColor": "#E9D39D",
-        "buttonHoverColor": "#BFAD81",
+        "buttonHoverColor": "#EDDBAF",
         "buttonTextColor": "#0B0704",
         "meshColors": [
           "#71502B",
@@ -503,7 +503,7 @@
         "backgroundColor": "#191316",
         "textColor": "#F5CCAC",
         "buttonColor": "#F5CCAC",
-        "buttonHoverColor": "#C9A78D",
+        "buttonHoverColor": "#F7D5BB",
         "buttonTextColor": "#030203",
         "meshColors": [
           "#381E30",
@@ -517,7 +517,7 @@
         "backgroundColor": "#9C806A",
         "textColor": "#130F0D",
         "buttonColor": "#330E06",
-        "buttonHoverColor": "#583933",
+        "buttonHoverColor": "#2A0B05",
         "buttonTextColor": "#F7F5F3",
         "meshColors": [
           "#330E06",
@@ -531,7 +531,7 @@
         "backgroundColor": "#ACBBC5",
         "textColor": "#151618",
         "buttonColor": "#694637",
-        "buttonHoverColor": "#84675B",
+        "buttonHoverColor": "#56392D",
         "buttonTextColor": "#F8FAFA",
         "meshColors": [
           "#D0CCC2",
@@ -545,7 +545,7 @@
         "backgroundColor": "#FCFCFC",
         "textColor": "#1D1D1D",
         "buttonColor": "#1D1D1D",
-        "buttonHoverColor": "#464646",
+        "buttonHoverColor": "#181818",
         "buttonTextColor": "#FFFFFF",
         "meshColors": [
           "#B2B2B2",
@@ -558,8 +558,8 @@
       "lover": {
         "backgroundColor": "#F0CBDF",
         "textColor": "#1D181B",
-        "buttonColor": "#8DB1CF",
-        "buttonHoverColor": "#7491AA",
+        "buttonColor": "#6D9BC1",
+        "buttonHoverColor": "#87ADCC",
         "buttonTextColor": "#1D181B",
         "meshColors": [
           "#C5BED6",
@@ -573,7 +573,7 @@
         "backgroundColor": "#989898",
         "textColor": "#121212",
         "buttonColor": "#ECECEC",
-        "buttonHoverColor": "#C2C2C2",
+        "buttonHoverColor": "#EFEFEF",
         "buttonTextColor": "#121212",
         "meshColors": [
           "#B0B0B0",
@@ -587,7 +587,7 @@
         "backgroundColor": "#211211",
         "textColor": "#BBB4B2",
         "buttonColor": "#ECEBEB",
-        "buttonHoverColor": "#C2C1C1",
+        "buttonHoverColor": "#EFEFEF",
         "buttonTextColor": "#040202",
         "meshColors": [
           "#736354",
@@ -601,7 +601,7 @@
         "backgroundColor": "#E8E6E2",
         "textColor": "#6E3A3F",
         "buttonColor": "#251729",
-        "buttonHoverColor": "#4C4150",
+        "buttonHoverColor": "#1E1322",
         "buttonTextColor": "#FDFDFD",
         "meshColors": [
           "#6E3A3F",
@@ -615,7 +615,7 @@
         "backgroundColor": "#ECEAE7",
         "textColor": "#504841",
         "buttonColor": "#504841",
-        "buttonHoverColor": "#706963",
+        "buttonHoverColor": "#423B35",
         "buttonTextColor": "#FDFDFD",
         "meshColors": [
           "#8A8379",
@@ -629,7 +629,7 @@
         "backgroundColor": "#4A643B",
         "textColor": "#F1F3EF",
         "buttonColor": "#B28B54",
-        "buttonHoverColor": "#927245",
+        "buttonHoverColor": "#C0A073",
         "buttonTextColor": "#090C07",
         "meshColors": [
           "#81743F",
@@ -707,7 +707,7 @@
       "backgroundColor": "#977C7E",
       "textColor": "#120F0F",
       "buttonColor": "#463738",
-      "buttonHoverColor": "#675B5C",
+      "buttonHoverColor": "#392D2E",
       "buttonTextColor": "#F7F5F5",
       "meshColors": [
         "#7E6564",
@@ -722,7 +722,7 @@
         "backgroundColor": "#1B1B1B",
         "textColor": "#EDEDED",
         "buttonColor": "#9A9998",
-        "buttonHoverColor": "#7E7D7D",
+        "buttonHoverColor": "#ACABAB",
         "buttonTextColor": "#030303",
         "meshColors": [
           "#434242",
@@ -736,7 +736,7 @@
         "backgroundColor": "#0E1331",
         "textColor": "#B4BEC9",
         "buttonColor": "#147ED0",
-        "buttonHoverColor": "#1067AB",
+        "buttonHoverColor": "#3E95D8",
         "buttonTextColor": "#020206",
         "meshColors": [
           "#147ED0",
@@ -750,7 +750,7 @@
         "backgroundColor": "#9FC9E5",
         "textColor": "#13181B",
         "buttonColor": "#85430F",
-        "buttonHoverColor": "#9B653A",
+        "buttonHoverColor": "#6D370C",
         "buttonTextColor": "#F7FBFD",
         "meshColors": [
           "#C2DFEB",
@@ -763,8 +763,8 @@
       "virgin": {
         "backgroundColor": "#128FC5",
         "textColor": "#021118",
-        "buttonColor": "#54A8D5",
-        "buttonHoverColor": "#458AAF",
+        "buttonColor": "#96C9E5",
+        "buttonHoverColor": "#A9D3EA",
         "buttonTextColor": "#021118",
         "meshColors": [
           "#54A8D5",
@@ -848,7 +848,7 @@
       "backgroundColor": "#365C72",
       "textColor": "#EFF2F4",
       "buttonColor": "#0E2832",
-      "buttonHoverColor": "#394F57",
+      "buttonHoverColor": "#0B2129",
       "buttonTextColor": "#EFF2F4",
       "meshColors": [
         "#55707F",
@@ -863,7 +863,7 @@
         "backgroundColor": "#1B232E",
         "textColor": "#D5A8D4",
         "buttonColor": "#C87E6D",
-        "buttonHoverColor": "#A46759",
+        "buttonHoverColor": "#D29587",
         "buttonTextColor": "#030406",
         "meshColors": [
           "#A24A3E",
@@ -877,7 +877,7 @@
         "backgroundColor": "#E7E6E1",
         "textColor": "#2C2920",
         "buttonColor": "#2C2920",
-        "buttonHoverColor": "#525048",
+        "buttonHoverColor": "#24221A",
         "buttonTextColor": "#FDFDFD",
         "meshColors": [
           "#2C2920",
@@ -891,7 +891,7 @@
         "backgroundColor": "#050504",
         "textColor": "#EBEBEB",
         "buttonColor": "#A6201D",
-        "buttonHoverColor": "#B64846",
+        "buttonHoverColor": "#881A18",
         "buttonTextColor": "#EBEBEB",
         "meshColors": [
           "#751814",
@@ -905,7 +905,7 @@
         "backgroundColor": "#CBB730",
         "textColor": "#15110D",
         "buttonColor": "#15110D",
-        "buttonHoverColor": "#3F3C39",
+        "buttonHoverColor": "#110E0B",
         "buttonTextColor": "#FBF9EE",
         "meshColors": [
           "#15110D",
@@ -919,7 +919,7 @@
         "backgroundColor": "#3F647B",
         "textColor": "#F0F3F4",
         "buttonColor": "#102D38",
-        "buttonHoverColor": "#3B535C",
+        "buttonHoverColor": "#0D252E",
         "buttonTextColor": "#F0F3F4",
         "meshColors": [
           "#71828B",
@@ -990,7 +990,7 @@
       "backgroundColor": "#341D1B",
       "textColor": "#F0EDED",
       "buttonColor": "#F0EDED",
-      "buttonHoverColor": "#C5C2C2",
+      "buttonHoverColor": "#F3F0F0",
       "buttonTextColor": "#060303",
       "meshColors": [
         "#F0EDED",
@@ -1005,7 +1005,7 @@
         "backgroundColor": "#F3D2B2",
         "textColor": "#36352D",
         "buttonColor": "#36352D",
-        "buttonHoverColor": "#5A5953",
+        "buttonHoverColor": "#2C2B25",
         "buttonTextColor": "#FEFBF9",
         "meshColors": [
           "#CEAA7C",
@@ -1019,7 +1019,7 @@
         "backgroundColor": "#2A559F",
         "textColor": "#EEF1F7",
         "buttonColor": "#CE895B",
-        "buttonHoverColor": "#A9704B",
+        "buttonHoverColor": "#D79E79",
         "buttonTextColor": "#050A13",
         "meshColors": [
           "#835538",
@@ -1033,7 +1033,7 @@
         "backgroundColor": "#F5F1EE",
         "textColor": "#361E1D",
         "buttonColor": "#361E1D",
-        "buttonHoverColor": "#5A4746",
+        "buttonHoverColor": "#2C1918",
         "buttonTextColor": "#FEFEFE",
         "meshColors": [
           "#361E1D",
@@ -1084,7 +1084,7 @@
       "backgroundColor": "#DDDDDA",
       "textColor": "#3C3425",
       "buttonColor": "#3C3425",
-      "buttonHoverColor": "#5F594C",
+      "buttonHoverColor": "#312B1E",
       "buttonTextColor": "#FCFCFC",
       "meshColors": [
         "#3C3425",
@@ -1099,7 +1099,7 @@
         "backgroundColor": "#817BBE",
         "textColor": "#0F0F17",
         "buttonColor": "#E0C0B2",
-        "buttonHoverColor": "#B89D92",
+        "buttonHoverColor": "#E6CBC0",
         "buttonTextColor": "#0F0F17",
         "meshColors": [
           "#38332F",
@@ -1113,7 +1113,7 @@
         "backgroundColor": "#070309",
         "textColor": "#CBAB95",
         "buttonColor": "#CBAB95",
-        "buttonHoverColor": "#A68C7A",
+        "buttonHoverColor": "#D4BAA8",
         "buttonTextColor": "#010001",
         "meshColors": [
           "#474175",
@@ -1216,7 +1216,7 @@
       "backgroundColor": "#0E0E0E",
       "textColor": "#CBCBCB",
       "buttonColor": "#CBCBCB",
-      "buttonHoverColor": "#A6A6A6",
+      "buttonHoverColor": "#D4D4D4",
       "buttonTextColor": "#020202",
       "meshColors": [
         "#CBCBCB",
@@ -1231,7 +1231,7 @@
         "backgroundColor": "#35312C",
         "textColor": "#EFEFEE",
         "buttonColor": "#B58B45",
-        "buttonHoverColor": "#947239",
+        "buttonHoverColor": "#C2A066",
         "buttonTextColor": "#060605",
         "meshColors": [
           "#6C5938",
@@ -1244,8 +1244,8 @@
       "O!RUL8,2?": {
         "backgroundColor": "#FEFEFE",
         "textColor": "#1E1E1E",
-        "buttonColor": "#D94040",
-        "buttonHoverColor": "#B23434",
+        "buttonColor": "#D83C3C",
+        "buttonHoverColor": "#B13131",
         "buttonTextColor": "#FFFFFF",
         "meshColors": [
           "#EDCACA",
@@ -1259,7 +1259,7 @@
         "backgroundColor": "#33473A",
         "textColor": "#EFF0EF",
         "buttonColor": "#C99FA7",
-        "buttonHoverColor": "#A58289",
+        "buttonHoverColor": "#D3B0B7",
         "buttonTextColor": "#060907",
         "meshColors": [
           "#49594E",
@@ -1273,7 +1273,7 @@
         "backgroundColor": "#252323",
         "textColor": "#EEEDED",
         "buttonColor": "#A4A4A4",
-        "buttonHoverColor": "#868686",
+        "buttonHoverColor": "#B4B4B4",
         "buttonTextColor": "#040404",
         "meshColors": [
           "#0A0A0A",
@@ -1286,8 +1286,8 @@
       "tmbmil_1": {
         "backgroundColor": "#FFF7F5",
         "textColor": "#1F1E1D",
-        "buttonColor": "#EEBFBC",
-        "buttonHoverColor": "#C39D9A",
+        "buttonColor": "#E6A09B",
+        "buttonHoverColor": "#EBB1AD",
         "buttonTextColor": "#1F1E1D",
         "meshColors": [
           "#EDE7E6",
@@ -1300,8 +1300,8 @@
       "tmbmil_2": {
         "backgroundColor": "#DFE6EA",
         "textColor": "#1B1C1C",
-        "buttonColor": "#71CBEF",
-        "buttonHoverColor": "#5DA6C4",
+        "buttonColor": "#23AEE6",
+        "buttonHoverColor": "#4BBDEB",
         "buttonTextColor": "#1B1C1C",
         "meshColors": [
           "#C2D9E5",
@@ -1314,8 +1314,8 @@
       "tmbmil_young_forever": {
         "backgroundColor": "#EFEFEF",
         "textColor": "#1D1D1D",
-        "buttonColor": "#E2C038",
-        "buttonHoverColor": "#B99D2E",
+        "buttonColor": "#CAA71D",
+        "buttonHoverColor": "#D4B746",
         "buttonTextColor": "#1D1D1D",
         "meshColors": [
           "#E2C038",
@@ -1349,7 +1349,7 @@
       "backgroundColor": "#1A1A1A",
       "textColor": "#C3C3C3",
       "buttonColor": "#C3C3C3",
-      "buttonHoverColor": "#A0A0A0",
+      "buttonHoverColor": "#CECECE",
       "buttonTextColor": "#030303",
       "meshColors": [
         "#383838",
@@ -1364,7 +1364,7 @@
         "backgroundColor": "#000102",
         "textColor": "#EBEBEB",
         "buttonColor": "#08576A",
-        "buttonHoverColor": "#347585",
+        "buttonHoverColor": "#074757",
         "buttonTextColor": "#EBEBEB",
         "meshColors": [
           "#16454D",

@@ -1,9 +1,11 @@
 :root {
+  /* Bloodless, the default theme (artist_data.json samia.themes.bloodless),
+     so the first paint matches what interface.js then sets */
   --background-color: #292929;
-  --text-color: #e9e9e9;
-  --button-color: #6F7275;
-  --button-hover-color: #484950;
-  --button-text-color: #e9e9e9;
+  --text-color: #EEEEEE;
+  --button-color: #949A9B;
+  --button-hover-color: #A7ACAD;
+  --button-text-color: #050505;
   /* Button colour, or the text colour where the button colour is too close
      to the page; interface.js picks it per theme by contrast */
   --accent-color: var(--button-color);
