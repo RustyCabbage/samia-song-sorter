@@ -54,9 +54,9 @@
 
 .choice-button {
   min-width: 0;
-  min-height: 7em;
+  min-height: 3.5em;
   margin: 0;
-  padding: 1em;
+  padding: 0.6em 1em;
   border-radius: 16px;
   font-size: 1.3em;
   font-weight: 400;
@@ -221,7 +221,7 @@ html.sans-font .choice-button {
 @media (max-width: 450px) {
   .choice-button {
     font-size: 1.1em;
-    padding: 0.75em;
+    padding: 0.6em 0.75em;
   }
 
   html.sans-font .choice-button {

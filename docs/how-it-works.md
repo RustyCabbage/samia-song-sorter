@@ -8,7 +8,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 
 | File | Role |
 |---|---|
-| `index.html`, `styles/` | Page and styles. Each screen sits on one card. Colours come from the album theme (five variables set by `interface.js`); the card and line colours are mixed from those with `color-mix()`. The album name and progress bar use `--accent-color`: the button colour when its contrast with the page is 3 or more, otherwise the text colour. Titles, song buttons and the ranking use a serif font (`--display-font`); the "Use a sans-serif font" switch adds `sans-font` to `<html>`, saved in `localStorage` as `fontStyle` and applied by an inline script in `<head>` before paint |
+| `index.html`, `styles/` | Page and styles. Each screen sits on one card. Colours come from the album theme (five variables set by `interface.js`); the card and line colours are mixed from those with `color-mix()`. The album name and progress bar use `--accent-color`: the button colour when its contrast with the page is 3 or more, otherwise the text colour. Titles, song buttons, the ranking and the decision history use a serif font (`--display-font`); the "Sans-serif" switch adds `sans-font` to `<html>`, saved in `localStorage` as `fontStyle` and applied by an inline script in `<head>` before paint |
 | `interface.js` | Wires the DOM: list selection, the two choice buttons, results, toggles |
 | `SongListFactory.js` | Builds every sortable list (one per album, plus hand-built discography lists) from `artist_data.json` |
 | `artist_data.json` | Song names and colour themes per artist and album |

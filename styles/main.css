@@ -62,6 +62,7 @@ button, select, textarea {
 #resultsInterface h2,
 .choice-button,
 .results-container li,
+.decision-table td,
 .modal-title {
   font-family: var(--display-font);
 }
