@@ -5,16 +5,21 @@
 //   page        the colour covering most of the image
 //   text        a cover colour with contrast 7 or more on the page, else
 //               near-white or near-black tinted with the page colour
-//   button      the most colourful cover colour that stands apart from the page
-//   hover       the button moved 18% towards black or white
+//   button      the cover colour that scores best on colourfulness, size and
+//               distance from the page, among those 50 or more (RGB) from it;
+//               then made lighter or darker, if needed, until its contrast
+//               with the page is at least 2 so it stands out
 //   button text whichever of text, page, near-white and near-black reads best
+//               on the button; the button is moved until that reaches 4.5
+//   hover       the button moved up to 18% away from the button text's side
+//               (lighter under dark text), keeping 4.5 with the button text
 //   meshColors  the 4 biggest cover colours that differ from the page and
 //               each other, for the moving backdrop (MeshColors.js then
 //               adjusts their lightness so the text reads on them)
 // Used by scripts/add-list.mjs; works on plain [r, g, b] lists, so the same
 // code can run in a browser.
 
-import { contrastRatio } from '../MeshColors.js';
+import { contrastRatio, fitToText } from '../MeshColors.js';
 import { jpegBlockColours } from './jpeg-thumb.mjs';
 
 const toRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -61,6 +66,9 @@ export function paletteFromPixels(pixels, k = 6, rounds = 20) {
     .sort((a, b) => b.share - a.share);
 }
 
+// The button must stand out from the page by at least this contrast
+const BUTTON_ON_PAGE = 2;
+
 export function themeFromPalette(palette) {
   const page = palette[0].hex;
   const light = mix('#FFFFFF', page, 0.08), dark = mix('#000000', page, 0.12);
@@ -70,13 +78,19 @@ export function themeFromPalette(palette) {
   const others = palette.slice(1);
   const apart = others.filter(p => dist(p.hex, page) >= 50);
   const pool = apart.length ? apart : others;
-  const button = pool.length
+  const picked = pool.length
     ? pool.map(p => ({ hex: p.hex, score: chroma(p.hex) + 0.15 * Math.sqrt(p.share) + 0.002 * dist(p.hex, page) }))
         .sort((a, b) => b.score - a.score)[0].hex
     : mix(page, text, 0.35); // a one-colour image
-  const towards = contrastRatio(button, '#000000') > contrastRatio(button, '#FFFFFF') ? '#000000' : '#FFFFFF';
-  const hover = mix(button, towards, 0.18);
+  let button = fitToText(picked, page, BUTTON_ON_PAGE).toUpperCase();
   const buttonText = [text, page, light, dark].sort((a, b) => contrastRatio(b, button) - contrastRatio(a, button))[0];
+  button = fitToText(button, buttonText, 4.5).toUpperCase();
+  const away = contrastRatio(buttonText, '#000000') < contrastRatio(buttonText, '#FFFFFF') ? '#FFFFFF' : '#000000';
+  let hover = button;
+  for (let t = 0.18; t > 0; t -= 0.02) {
+    const c = mix(button, away, t);
+    if (contrastRatio(c, buttonText) >= 4.5) { hover = c; break; }
+  }
 
   const mesh = [];
   for (const p of palette) if ([page, ...mesh].every(m => dist(m, p.hex) >= 28)) mesh.push(p.hex);

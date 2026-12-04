@@ -23,7 +23,8 @@ class BitReader {
   constructor(data, pos) { this.data = data; this.pos = pos; this.buf = 0; this.bits = 0; this.marker = null; }
   bit() {
     if (this.bits === 0) {
-      if (this.marker !== null || this.pos >= this.data.length) { this.buf = 0; this.bits = 8; }
+      if (this.pos >= this.data.length) throw new Error('The JPEG file is cut short');
+      if (this.marker !== null) { this.buf = 0; this.bits = 8; }
       else {
         let b = this.data[this.pos];
         if (b === 0xFF) {
@@ -67,13 +68,15 @@ export function jpegBlockColours(bytes) {
   if (data[0] !== 0xFF || data[1] !== 0xD8) throw new Error('Not a JPEG file');
   const qt = [], dcTables = [], acTables = [];
   let frame = null, restartInterval = 0, progressive = false, dcDone = false;
+  const dcRead = new Set();
   let pos = 2;
 
   while (pos < data.length) {
     if (data[pos] !== 0xFF) { pos++; continue; }
     const marker = data[pos + 1];
     pos += 2;
-    if (marker === 0x00 || marker === 0xD8 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7) || marker === 0xFF) continue;
+    if (marker === 0xFF) { pos--; continue; } // fill byte: the next 0xFF starts the marker
+    if (marker === 0x00 || marker === 0xD8 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) continue;
     if (marker === 0xD9) break;
     const len = (data[pos] << 8) | data[pos + 1];
     const seg = pos + 2, end = pos + len;
@@ -101,6 +104,7 @@ export function jpegBlockColours(bytes) {
       const height = (data[seg + 1] << 8) | data[seg + 2];
       const width = (data[seg + 3] << 8) | data[seg + 4];
       const n = data[seg + 5];
+      if (n !== 1 && n !== 3) throw new Error('Only greyscale or colour (YCbCr) JPEGs can be read, not CMYK');
       const comps = [];
       for (let i = 0; i < n; i++) {
         const p = seg + 6 + i * 3;
@@ -124,21 +128,25 @@ export function jpegBlockColours(bytes) {
       for (let i = 0; i < ns; i++) {
         const c = frame.comps.find(x => x.id === data[seg + 1 + i * 2]);
         const t = data[seg + 2 + i * 2];
+        if (!c) throw new Error('JPEG scan names an unknown colour channel');
         scomps.push({ c, dc: dcTables[t >> 4], ac: acTables[t & 15] });
       }
       const p = seg + 1 + ns * 2;
       const ss = data[p], se = data[p + 1], ah = data[p + 2] >> 4, al = data[p + 2] & 15;
       pos = end;
       const wanted = progressive ? (ss === 0 && ah === 0 && !dcDone) : true;
+      if (wanted && scomps.some(s => !s.dc || (!progressive && !s.ac))) throw new Error('JPEG scan uses a missing Huffman table');
       if (wanted) {
         pos = readScan(data, pos, frame, scomps, { progressive, se, al, restartInterval });
-        if (progressive) dcDone = scomps.length === frame.comps.length || dcDone;
+        scomps.forEach(s => dcRead.add(s.c));
+        if (progressive) dcDone = frame.comps.every(c => dcRead.has(c));
       }
       continue; // pos is now in or after the entropy data; the loop finds the next marker
     }
     pos = end;
   }
   if (!frame) throw new Error('No image found in the JPEG');
+  if (!frame.comps.every(c => dcRead.has(c))) throw new Error('The JPEG has no readable image data');
   return toPixels(frame, qt);
 }
 

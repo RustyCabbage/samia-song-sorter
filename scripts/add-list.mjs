@@ -252,6 +252,10 @@ export function planChange({ dataText, factoryText, formatArtistName, formatAlbu
     artist.themes ??= {};
     artist.themes[key] = list.theme;
     notes.push('Set the list colours from the cover.');
+  } else if (!list.theme && list.replace && has(artist.themes, key)) {
+    // The old colours belong to the old cover; the list now uses the artist's
+    delete artist.themes[key];
+    notes.push('Removed the old list colours; the list now uses the artist colours.');
   }
 
   if (formatAlbumName(key) !== list.name) {
@@ -351,6 +355,7 @@ export async function main(argv, log = console.log) {
   let link = null;
   if (opts.file) {
     if (opts.themeOnly) throw new Error('--theme-only needs a Spotify link, not --file.');
+    if (opts.image) throw new Error('--image needs a Spotify link too, so the colours record which cover they came from.');
     source = { type: 'text', id: '', name: '', artist: '', tracks: tracksFromText(readFileSync(here(opts.file), 'utf8')), colors: null, image: null };
   } else {
     link = parseSpotifyLink(opts.link);
@@ -361,10 +366,15 @@ export async function main(argv, log = console.log) {
     const html = opts.html ? readFileSync(here(opts.html), 'utf8') : await fetchEmbedHtml(link);
     source = parseEmbedHtml(html);
   }
-  const imageBytes = opts.image
-    ? readFileSync(here(opts.image))
-    : source.image ? await fetchCover(source.image).catch(() => null) : null;
-  const { theme, note: themeNote } = coverTheme(source, imageBytes);
+  let imageBytes = null, fetchNote = '';
+  if (opts.image) imageBytes = readFileSync(here(opts.image));
+  else if (source.image) {
+    try { imageBytes = await fetchCover(source.image); }
+    catch (e) { fetchNote = `Could not fetch the cover (${e.message}). `; }
+  }
+  const covered = coverTheme(source, imageBytes);
+  const theme = covered.theme;
+  const themeNote = fetchNote + covered.note;
 
   // Name formatting comes from this repo's own factory. Importing the --root copy
   // here would cache its artist_data.json before the write.

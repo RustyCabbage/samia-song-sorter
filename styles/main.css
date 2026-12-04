@@ -210,12 +210,14 @@ a {
   transition: color var(--transition-speed) ease, border-color var(--transition-speed) ease;
 }
 
+/* The accent, not the button hover colour: the accent is held to contrast 3
+   with the page, and some cover themes have buttons close to the page */
 a:hover {
-  color: var(--button-hover-color);
-  border-bottom-color: var(--button-hover-color);
+  color: var(--accent-color);
+  border-bottom-color: var(--accent-color);
 }
 
 a:active {
-  color: var(--button-color);
-  border-bottom-color: var(--button-color);
+  color: var(--accent-color);
+  border-bottom-color: var(--accent-color);
 }
