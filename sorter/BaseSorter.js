@@ -52,6 +52,7 @@ export default class BaseSorter {
     this.showAll = false;
     this.maxShown = 10;
     this.showPending = false;
+    this.detached = false;
     this.onQueueChange = null;
 
     this.cache = {
@@ -129,7 +130,9 @@ export default class BaseSorter {
     const chosen = pref.selectedLeft ? songA : songB;
     const rejected = pref.selectedLeft ? songB : songA;
 
-    if (this.sortState.inferCount > 0) {
+    // Only when this answer came from imports: with several questions open,
+    // other comparisons can add to the count while this one waits for the user
+    if (pref.type !== 'decision' && this.sortState.inferCount > 0) {
       notificationManager.showNotification(`Inferred ${this.sortState.inferCount} comparisons from imported decisions`);
     }
 
@@ -143,6 +146,8 @@ export default class BaseSorter {
    * every question that does not wait on another answer is in the queue.
    */
   requestUserComparison(songA, songB) {
+    // A detached sorter's questions are never shown or answered
+    if (this.detached) return new Promise(() => {});
     return new Promise(resolve => {
       this.sortState.compareQueue.push({
         id: ++this.sortState.nextQuestionId, songA: songA, songB: songB, resolve: resolve
@@ -155,7 +160,7 @@ export default class BaseSorter {
    * Show the queue on the next frame, once for any number of changes
    */
   scheduleShow() {
-    if (this.showPending) return;
+    if (this.showPending || this.detached) return;
     this.showPending = true;
     requestAnimationFrame(() => {
       this.showPending = false;
@@ -245,7 +250,7 @@ export default class BaseSorter {
     const {completed, bestCase, worstCase} = this.sortState.comparisons;
     const total = bestCase === worstCase ? `${bestCase}` : `${bestCase} to ${worstCase}`;
     const comparisonText = this.showAll
-      ? `${completed} answered of ${total}`
+      ? `${completed} done of ${total}`
       : `Comparison #${completed + 1} of ${total}`;
 
     if (this.DOM.comparison.textContent !== comparisonText) {
@@ -332,6 +337,15 @@ export default class BaseSorter {
   /**
    * Reset sorting state
    */
+  /**
+   * Stop showing this sorter's questions, for a restart mid-sort
+   */
+  detach() {
+    this.detached = true;
+    this.onQueueChange = null;
+    this.sortState.compareQueue = [];
+  }
+
   resetState() {
     this.sortState.comparisons.completed = 0;
     this.sortState.decisionHistory = [];

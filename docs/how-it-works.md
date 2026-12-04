@@ -9,7 +9,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | File | Role |
 |---|---|
 | `index.html`, `styles/` | Page and styles. Each screen sits on one card. Colours come from the album theme (five variables set by `interface.js`); the card and line colours are mixed from those with `color-mix()`. The album name and progress bar use `--accent-color`: the button colour when its contrast with the page is 3 or more, otherwise the text colour. Titles, song buttons, the ranking and the decision history use a serif font (`--display-font`); the "Sans-serif" switch adds `sans-font` to `<html>`, saved in `localStorage` as `fontStyle` and applied by an inline script in `<head>` before paint |
-| `interface.js` | Wires the DOM: list selection, the two choice buttons, results, toggles |
+| `interface.js` | Wires the DOM: list selection, the two choice buttons, the focus-mode question rows, results, toggles |
 | `SongListFactory.js` | Builds every sortable list (one per album, plus hand-built discography lists) from `artist_data.json` |
 | `artist_data.json` | Song names and colour themes per artist and album |
 | `sorter/BaseSorter.js` | Shared sorter logic: asks the user, records decisions, infers known answers by transitivity, progress text and the `#progressBar` value |
@@ -40,7 +40,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 
 - Songs are identified by name, so a name must not repeat within one list (`tests/artist-data.test.mjs` checks this).
 - Each answer is stored as `chosen > rejected`. Before asking, the sorter checks earlier answers and their transitive closure, so imported decisions can skip questions.
-- `calculateWorstCase` and `calculateBestCase` set the starting "Comparison #x of a to b" range. `MergeInsertionSorter.calculateWorstCase` matches Ford-Johnson's known worst case (OEIS A001768) for 1 to 42 songs.
+- `calculateWorstCase` and `calculateBestCase` set the starting "Comparison #x of a to b" range (in focus mode the text reads "x done of a to b", where done includes comparisons inferred from imports). `MergeInsertionSorter.calculateWorstCase` matches Ford-Johnson's known worst case (OEIS A001768) for 1 to 42 songs.
 - During a merge-insertion sort, each binary-search insertion first counts as the range the starting formulas assume for it. Before each of its questions, and once when it ends, that range is swapped for the exact range still possible (a search over s songs takes floor(log2(s + 1)) or ceil(log2(s + 1)) more questions). So the range always holds the real final count, only narrows, and closes on it when the sort ends.
 - There are no ties by design.
 - Every question that does not wait on another answer is open at once. Merge sort runs all its merges at the same time, and each merge passes songs on as soon as it places them, so a merge in the next round can ask about the top songs of its two lists early. Ford-Johnson asks each pairing as soon as both songs are known, including pairings of winners in deeper rounds; its insertions stay one at a time, since each answer picks the next question. The questions asked are the same whatever order they are answered in (`tests/open-questions.test.mjs`).

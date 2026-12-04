@@ -17,8 +17,10 @@ export async function runSort(SorterClass, items, trueOrder = items, onAsk = nul
   const rank = new Map(trueOrder.map((s, i) => [s, i]));
   const sorter = new SorterClass();
   let asked = 0;
+  const questions = [];
   sorter.requestUserComparison = (a, b) => {
     asked++;
+    questions.push([a, b].sort().join('|'));
     onAsk?.(sorter);
     return Promise.resolve({ selectedLeft: rank.get(a) < rank.get(b), type: 'decision' });
   };
@@ -29,7 +31,7 @@ export async function runSort(SorterClass, items, trueOrder = items, onAsk = nul
     sorter.sortState.comparisons.worstCase = sorter.calculateWorstCase(items.length);
     sorter.sortState.comparisons.bestCase = sorter.calculateBestCase(items.length);
     const ranking = await sorter.sort([...items]);
-    return { ranking, asked, sorter };
+    return { ranking, asked, questions, sorter };
   } finally {
     console.log = origLog;
   }

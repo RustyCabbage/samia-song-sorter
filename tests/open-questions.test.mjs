@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SORTERS, runQueued, shuffled } from './sorter-harness.mjs';
+import { SORTERS, runQueued, runSort, shuffled } from './sorter-harness.mjs';
 
 // Every question that does not wait on another answer is open at once, and
 // the person may answer them in any order. The ranking and the questions
 // asked must not depend on that order.
-const MAX_SONGS = 30;
-const SEEDS = 4;
+const MAX_SONGS = 44;
+const SEEDS = 2;
 
 function seededPick(seed) {
   let t = seed >>> 0;
@@ -24,12 +24,14 @@ for (const [name, Sorter] of Object.entries(SORTERS)) {
       for (let seed = 1; seed <= SEEDS; seed++) {
         const truth = shuffled(items, seed * 31337 + n);
         const at = `n=${n} seed=${seed}`;
+        // Answering each question the moment it is asked: one at a time
+        const oneByOne = (await runSort(Sorter, items, truth)).questions.sort();
         const first = await runQueued(Sorter, items, truth, () => 0);
         const last = await runQueued(Sorter, items, truth, (open) => open.length - 1);
         const random = await runQueued(Sorter, items, truth, seededPick(seed + n));
         for (const run of [first, last, random]) {
           assert.deepEqual(run.ranking, truth, `${at}: wrong ranking`);
-          assert.deepEqual([...run.asked].sort(), [...first.asked].sort(), `${at}: different questions`);
+          assert.deepEqual([...run.asked].sort(), oneByOne, `${at}: different questions`);
           if (n > 1) assert.ok(run.asked.length <= worst, `${at}: asked ${run.asked.length} > worst case ${worst}`);
         }
       }
@@ -86,6 +88,23 @@ test('handleOption answers the question it names', async () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.deepEqual(sorter.getDecisionHistory().map(d => `${d.chosen}>${d.rejected}`), ['d>c']);
     assert.equal(sorter.sortState.compareQueue[0].songA, 'a');
+  } finally {
+    console.log = origLog;
+  }
+});
+
+test('a restart stops the old sorter showing its questions', async () => {
+  const { songSorterFactory } = await import('../sorter/SongSorterFactory.js');
+  const shown = [];
+  const origLog = console.log;
+  console.log = () => {};
+  try {
+    songSorterFactory.startSorting(['a', 'b', 'c', 'd'], false, true, { showAll: true, onQueueChange: (qs) => shown.push(qs.length) });
+    const old = songSorterFactory.currentSorter;
+    songSorterFactory.stop();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(old.sortState.compareQueue.length, 0);
+    assert.deepEqual(shown, []);
   } finally {
     console.log = origLog;
   }

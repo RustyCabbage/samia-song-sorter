@@ -10,6 +10,7 @@ export class SongSorterFactory {
   }
 
   createSorter(useMergeInsertion = false) {
+    this.currentSorter?.detach();
     if (useMergeInsertion) {
       this.currentSorter = new MergeInsertionSorter();
     } else {
@@ -28,6 +29,10 @@ export class SongSorterFactory {
     if (view.maxShown) sorter.maxShown = view.maxShown;
     sorter.onQueueChange = view.onQueueChange ?? null;
     return await sorter.startSorting(songs, shuffle);
+  }
+
+  stop() {
+    this.currentSorter?.detach();
   }
 
   handleOption(selectedLeft, id = null) {

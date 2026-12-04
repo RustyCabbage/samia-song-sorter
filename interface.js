@@ -459,6 +459,8 @@ function showResult(finalSorted) {
 }
 
 function resetInterface() {
+  songSorterFactory.stop();
+  DOM.pairList.replaceChildren();
   showInterface("selection");
   faviconManager.reset();
 }
