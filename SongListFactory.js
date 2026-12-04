@@ -1,5 +1,8 @@
 import ARTIST_DATA from './artist_data.json' with {type: "json"};
 
+// The site's default look (before a list is picked, and the last fallback)
+export const DEFAULT_THEME = ARTIST_DATA.samia.themes.bloodless;
+
 class SongList {
   constructor(id, artist, name, songs, theme) {
     this._id = id;
@@ -97,30 +100,17 @@ function addArtistToRepo(repository, artistKey, config = {}) {
     includeAlbums = null, // Array of album keys to include, or null for all
     excludeAlbums = [], // Array of album keys to exclude
     discography = null, // Discography configuration
-    themeMapping = {}, // Map album keys to different theme keys
-    fallbackTheme = null // Theme object to use if artist has no themes
+    fallbackTheme = null // Theme for lists without their own, before the artist's
   } = config;
 
   const artist = displayName || formatArtistName(artistKey);
   const songs = artistData.songs;
   const themes = artistData.themes || {};
 
-  // Determine default theme
-  let defaultTheme;
-  if (fallbackTheme) {
-    defaultTheme = fallbackTheme;
-  } else if (Object.keys(themes).length > 0) {
-    defaultTheme = themes[Object.keys(themes)[0]];
-  } else {
-    // Ultimate fallback - a neutral theme
-    defaultTheme = {
-      backgroundColor: "#1a1a1a",
-      textColor: "#e0e0e0",
-      buttonColor: "#4a4a4a",
-      buttonHoverColor: "#2a2a2a",
-      buttonTextColor: "#e0e0e0"
-    };
-  }
+  // Every theme is made from a Spotify image by `npm run add`: a list's from
+  // its cover, the artist's (artistData.theme) from their photo. A list
+  // without a cover takes the artist's; an artist without a photo, Bloodless.
+  const defaultTheme = fallbackTheme || artistData.theme || DEFAULT_THEME;
 
   // Determine which albums to include
   let albumsToInclude = Object.keys(songs);
@@ -135,9 +125,7 @@ function addArtistToRepo(repository, artistKey, config = {}) {
   albumsToInclude.forEach(albumKey => {
     const albumSongs = songs[albumKey];
     if (Array.isArray(albumSongs) && albumSongs.length > 0) {
-      // Use theme mapping if provided, otherwise use album key
-      const themeKey = themeMapping[albumKey] || albumKey;
-      const theme = themes[themeKey] || defaultTheme;
+      const theme = themes[albumKey] || defaultTheme;
       const albumName = formatAlbumName(albumKey);
 
       repository.addList(
@@ -148,7 +136,7 @@ function addArtistToRepo(repository, artistKey, config = {}) {
 
   // Create discography list if configuration is provided
   if (discography) {
-    const { songs: discographySongs, theme: discographyTheme } = discography;
+    const { songs: discographySongs, theme: discographyTheme = defaultTheme } = discography;
     repository.addList(
       new SongList(
         `${artistKey}_discography`,
@@ -213,8 +201,7 @@ function initializeSongLists() {
   addArtistToRepo(repo, 'samia', {
     excludeAlbums: ['preBaby', 'nonAlbumSingles', 'scout'], // Don't create individual lists for these
     discography: {
-      songs: samiaDiscography,
-      theme: samia.themes.bloodless_live
+      songs: samiaDiscography
     }
   });
 
@@ -246,15 +233,8 @@ function initializeSongLists() {
   ];
   addArtistToRepo(repo, 'taylor_swift', {
     excludeAlbums: ['covers', 'features', 'soundtrack', 'altVersions', 'nonAlbumSingles'],
-    themeMapping: {
-      'album1989': 'album1989_tv',
-      'red': 'red_tv',
-      'speakNow': 'speakNow_tv',
-      'fearless': 'fearless_tv'
-    },
     discography: {
-      songs: taylorDiscography,
-      theme: taylor.themes.red
+      songs: taylorDiscography
     }
   });
 
@@ -276,8 +256,7 @@ function initializeSongLists() {
   ];
   addArtistToRepo(repo, 'conan_gray', {
     discography: {
-      songs: conanDiscography,
-      theme: conanGray.themes.overdrive
+      songs: conanDiscography
     }
   });
 
