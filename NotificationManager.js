@@ -47,29 +47,6 @@ export class NotificationManager {
       this.copyStatus.classList.remove('visible', 'sticky');
     }, timeoutDuration);
   }
-
-  /**
-   * Show success notification
-   */
-  showSuccess(message, timeoutDuration = 3000, isSticky = false) {
-    this.showNotification(message, true, timeoutDuration, isSticky);
-  }
-
-  /**
-   * Show error notification
-   */
-  showError(message, timeoutDuration = 3000, isSticky = false) {
-    this.showNotification(message, false, timeoutDuration, isSticky);
-  }
-
-  /**
-   * Show inference notification (specialized for sorting)
-   */
-  showInferenceNotification(count) {
-    if (count > 0) {
-      this.showNotification(`Inferred ${count} comparisons from imported decisions`);
-    }
-  }
 }
 
 // Create and export singleton instance
