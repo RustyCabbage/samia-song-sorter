@@ -17,8 +17,10 @@ export async function runSort(SorterClass, items, trueOrder = items, onAsk = nul
   const rank = new Map(trueOrder.map((s, i) => [s, i]));
   const sorter = new SorterClass();
   let asked = 0;
+  const questions = [];
   sorter.requestUserComparison = (a, b) => {
     asked++;
+    questions.push([a, b].sort().join('|'));
     onAsk?.(sorter);
     return Promise.resolve({ selectedLeft: rank.get(a) < rank.get(b), type: 'decision' });
   };
@@ -29,7 +31,7 @@ export async function runSort(SorterClass, items, trueOrder = items, onAsk = nul
     sorter.sortState.comparisons.worstCase = sorter.calculateWorstCase(items.length);
     sorter.sortState.comparisons.bestCase = sorter.calculateBestCase(items.length);
     const ranking = await sorter.sort([...items]);
-    return { ranking, asked, sorter };
+    return { ranking, asked, questions, sorter };
   } finally {
     console.log = origLog;
   }
@@ -50,4 +52,39 @@ export function shuffled(arr, seed) {
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
+}
+
+/**
+ * Sort through the real question queue (requestUserComparison, handleOption),
+ * as the page does. After every answer the sorter is left to settle, then
+ * `pick(open)` chooses which open question to answer next. Returns the
+ * ranking, every question asked as "a|b" in the order answered, and how many
+ * questions were open before each answer.
+ */
+export async function runQueued(SorterClass, items, trueOrder = items, pick = () => 0) {
+  const rank = new Map(trueOrder.map((s, i) => [s, i]));
+  const sorter = new SorterClass();
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+  const asked = [];
+  const openCounts = [];
+  const origLog = console.log;
+  console.log = () => {};
+  try {
+    let done = false;
+    let ranking;
+    sorter.startSorting([...items]).then(r => { ranking = r; done = true; });
+    await settle();
+    while (!done) {
+      const open = sorter.sortState.compareQueue;
+      if (open.length === 0) throw new Error('sort stalled with no open question');
+      openCounts.push(open.length);
+      const q = open[pick(open)];
+      asked.push([q.songA, q.songB].sort().join('|'));
+      sorter.handleOption(rank.get(q.songA) < rank.get(q.songB), q.id);
+      await settle();
+    }
+    return { ranking, asked, openCounts, sorter };
+  } finally {
+    console.log = origLog;
+  }
 }

@@ -70,6 +70,20 @@
     </div>
     <div class="toggle-row">
       <label class="switch">
+        <input type="checkbox" id="focusModeToggle" class="slider-toggle" checked>
+        <span class="slider"></span>
+      </label>
+      <label for="focusModeToggle" id="focusModeLabel" class="slider-label">
+        Focus mode: show up to 10 questions at once<span
+        class="tooltip">[?]
+                <span class="tooltip-text">
+                  <div>Shows every question that doesn't depend on another answer, so you can compare them side by side. Answer in any order. The number of questions stays the same.</div>
+                </span>
+              </span>
+      </label>
+    </div>
+    <div class="toggle-row">
+      <label class="switch">
         <input type="checkbox" id="sansFontToggle" class="slider-toggle">
         <span class="slider"></span>
       </label>
@@ -87,6 +101,8 @@
     <div id="comparison" class="comparison-text" aria-live="polite"></div>
   </div>
   <progress id="progressBar" class="progress-bar" max="100" value="0" aria-label="Progress"></progress>
+  <p id="batchNote" class="batch-note" aria-live="polite" hidden></p>
+  <ul id="pairList" class="pair-list" hidden></ul>
   <div id="choices" class="choice-buttons">
     <button id="btnA" class="button choice-button scale-hover" aria-label="Choose song A"></button>
     <button id="btnB" class="button choice-button scale-hover" aria-label="Choose song B"></button>
