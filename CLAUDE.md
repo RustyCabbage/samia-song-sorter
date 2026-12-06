@@ -8,8 +8,8 @@ Reading: `artist_data.json` is large; use `git diff --stat` and grep, never `cat
 
 ## Rules
 
-- No build step and no runtime dependencies. Keep it that way unless the owner agrees otherwise. Node 22 is used only for checks.
-- After a change, run `npm run check` (syntax, JSON, docs lint, every `tests/*.test.mjs`). A sorter change needs a test in `tests/` that would fail without it; use `tests/sorter-harness.mjs` to drive the real sorter classes.
+- No build step and no runtime dependencies. Keep it that way unless the owner agrees otherwise. Node 22 is used only for checks. Playwright is the one development dependency (owner agreed 2026-12-06); only `tests/browser/page.browser.mjs` uses it.
+- After a change, run `npm run check` (syntax, JSON, docs lint, every `tests/*.test.mjs`, then the page in a browser). A change to `interface.js`, `index.html` or `ImportExportManager.js` needs a case in `tests/browser/page.browser.mjs` that would fail without it. A sorter change needs a test in `tests/` that would fail without it; use `tests/sorter-harness.mjs` to drive the real sorter classes.
 - Never weaken, skip or delete a test to get a green check.
 - Songs are keyed by name: a name must not repeat within one list.
 - The owner judges UI changes from mock-ups: show a mock-up and get a yes before building one. Then serve locally (`python3 -m http.server`) and check it in Playwright at phone and desktop width before the PR.

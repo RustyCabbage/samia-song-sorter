@@ -3,7 +3,7 @@
 // CI runs the same command. Prints one line per step; shows output only on failure.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { delimiter, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -90,6 +90,31 @@ step('tests', () => {
   const lines = out.filter(l => /^not ok|error:|expected|actual|# (pass|fail)/.test(l.trim())).slice(0, 40);
   return [`test run exited with ${r.status ?? r.error ?? r.signal}`, ...lines];
 });
+
+// 5. The page in a real browser. Playwright is the repo's one development
+// dependency (`npm ci`, then `npx playwright install chromium`). A cloud
+// session has it installed beside Node instead, which NODE_PATH reaches.
+// Without it the step is skipped, except in CI, where that is a failure.
+const nodePath = [process.env.NODE_PATH, join(dirname(process.execPath), '..', 'lib', 'node_modules'), '/opt/node-tools/node_modules']
+  .filter(Boolean).join(delimiter);
+let hasPlaywright = existsSync(join(ROOT, 'node_modules', 'playwright'));
+if (!hasPlaywright) {
+  hasPlaywright = nodePath.split(delimiter).some(dir => existsSync(join(dir, 'playwright')));
+}
+if (!hasPlaywright && !process.env.CI) {
+  console.log('skip  page in a browser (Playwright is not installed: npm ci && npx playwright install chromium)');
+} else {
+  step('page in a browser', () => {
+    if (!hasPlaywright) return ['Playwright is not installed in CI'];
+    const r = spawnSync(process.execPath, ['--test', join(ROOT, 'tests/browser/page.browser.mjs')], {
+      encoding: 'utf8', cwd: ROOT, env: { ...process.env, NODE_PATH: nodePath },
+    });
+    if (r.status === 0) return [];
+    const out = (r.stdout + r.stderr).split('\n');
+    const lines = out.filter(l => /^not ok|error:|expected|actual|# (pass|fail)/.test(l.trim())).slice(0, 40);
+    return [`browser test run exited with ${r.status ?? r.error ?? r.signal}`, ...lines];
+  });
+}
 
 console.log(failed ? `\n${failed} step(s) failed` : '\nall checks passed');
 process.exit(failed ? 1 : 0);
