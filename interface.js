@@ -3,7 +3,7 @@ import {songListRepo} from './SongListFactory.js';
 import {songSorterFactory} from './sorter/SongSorterFactory.js';
 import notificationManager from './NotificationManager.js';
 import {faviconManager} from './FaviconManager.js';
-import {contrastRatio, meshColors, pageColor} from './MeshColors.js';
+import {contrastRatio, meshColors, mutedTextColor, pageColor, tileColor, TILE_TINT} from './MeshColors.js';
 
 // Cache DOM elements with error handling
 const DOM = (() => {
@@ -56,8 +56,6 @@ const DOM = (() => {
     dom[key] = document.getElementById(id);
   }
 
-  // Add tooltips separately
-  dom.tooltips = document.querySelectorAll('.tooltip');
   return dom;
 })();
 
@@ -142,6 +140,14 @@ function applyTheme() {
       });
     }
     state.themeCache[songListId]['--page-color'] = page;
+    try {
+      state.themeCache[songListId]['--muted-text-color'] = mutedTextColor(state.currentSongList._theme);
+      state.themeCache[songListId]['--tile-color'] =
+        `color-mix(in srgb, ${tileColor(state.currentSongList._theme)} ${TILE_TINT * 100}%, transparent)`;
+    } catch (e) {
+      state.themeCache[songListId]['--muted-text-color'] = textColor;
+      state.themeCache[songListId]['--tile-color'] = 'var(--line-color)';
+    }
     state.themeCache[songListId]['--accent-color'] = pickAccent(buttonColor, page, textColor);
   }
 
@@ -224,44 +230,36 @@ function populateSongListSelectorByArtist(artist) {
   state.currentSongList = null;
 }
 
-// Optimized tooltip positioning
-const tooltipManager = (() => {
-  const VIEWPORT_MARGIN = 50;
-  const LEFT_THRESHOLD = 0.3;
-  const RIGHT_THRESHOLD = 0.7;
-
-  function positionTooltip(tooltip, tooltipText) {
-    tooltipText.classList.remove('position-left', 'position-right');
-
-    const rect = tooltip.getBoundingClientRect();
-    const leftPercent = rect.left / (window.innerWidth - VIEWPORT_MARGIN);
-
-    if (leftPercent > RIGHT_THRESHOLD) {
-      tooltipText.classList.add('position-right');
-    } else if (leftPercent < LEFT_THRESHOLD) {
-      tooltipText.classList.add('position-left');
-    }
-  }
-
-  function positionAllTooltips() {
-    for (const tooltip of DOM.tooltips) {
-      const tooltipText = tooltip.querySelector('.tooltip-text');
-      if (tooltipText) positionTooltip(tooltip, tooltipText);
-    }
-  }
-
-  function handleResize() {
-    clearTimeout(state.resizeTimer);
-    state.resizeTimer = setTimeout(() => {
-      const activeTooltip = document.querySelector('.tooltip:hover .tooltip-text');
-      if (activeTooltip) {
-        positionTooltip(activeTooltip.parentElement, activeTooltip);
+// Help hints: each "?" button shows its hint under the row. A tap or click
+// toggles it; keyboard focus opens it and moving focus away closes it again
+// (unless it was opened by a click); Escape closes it.
+function setupHelpHints() {
+  for (const button of document.querySelectorAll('.help-button')) {
+    const hint = document.getElementById(button.getAttribute('aria-controls'));
+    const show = (open) => {
+      hint.hidden = !open;
+      button.setAttribute('aria-expanded', String(open));
+    };
+    let pinned = false;
+    button.addEventListener('click', () => {
+      pinned = hint.hidden;
+      show(hint.hidden);
+    });
+    button.addEventListener('focus', () => {
+      if (button.matches(':focus-visible')) show(true);
+    });
+    button.addEventListener('blur', () => {
+      if (!pinned) show(false);
+    });
+    button.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !hint.hidden) {
+        pinned = false;
+        show(false);
+        e.stopPropagation();
       }
-    }, 100);
+    });
   }
-
-  return {positionAllTooltips, handleResize};
-})();
+}
 
 // Event handlers map for delegation
 const eventHandlers = {
@@ -308,20 +306,7 @@ function setupEventListeners() {
   document.addEventListener('click', e => eventHandlers.click[e.target.id]?.(e));
   document.addEventListener('change', e => eventHandlers.change[e.target.id]?.(e));
 
-  // Tooltip handling for hover-capable devices
-  if (window.matchMedia("(hover: hover)").matches) {
-    document.addEventListener('mouseenter', tooltipManager.positionAllTooltips, true);
-  }
-
-  // Prevent tooltip clicks from bubbling
-  for (const tooltip of DOM.tooltips) {
-    tooltip.addEventListener('click', e => {
-      e.stopPropagation();
-      e.preventDefault();
-    });
-  }
-
-  window.addEventListener('resize', tooltipManager.handleResize);
+  setupHelpHints();
   DOM.pairList.addEventListener('click', answerFromList);
 }
 
@@ -337,8 +322,6 @@ function showInterface(type) {
 
   // Update titles based on interface type
   updateTitles(type);
-
-  requestAnimationFrame(tooltipManager.positionAllTooltips);
 }
 
 // Focus mode: every question that doesn't wait on another answer, up to this many
@@ -495,7 +478,6 @@ function initializeApp() {
   }
 
   setupEventListeners();
-  requestAnimationFrame(tooltipManager.positionAllTooltips);
 
   // Initialize ImportExportManager after interface is set up
   import('./ImportExportManager.js').then(({importExportManager}) => {

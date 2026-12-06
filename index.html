@@ -65,13 +65,9 @@
         <span class="slider"></span>
       </label>
       <label for="mergeTypeToggle" id="mergeTypeLabel" class="slider-label">
-        Use <a href="https://en.wikipedia.org/wiki/Merge-insertion_sort" target="_blank">Ford-Johnson</a> sort algorithm<span
-        class="tooltip">[?]
-                <span class="tooltip-text">
-                  <div>Uses merge-insertion instead of merge sort. On average, this algorithm will require fewer comparisons.</div>
-                </span>
-              </span>
-      </label>
+        Use <a href="https://en.wikipedia.org/wiki/Merge-insertion_sort" target="_blank">Ford-Johnson</a> sort algorithm</label>
+      <button type="button" class="help-button" aria-expanded="false" aria-controls="mergeTypeHelp" aria-label="About Ford-Johnson">?</button>
+      <p id="mergeTypeHelp" class="help-text" hidden><span>Uses merge-insertion instead of merge sort. On average, this algorithm will require fewer comparisons.</span></p>
     </div>
     <div class="toggle-row">
       <label class="switch">
@@ -79,13 +75,9 @@
         <span class="slider"></span>
       </label>
       <label for="focusModeToggle" id="focusModeLabel" class="slider-label">
-        Focus mode: show up to 10 questions at once<span
-        class="tooltip">[?]
-                <span class="tooltip-text">
-                  <div>Shows every question that doesn't depend on another answer, so you can compare them side by side. Answer in any order. The number of questions stays the same.</div>
-                </span>
-              </span>
-      </label>
+        Focus mode: show up to 10 questions at once</label>
+      <button type="button" class="help-button" aria-expanded="false" aria-controls="focusModeHelp" aria-label="About focus mode">?</button>
+      <p id="focusModeHelp" class="help-text" hidden><span>Shows every question that doesn't depend on another answer, so you can compare them side by side. Answer in any order. The number of questions stays the same.</span></p>
     </div>
     <div class="toggle-row">
       <label class="switch">
@@ -127,14 +119,9 @@
       </label>
       <label for="cleanPrefsToggle" id="cleanPrefsLabel" class="slider-label">
         Import/export <a href="https://en.wikipedia.org/wiki/Transitive_reduction" target="_blank">clean
-        preferences</a><span
-        class="tooltip">[?]
-                <span class="tooltip-text">
-                  <div>Removes any redundant preferences when importing/exporting your decision history. This will reduce the size of the resulting decision history.</div>
-                  <div>For example, if given A>B, A>C, B>C then A>C is redundant.</div>
-                </span>
-              </span>
-      </label>
+        preferences</a></label>
+      <button type="button" class="help-button" aria-expanded="false" aria-controls="cleanPrefsHelp" aria-label="About clean preferences">?</button>
+      <p id="cleanPrefsHelp" class="help-text" hidden><span>Removes any redundant preferences when importing/exporting your decision history. This will reduce the size of the resulting decision history.</span> <span>For example, if given A>B, A>C, B>C then A>C is redundant.</span></p>
     </div>
   </div>
 </section>
@@ -174,14 +161,9 @@
       </label>
       <label for="resultsCleanPrefsToggle" id="resultsCleanPrefsLabel" class="slider-label">
         Import/export <a href="https://en.wikipedia.org/wiki/Transitive_reduction" target="_blank">clean
-        preferences</a><span
-        class="tooltip">[?]
-            <span class="tooltip-text">
-              <div>Removes any redundant preferences when importing/exporting your decision history. This will reduce the size of the resulting decision history.</div>
-              <div>For example, if given A>B, A>C, B>C then A>C is redundant.</div>
-            </span>
-          </span>
-      </label>
+        preferences</a></label>
+      <button type="button" class="help-button" aria-expanded="false" aria-controls="resultsCleanPrefsHelp" aria-label="About clean preferences">?</button>
+      <p id="resultsCleanPrefsHelp" class="help-text" hidden><span>Removes any redundant preferences when importing/exporting your decision history. This will reduce the size of the resulting decision history.</span> <span>For example, if given A>B, A>C, B>C then A>C is redundant.</span></p>
     </div>
   </div>
   <button id="restartButton" class="button action-button scale-hover">Rank Another List</button>

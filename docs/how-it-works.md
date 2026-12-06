@@ -67,10 +67,17 @@ Each theme stores the image it came from in `cover` (`album/<id>`, `playlist/<id
 - A decision is left out when the sort already holds that exact decision, when it names a song outside the list, or when it contradicts earlier answers or earlier lines (it would close a loop). With "clean preferences" on, decisions the others imply are left out too, and two lines about a song outside the list can join into one decision between songs inside it. The message after an import counts each reason; when lines were joined it gives only the decisions added and the lines read.
 - `tests/decision-text.test.mjs` checks that every song name on the site survives export then import, and that a finished sort of each list up to 31 songs, exported and imported, answers every question of a new sort.
 
+## Text contrast
+
+- Notes, counts, hints and the "or" between songs use `--muted-text-color`, not opacity. `mutedTextColor` in `MeshColors.js` starts at 75% text over the card and moves toward the text colour until it reaches 4.6 on every card colour the theme can show: the 82% card over the page, over each backdrop field and over an even blend of any two (`cardColours`). If even the text colour falls short there, its lightness is moved away from the cards.
+- Ranking rows and the decision table sit on `--tile-color`: 12% white under dark text or 12% black under light text (`tileColor`), so the text keeps 4.5 or more. A tint toward the text colour put 10 of 40 lists under 4.5.
+- `:root` in `styles/main.css` holds Bloodless's values for both, for the first paint. `tests/mesh-colors.test.mjs` checks every theme against these bars and that the CSS default matches Bloodless.
+
 ## Keyboard and screen readers
 
 - Every control is a real `<button>`, `<select>` or checkbox, including the copy and import links, and shows a focus ring when reached by keyboard.
 - An answer given by keyboard keeps the focus for the next question: on the same big button, or in focus mode on the row that takes the answered row's place. A click or tap drops the focus so the button does not stay highlighted (`event.detail` tells the two apart).
+- Toggles are 44 by 24 px and the copy and import buttons 44 px tall. Each "?" is a 28 px button after its toggle's label (outside the `<label>`, so it does not flip the toggle). Its hint (`.help-text`) opens under the row: a tap or click toggles it, keyboard focus opens it and moving focus away closes it unless a click opened it, and Escape closes it (`setupHelpHints` in `interface.js`).
 - The import box is a `role="dialog"`. Tab stays inside it, Escape closes it, and closing gives the focus back to "Import preferences".
 
 ## Tests
