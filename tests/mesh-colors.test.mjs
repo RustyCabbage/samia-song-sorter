@@ -75,3 +75,41 @@ test('a bad meshColors list is refused', () => {
   assert.throws(() => meshColors({ ...base, meshColors: ['#200000'] }));
   assert.throws(() => meshColors({ ...base, meshColors: ['red', '#002000', '#000020', '#202000'] }));
 });
+
+test('the muted text colour reads on every card colour of every theme', async () => {
+  const { mutedTextColor, cardColours, MUTED_CONTRAST } = await import('../MeshColors.js');
+  for (const [name, theme] of themes) {
+    const muted = mutedTextColor(theme);
+    assert.match(muted, /^#[0-9a-f]{6}$/, `${name}: ${muted}`);
+    for (const card of cardColours(theme)) {
+      assert.ok(contrastRatio(muted, card) >= MUTED_CONTRAST,
+        `${name}: ${muted} on ${card} is ${contrastRatio(muted, card).toFixed(2)}`);
+    }
+  }
+});
+
+test('the muted text is softer than the text where there is room', async () => {
+  const { mutedTextColor } = await import('../MeshColors.js');
+  // Light grey on near-black has plenty of room: the muted colour sits between
+  const theme = { backgroundColor: '#111111', textColor: '#eeeeee', buttonColor: '#777777', buttonHoverColor: '#888888' };
+  const muted = mutedTextColor(theme);
+  assert.notEqual(muted, '#eeeeee');
+  assert.ok(contrastRatio(muted, '#111111') < contrastRatio('#eeeeee', '#111111'));
+});
+
+test('the default muted colour in main.css matches the default theme', async () => {
+  const { mutedTextColor } = await import('../MeshColors.js');
+  const css = readFileSync(new URL('../styles/main.css', import.meta.url), 'utf8');
+  const bloodless = data.samia.themes.bloodless;
+  assert.match(css, new RegExp(`--muted-text-color: ${mutedTextColor(bloodless)};`));
+});
+
+test('ranking rows and the decision table keep the text at 4.5 on every theme', async () => {
+  const { tileBackgrounds } = await import('../MeshColors.js');
+  for (const [name, theme] of themes) {
+    for (const bg of tileBackgrounds(theme)) {
+      assert.ok(contrastRatio(theme.textColor, bg) >= MIN_CONTRAST,
+        `${name}: ${theme.textColor} on ${bg} is ${contrastRatio(theme.textColor, bg).toFixed(2)}`);
+    }
+  }
+});
