@@ -7,11 +7,13 @@ const VERSION = 1;
 
 /**
  * Save `snapshot` (from songSorterFactory.getSnapshot) for `listId`.
+ * `savedAt` is the snapshot's `lastAnswerAt` when it has one, else `now`.
  * Returns false when the browser refuses (storage blocked or full).
  */
 export function saveSort(storage, listId, snapshot, now = Date.now()) {
   try {
-    const record = {v: VERSION, savedAt: now, ...snapshot};
+    const {lastAnswerAt, ...rest} = snapshot;
+    const record = {v: VERSION, savedAt: lastAnswerAt ?? now, ...rest};
     storage.setItem(PREFIX + listId, JSON.stringify(record));
     return true;
   } catch (e) {

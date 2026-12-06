@@ -323,13 +323,19 @@ function updateResumeBox() {
   DOM.startButton.hidden = Boolean(saved);
   if (!saved) return;
 
-  const answers = saved.decisions.length + saved.imports.length;
-  const answerText = answers === 1 ? '1 answer' : `${answers} answers`;
+  // Imported decisions are counted apart: the person did not answer them here
+  const answers = saved.decisions.length;
+  const imported = saved.imports.length;
+  let answerText = answers === 1 ? '1 answer' : `${answers} answers`;
+  if (imported > 0) answerText += ` plus ${imported} imported`;
   const name = document.createElement('i');
   name.textContent = list.name;
   DOM.resumeDetail.replaceChildren(name,
-    `: ${answerText} so far, about ${saved.percent}% done. Last answer ${savedTimeFormat.format(new Date(saved.savedAt))}.`);
-  DOM.startOverButton.textContent = `Start over (clears ${answers === 1 ? 'that answer' : `those ${answers} answers`})`;
+    `: ${answerText} so far, about ${saved.percent}% done. Last answer ${savedTimeFormat.format(new Date(saved.savedAt))}. ` +
+    'It keeps the song order and sort type it started with.');
+  DOM.startOverButton.textContent = imported > 0 || answers !== 1
+    ? `Start over (clears ${imported > 0 ? 'all of those' : `those ${answers} answers`})`
+    : 'Start over (clears that answer)';
 }
 
 function resumeSort() {

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SORTERS, runSort, shuffled } from './sorter-harness.mjs';
 import { saveSort, loadSort, clearSort, latestSavedListId, canSave } from '../SavedSort.js';
+const { default: notificationManager } = await import('../NotificationManager.js');
 
 // A sort left part-way and picked up later must end with the same ranking,
 // never ask again a question already answered, and ask exactly the questions
@@ -110,8 +111,26 @@ for (const [name, Sorter] of Object.entries(SORTERS)) {
       if (first.done) continue;
       const saved = roundTrip(first.sorter, Sorter, items);
       assert.deepEqual(saved.imports, imports, `n=${n}: imports not saved`);
+      // Toasts about imports were shown before leaving; a resume must not repeat them
+      const toasts = [];
+      const show = notificationManager.showNotification;
+      notificationManager.showNotification = (msg) => toasts.push(msg);
+      let caughtUp;
+      try {
+        caughtUp = await drive(Sorter, items, truth, { saved, stopAfter: 0 });
+      } finally {
+        notificationManager.showNotification = show;
+      }
+      assert.deepEqual(toasts, [], `n=${n}: toasts repeated on resume`);
+      // With no new answer, the time of the last answer stays as it was
+      assert.equal(caughtUp.sorter.getSnapshot().lastAnswerAt, saved.savedAt, `n=${n}: last answer time moved`);
+
       const second = await drive(Sorter, items, truth, { saved });
       assert.deepEqual(second.ranking, truth, `n=${n}: wrong ranking`);
+      // Every saved answer is given back as the person's own, even where the
+      // imports alone would now settle it
+      const own = second.sorter.getDecisionHistory().filter(d => d.type === 'decision').length;
+      assert.equal(own, first.asked.length + second.asked.length, `n=${n}: own answers lost on resume`);
       const before = new Set(first.asked);
       for (const q of second.asked) assert.ok(!before.has(q), `n=${n}: asked ${q} again`);
       for (const [a, b] of imports) {

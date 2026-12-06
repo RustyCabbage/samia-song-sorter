@@ -15,9 +15,10 @@ function shuffleArray(array) {
   return shuffled;
 }
 
-// The same key whichever way round the pair is given
+// The same key whichever way round the pair is given. The separator cannot
+// appear in a song name ("|" can, as in "... | The Eras Tour").
 function pairKey(songA, songB) {
-  return songA < songB ? `${songA}|${songB}` : `${songB}|${songA}`;
+  return songA < songB ? `${songA}\u0000${songB}` : `${songB}\u0000${songA}`;
 }
 
 /**
@@ -45,6 +46,8 @@ export default class BaseSorter {
     this.onSaveNeeded = null;
     // Saved answers still to give again on resume, "a|b" -> winner
     this.replay = new Map();
+    // True from the start of a resume until the person's first answer or import
+    this.resuming = false;
 
     this.cache = {
       preferences: new Map(), transitiveClosure: null, transitiveClosureVersion: 0
@@ -91,8 +94,10 @@ export default class BaseSorter {
       // Resume: same song order, earlier imports first, then each saved
       // answer is given again as its question comes up
       songsToSort = [...saved.order];
-      for (const [chosen, rejected] of saved.imports) this.addImportedDecision({chosen, rejected});
+      this.resuming = true;
+      for (const [chosen, rejected] of saved.imports) this.pushImport({chosen, rejected});
       for (const [chosen, rejected] of saved.decisions) this.replay.set(pairKey(chosen, rejected), chosen);
+      this.sortState.lastAnswerAt = saved.savedAt;
     } else if (shuffle) {
       songsToSort = shuffleArray(songsToSort);
     }
@@ -115,6 +120,7 @@ export default class BaseSorter {
     if (this.replay.has(key)) {
       const chosen = this.replay.get(key);
       this.replay.delete(key);
+      this.sortState.inferCount = 0;
       return {selectedLeft: chosen === songA, chosen, rejected: chosen === songA ? songB : songA, type: 'decision'};
     }
 
@@ -138,7 +144,9 @@ export default class BaseSorter {
 
     // Only when this answer came from imports: with several questions open,
     // other comparisons can add to the count while this one waits for the user
-    if (pref.type !== 'decision' && this.sortState.inferCount > 0) {
+    // Not while a resume gives back its saved answers: those toasts were shown
+    // the first time
+    if (pref.type !== 'decision' && this.sortState.inferCount > 0 && !this.resuming) {
       notificationManager.showNotification(`Inferred ${this.sortState.inferCount} comparisons from imported decisions`);
     }
 
@@ -206,6 +214,9 @@ export default class BaseSorter {
     if (index < 0 || index >= queue.length) return;
 
     const [comparison] = queue.splice(index, 1);
+    // The person's first answer ends a resume's catching up
+    this.resuming = false;
+    this.sortState.lastAnswerAt = Date.now();
     comparison.resolve({selectedLeft: selectedLeft, type: 'decision'});
     this.scheduleShow();
   }
@@ -348,6 +359,8 @@ export default class BaseSorter {
   resetState() {
     this.sortState.comparisons.completed = 0;
     this.sortState.order = [];
+    this.sortState.lastAnswerAt = null;
+    this.resuming = false;
     this.replay.clear();
     this.sortState.decisionHistory = [];
     this.sortState.compareQueue = [];
@@ -368,11 +381,17 @@ export default class BaseSorter {
    * Add imported decision
    */
   addImportedDecision(decision) {
+    this.pushImport(decision);
+    this.resuming = false;
+    this.sortState.lastAnswerAt = Date.now();
+    this.onSaveNeeded?.();
+  }
+
+  pushImport(decision) {
     this.sortState.decisionHistory.push({
       comparison: "X", chosen: decision.chosen, rejected: decision.rejected, elapsedTime: null, type: 'import'
     });
     this.invalidateCaches();
-    this.onSaveNeeded?.();
   }
 
   /**
@@ -387,6 +406,8 @@ export default class BaseSorter {
       order: [...this.sortState.order],
       imports: history.filter(d => d.comparison === 'X').map(d => [d.chosen, d.rejected]),
       decisions: history.filter(d => d.type === 'decision').map(d => [d.chosen, d.rejected]),
+      // When the person last answered or imported, not when this was saved
+      lastAnswerAt: this.sortState.lastAnswerAt ?? Date.now(),
       percent: bestCase > 0 ? Math.min(99, Math.floor(completed / bestCase * 100)) : 0
     };
   }

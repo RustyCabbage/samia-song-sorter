@@ -76,10 +76,10 @@ Each theme stores the image it came from in `cover` (`album/<id>`, `playlist/<id
 
 ## Saved sorts
 
-A sort in progress is saved in the browser after each answer and each import, one save per list, under `savedSort:<list id>` in `localStorage`. A save holds the song order the sort started with, which sorter it uses, the imported decisions, the person's own answers, the percent shown and the time. Answers the sorter worked out are not saved, since a resumed sort works them out again.
+A sort in progress is saved in the browser after each answer and each import, one save per list, under `savedSort:<list id>` in `localStorage`. A save holds the song order the sort started with, which sorter it uses, the imported decisions, the person's own answers, the percent shown and the time of the last answer or import (giving back saved answers on resume does not move it). Answers the sorter worked out are not saved, since a resumed sort works them out again.
 
 - When the chosen list has a save, the selection screen shows "You have a sort in progress" with Resume ranking and Start over in place of Start Ranking. On load the page opens on the list saved most recently.
-- Resuming starts the same sorter on the saved order, adds the imports first, then gives each saved answer again as its question comes up (`replay` in `BaseSorter.doComparison`, checked before inference). The shuffle and Ford-Johnson switches do not apply to a resumed sort; focus mode does. Giving back 1,700 answers takes about 25 ms.
+- Resuming starts the same sorter on the saved order, adds the imports first, then gives each saved answer again as its question comes up (`replay` in `BaseSorter.doComparison`, checked before inference). The shuffle and Ford-Johnson switches do not apply to a resumed sort (the box says so); focus mode does. "Inferred N comparisons" toasts are not shown again while a resume catches up, which ends at the person's first answer or import. The box counts imported decisions apart from the person's own answers. Giving back 1,700 answers takes about 25 ms.
 - "Stop here and finish later" on the sorting screen saves at once and goes back to the selection screen. Finishing a sort, or Start over, deletes the save.
 - A save is deleted when it no longer fits its list (a song added, removed or renamed), when it cannot be read, or when its format version is not 1.
 - When the browser blocks storage, nothing is saved, the stop button is hidden and the sorting screen says refreshing will lose the answers.
