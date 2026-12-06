@@ -194,6 +194,12 @@
   border-radius: 50%;
 }
 
+.switch input:focus-visible + .slider,
+.copy-text:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
 .switch input:checked + .slider {
   background-color: var(--button-hover-color);
 }
@@ -212,6 +218,12 @@
 }
 
 .copy-text {
+  /* These are buttons that look like links */
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
   text-decoration: underline;
   font-size: 0.75em;
   cursor: pointer;

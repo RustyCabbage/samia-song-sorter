@@ -71,7 +71,8 @@ const state = (() => {
     useCleanPrefs: false,
     themeCache: {},
     currentThemeId: null,
-    resizeTimer: null
+    resizeTimer: null,
+    refocusRow: null
   };
 
   const uiUpdaters = {
@@ -223,17 +224,6 @@ function populateSongListSelectorByArtist(artist) {
   state.currentSongList = null;
 }
 
-function populateSongListSelector() {
-  const fragment = document.createDocumentFragment();
-  for (const list of songListRepo.getAllLists()) {
-    const option = document.createElement("option");
-    option.value = list.id;
-    option.textContent = list.name;
-    fragment.appendChild(option);
-  }
-  DOM.listSelector.appendChild(fragment);
-}
-
 // Optimized tooltip positioning
 const tooltipManager = (() => {
   const VIEWPORT_MARGIN = 50;
@@ -277,13 +267,15 @@ const tooltipManager = (() => {
 const eventHandlers = {
   click: {
     startButton: startSortingProcess,
-    btnA: () => {
+    // A keyboard press (detail 0) keeps its focus for the next question; a
+    // tap or click drops it so the button does not stay highlighted
+    btnA: (e) => {
       songSorterFactory.handleOption(true);
-      DOM.btnA.blur();
+      if (e.detail !== 0) DOM.btnA.blur();
     },
-    btnB: () => {
+    btnB: (e) => {
       songSorterFactory.handleOption(false);
-      DOM.btnB.blur();
+      if (e.detail !== 0) DOM.btnB.blur();
     },
     restartButton: resetInterface
   },
@@ -373,6 +365,13 @@ function renderOpenQuestions(shown, openCount) {
     DOM.pairList.append(row);
   }
 
+  if (state.refocusRow !== null) {
+    const rows = [...DOM.pairList.children].filter(row => !row.classList.contains('answered'));
+    const next = rows[Math.min(state.refocusRow, rows.length - 1)];
+    next?.querySelector('.pair-button').focus();
+    state.refocusRow = null;
+  }
+
   const waiting = openCount - shown.length;
   let note;
   if (shown.length === 1) {
@@ -399,7 +398,12 @@ function answerFromList(e) {
   if (row.classList.contains('answered')) return;
   row.classList.add('answered');
   button.classList.add('picked');
-  button.blur();
+  if (e.detail === 0) {
+    // Answered by keyboard: focus moves to the question that takes this row's place
+    state.refocusRow = [...DOM.pairList.children].indexOf(row);
+  } else {
+    button.blur();
+  }
   songSorterFactory.handleOption(button.dataset.left === 'true', Number(row.dataset.id));
 }
 
@@ -411,7 +415,6 @@ function startSortingProcess() {
 
   showInterface("sorting");
   document.getElementById("progressBar").value = 0;
-  console.log(`Starting sorting with ${state.shouldMergeInsert ? 'merge-insertion' : 'merge'} algorithm`);
   DOM.choices.hidden = state.focusMode;
   DOM.pairList.hidden = !state.focusMode;
   DOM.batchNote.hidden = !state.focusMode;
@@ -461,6 +464,7 @@ function showResult(finalSorted) {
 
 function resetInterface() {
   songSorterFactory.stop();
+  state.refocusRow = null;
   DOM.pairList.replaceChildren();
   showInterface("selection");
   faviconManager.reset();

@@ -16,24 +16,6 @@ function shuffleArray(array) {
 }
 
 /**
- * Format the timestamp in local time: YYYY-MM-DD hh:mm:ss AM/PM
- * @param {Date} date - The date to format
- * @returns {string} Formatted date string
- */
-function formatLocalTime(date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  const hours = date.getHours();
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  const hour12 = hours % 12 || 12; // Convert 0 to 12
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  const seconds = String(date.getSeconds()).padStart(2, '0');
-
-  return `${year}-${month}-${day} ${hour12}:${minutes}:${seconds} ${ampm}`;
-}
-
-/**
  * Abstract base class for sorting algorithms
  * Handles shared functionality like comparisons, state management, and caching
  */
@@ -116,8 +98,6 @@ export default class BaseSorter {
       this.sortState.inferCount = 0;
       pref = await this.requestUserComparison(songA, songB);
     } else {
-      const [winner, loser] = pref.selectedLeft ? [songA, songB] : [songB, songA];
-      console.log(`Known comparison: ${winner} > ${loser}`);
       this.sortState.inferCount++;
     }
 
@@ -223,8 +203,6 @@ export default class BaseSorter {
 
     this.sortState.lastDecisionTimestamp = now;
 
-    console.log(`${formatLocalTime(now)} | Time: ${elapsedTimeFormatted} | Comparison #${this.sortState.comparisons.completed}: ${chosen} > ${rejected}`);
-
     this.sortState.decisionHistory.push({
       comparison: this.sortState.comparisons.completed,
       chosen: chosen,
@@ -265,29 +243,26 @@ export default class BaseSorter {
     const key = songA < songB ? `${songA}|${songB}` : `${songB}|${songA}`;
     const isReversed = songA >= songB;
 
+    // The cache holds whether the first song of the key won, so the answer
+    // is right whichever way round the pair is asked
+    const answer = (firstWins) => ({selectedLeft: isReversed ? !firstWins : firstWins, type: 'infer'});
+
     if (this.cache.preferences.has(key)) {
-      const cached = this.cache.preferences.get(key);
-      // NOTE: CACHED PREFERENCES ARE NEVER REVERSED
-      const result = {
-        selectedLeft: cached.selectedLeft, type: cached.type
-      }
-      return result;
+      return answer(this.cache.preferences.get(key));
     }
 
     const directPrefs = this.getDirectPreferences();
     if (directPrefs.has(key)) {
-      const pref = directPrefs.get(key);
-      const result = {
-        selectedLeft: isReversed ? !pref.selectedLeft : pref.selectedLeft, type: 'infer'
-      };
-      this.cache.preferences.set(key, result);
-      return result;
+      const firstWins = directPrefs.get(key).selectedLeft;
+      this.cache.preferences.set(key, firstWins);
+      return answer(firstWins);
     }
 
     const transitivePref = this.checkTransitivePreference(songA, songB);
     if (transitivePref.selectedLeft !== null) {
-      this.cache.preferences.set(key, transitivePref);
-      return transitivePref;
+      const firstWins = isReversed ? !transitivePref.selectedLeft : transitivePref.selectedLeft;
+      this.cache.preferences.set(key, firstWins);
+      return answer(firstWins);
     }
 
     return {selectedLeft: null, type: null};
@@ -331,9 +306,6 @@ export default class BaseSorter {
   }
 
   /**
-   * Reset sorting state
-   */
-  /**
    * Stop showing this sorter's questions, for a restart mid-sort
    */
   detach() {
@@ -342,6 +314,9 @@ export default class BaseSorter {
     this.sortState.compareQueue = [];
   }
 
+  /**
+   * Reset sorting state
+   */
   resetState() {
     this.sortState.comparisons.completed = 0;
     this.sortState.decisionHistory = [];
@@ -380,8 +355,6 @@ export default class BaseSorter {
       const pref = this.getKnownPreference(comparison.songA, comparison.songB);
       if (pref.selectedLeft === null) continue;
 
-      const [winner, loser] = pref.selectedLeft ? [comparison.songA, comparison.songB] : [comparison.songB, comparison.songA];
-      console.log(`After import, we now know: ${winner} > ${loser}`);
       queue.splice(queue.indexOf(comparison), 1);
       comparison.resolve({selectedLeft: null, type: 'import'});
     }

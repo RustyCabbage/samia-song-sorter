@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Sort and rank Samia songs based on your preferences">
+  <meta name="description" content="Rank an artist's songs by picking between two at a time. No ties.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Yet Another Song Sorter">
+  <meta property="og:description" content="Rank an artist's songs by picking between two at a time. No ties.">
+  <meta property="og:url" content="https://rustycabbage.github.io/samia-song-sorter/">
+  <meta name="twitter:card" content="summary">
   <title id="pageTitle">Yet Another Song Sorter</title>
   <link rel="stylesheet" href="styles/main.css">
   <link rel="stylesheet" href="styles/components.css">
@@ -104,15 +109,15 @@
   <p id="batchNote" class="batch-note" aria-live="polite" hidden></p>
   <ul id="pairList" class="pair-list" hidden></ul>
   <div id="choices" class="choice-buttons">
-    <button id="btnA" class="button choice-button scale-hover" aria-label="Choose song A"></button>
-    <button id="btnB" class="button choice-button scale-hover" aria-label="Choose song B"></button>
+    <button id="btnA" class="button choice-button scale-hover"></button>
+    <button id="btnB" class="button choice-button scale-hover"></button>
   </div>
   <p class="warning">
     Warning: refreshing will erase your progress.
   </p>
   <div class="sorting-actions">
-    <div id="copyDecisionsButton" class="copy-text">Copy preferences to clipboard</div>
-    <div id="importDecisionsButton" class="copy-text">Import preferences</div>
+    <button type="button" id="copyDecisionsButton" class="copy-text">Copy preferences to clipboard</button>
+    <button type="button" id="importDecisionsButton" class="copy-text">Import preferences</button>
   </div>
   <div class="slider-container">
     <div class="toggle-row">
@@ -141,7 +146,7 @@
     <ol id="resultList">
       <!-- Song rankings will be populated here by JavaScript -->
     </ol>
-    <p id="copyButton" class="copy-text">Copy ranking to clipboard</p>
+    <button type="button" id="copyButton" class="copy-text">Copy ranking to clipboard</button>
   </div>
   <div class="history-container">
     <h2>Your Decision History:</h2>
@@ -159,7 +164,7 @@
         </tbody>
       </table>
     </div>
-    <p id="copyHistoryButton" class="copy-text">Copy history to clipboard</p>
+    <button type="button" id="copyHistoryButton" class="copy-text">Copy history to clipboard</button>
   </div>
   <div class="slider-container">
     <div class="toggle-row">
@@ -187,15 +192,15 @@
 
 <!-- Import Decisions Modal -->
 <div id="importModal" class="modal" hidden>
-  <div class="modal-content">
+  <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
     <div class="modal-header">
-      <h3 class="modal-title">Import Decisions</h3>
+      <h3 class="modal-title" id="importModalTitle">Import Decisions</h3>
       <button id="closeModal" class="close-button" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body">
       <div>Paste your previous decisions below.</div>
       <div>The parser will look for "#. SongA > SongB" on separate lines.</div>
-      <textarea id="importTextarea" class="import-textarea" placeholder="Paste decisions here..."></textarea>
+      <textarea id="importTextarea" class="import-textarea" aria-label="Decisions to import" placeholder="Paste decisions here..."></textarea>
     </div>
     <div class="modal-footer">
       <button id="cancelImport" class="button small-button">Cancel</button>

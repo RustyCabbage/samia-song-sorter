@@ -1,6 +1,6 @@
 # How it works
 
-As of 2026-12-04.
+As of 2026-12-05.
 
 ## Shape
 
@@ -20,7 +20,8 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | `GraphUtils.js` | Transitive closure and reduction over decisions, used for inference and for clean exports |
 | `scripts/add-list.mjs` | Adds an album or playlist to `artist_data.json` from a Spotify link or a tracklist, and sets themes from Spotify images (`npm run add`) |
 | `scripts/cover-theme.mjs`, `scripts/jpeg-thumb.mjs` | Turn a cover JPEG into a theme (see Themes below). The JPEG reader is written for this repo so there is no image dependency |
-| `ImportExportManager.js` | Copy decisions or rankings to the clipboard, and import earlier decisions |
+| `ImportExportManager.js` | The copy and import controls and the import dialog |
+| `DecisionText.js` | Reads and writes decisions as text (`1. Song A > Song B`) and works out which imported decisions to add. No DOM, so tests run it in Node |
 | `FaviconManager.js`, `NotificationManager.js` | Favicon colour per theme; toast messages |
 | `images/album_art_decomposition.R` | Offline R script that was used to pick the old hand-made theme colours; no longer needed |
 
@@ -54,13 +55,27 @@ Each theme stores the image it came from in `cover` (`album/<id>`, `playlist/<id
 - Each answer is stored as `chosen > rejected`. Before asking, the sorter checks earlier answers and their transitive closure, so imported decisions can skip questions.
 - `calculateWorstCase` and `calculateBestCase` set the starting "Comparison #x of a to b" range (in focus mode the text reads "x done of a to b", where done includes comparisons inferred from imports). `MergeInsertionSorter.calculateWorstCase` matches Ford-Johnson's known worst case (OEIS A001768) for 1 to 42 songs.
 - During a merge-insertion sort, each binary-search insertion first counts as the range the starting formulas assume for it. Before each of its questions, and once when it ends, that range is swapped for the exact range still possible (a search over s songs takes floor(log2(s + 1)) or ceil(log2(s + 1)) more questions). So the range always holds the real final count, only narrows, and closes on it when the sort ends.
+- A known answer is cached per pair as "the first song of the pair's key won", so the lookup gives the same answer whichever way round the pair is asked (`tests/known-preference.test.mjs`).
 - There are no ties by design.
 - Every question that does not wait on another answer is open at once. Merge sort runs all its merges at the same time, and each merge passes songs on as soon as it places them, so a merge in the next round can ask about the top songs of its two lists early. Ford-Johnson asks each pairing as soon as both songs are known, including pairings of winners in deeper rounds; its insertions stay one at a time, since each answer picks the next question. The questions asked are the same whatever order they are answered in (`tests/open-questions.test.mjs`).
 - Focus mode (on by default) shows up to 10 open questions as rows, oldest first, with a note saying how many more are waiting. Answering a row removes it and the next waiting question joins the bottom. With focus mode off, the page shows the oldest open question as two big buttons, as before. Open questions live in `compareQueue` with an id; `handleOption(selectedLeft, id)` answers one, and an import answers every open question it settles.
 
+## Import and export
+
+- Export writes one line per decision, winner first: `1. Song A > Song B`. With "clean preferences" on, only decisions the others do not imply are written, from the top of the ranking down.
+- Import reads lines of that shape and skips the rest. Song names are matched to the current list without regard to case. Quote marks around a name are dropped unless the quoted name is itself a song (`"Slut!"`).
+- A decision is left out when the sort already holds that exact decision, when it names a song outside the list, or when it contradicts earlier answers or earlier lines (it would close a loop). With "clean preferences" on, decisions the others imply are left out too, and two lines about a song outside the list can join into one decision between songs inside it. The message after an import counts each reason; when lines were joined it gives only the decisions added and the lines read.
+- `tests/decision-text.test.mjs` checks that every song name on the site survives export then import, and that a finished sort of each list up to 31 songs, exported and imported, answers every question of a new sort.
+
+## Keyboard and screen readers
+
+- Every control is a real `<button>`, `<select>` or checkbox, including the copy and import links, and shows a focus ring when reached by keyboard.
+- An answer given by keyboard keeps the focus for the next question: on the same big button, or in focus mode on the row that takes the answered row's place. A click or tap drops the focus so the button does not stay highlighted (`event.detail` tells the two apart).
+- The import box is a `role="dialog"`. Tab stays inside it, Escape closes it, and closing gives the focus back to "Import preferences".
+
 ## Tests
 
-`npm run check` runs syntax and JSON checks, the docs lint and every `tests/*.test.mjs` file. `tests/sorter-harness.mjs` runs the real sorter classes in Node by stubbing `document` and `requestAnimationFrame`, and answers each question from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions asked never exceed the worst case. `tests/progress-bar.test.mjs` checks that the progress bar shows the same percent as the progress text. `tests/progress-estimates.test.mjs` checks, for 1 to 60 songs and 12 seeded orders each, that the merge-insertion progress range holds the real count at every question, never widens, and ends with best case, worst case and questions asked equal.
+`npm run check` runs syntax and JSON checks, the docs lint and every `tests/*.test.mjs` file. `tests/sorter-harness.mjs` runs the real sorter classes in Node by stubbing `document` and `requestAnimationFrame`, and answers each question from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions asked never exceed the worst case. `tests/progress-bar.test.mjs` checks that the progress bar shows the same percent as the progress text. `tests/progress-estimates.test.mjs` checks, for 1 to 60 songs and 12 seeded orders each and for both sorters, that the progress range holds the real count at every question, never widens, and ends with best case, worst case and questions asked equal. `tests/graph-utils.test.mjs` checks the transitive closure, reduction and ordering in `GraphUtils.js`.
 
 ## Known issues
 
@@ -69,5 +84,5 @@ None.
 ## Not covered yet
 
 - No browser test of the page itself (Playwright is available in cloud sessions).
-- Import and export parsing has no tests.
+- `interface.js` has no test: a row click that answered for the wrong song would pass the checks. A browser test needs Playwright as a development dependency, which waits on the owner.
 - `runSort` in the harness replaces `requestUserComparison`; `runQueued` goes through the real question queue and `handleOption`, answering open questions in a chosen order. `doComparison` and inference run for real.
