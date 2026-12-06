@@ -15,7 +15,6 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
-const LIST = { artist: 'Lorde', id: 'melodrama' };
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 800 };
 
@@ -25,8 +24,8 @@ let url;
 
 before(async () => {
   server = createServer(async (req, res) => {
-    const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\]|\.\.)+/, '');
     try {
+      const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\]|\.\.)+/, '');
       const body = await readFile(join(ROOT, path || 'index.html'));
       res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'text/html' });
       res.end(body);
@@ -58,12 +57,25 @@ async function open(viewport, { focusMode = true, mergeInsertion = true } = {}) 
   });
   await page.goto(url);
   await page.waitForSelector('#listSelector option', { state: 'attached' });
-  await page.selectOption('#artistSelector', LIST.artist);
-  await page.selectOption('#listSelector', LIST.id);
+  // The first short list on the site, so a full sort stays quick and no
+  // list is named here
+  const list = await page.evaluate(async () => {
+    const { songListRepo } = await import('./SongListFactory.js');
+    for (const artist of songListRepo.getAllArtists()) {
+      for (const { id } of songListRepo.getListsByArtist(artist)) {
+        const songs = songListRepo.getList(id).songs;
+        if (songs.length >= 8 && songs.length <= 14) return { artist, id, songs };
+      }
+    }
+    return null;
+  });
+  assert.ok(list, 'no list of 8 to 14 songs to test with');
+  await page.selectOption('#artistSelector', list.artist);
+  await page.selectOption('#listSelector', list.id);
   if (!focusMode) await page.locator('#focusModeToggle').evaluate(el => el.click());
   if (!mergeInsertion) await page.locator('#mergeTypeToggle').evaluate(el => el.click());
-  const songs = await page.evaluate(async id => (await import('./SongListFactory.js')).songListRepo.getList(id).songs, LIST.id);
-  return { page, context, errors, songs };
+  const songs = list.songs;
+  return { page, context, errors, songs, listId: list.id };
 }
 
 const sideScroll = page => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -220,13 +232,13 @@ test('one-question mode keeps keyboard focus on the button that was pressed', as
 });
 
 test('a sort left part-way comes back after a reload and ends in the right ranking', async () => {
-  const { page, context, errors, songs } = await open(PHONE);
+  const { page, context, errors, songs, listId } = await open(PHONE);
   const truth = [...songs].sort((a, b) => b.localeCompare(a));
   await page.click('#startButton');
   await answer(page, truth, 8);
   await page.reload();
   await page.waitForSelector('#resumeBox:not([hidden])');
-  assert.equal(await page.locator('#listSelector').inputValue(), LIST.id);
+  assert.equal(await page.locator('#listSelector').inputValue(), listId);
   await page.click('#resumeButton');
   await page.waitForFunction(() => /^[1-9]\d* done/.test(document.getElementById('comparison').textContent));
   await answer(page, truth);

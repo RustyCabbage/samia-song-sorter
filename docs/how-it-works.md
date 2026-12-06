@@ -95,10 +95,6 @@ A sort in progress is saved in the browser after each answer and each import, on
 
 `npm run check` runs syntax and JSON checks, the docs lint, every `tests/*.test.mjs` file, and then the page in a real browser (below). `tests/sorter-harness.mjs` runs the real sorter classes in Node by stubbing `document` and `requestAnimationFrame`, and answers each question from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions asked never exceed the worst case. `tests/progress-bar.test.mjs` checks that the progress bar shows the same percent as the progress text. `tests/progress-estimates.test.mjs` checks, for 1 to 60 songs and 12 seeded orders each and for both sorters, that the progress range holds the real count at every question, never widens, and ends with best case, worst case and questions asked equal. `tests/graph-utils.test.mjs` checks the transitive closure, reduction and ordering in `GraphUtils.js`. `tests/resume-sort.test.mjs` stops each sorter part-way (2 to 34 songs, 3 orders, 3 stopping points), saves and reloads through `SavedSort.js`, resumes, and checks that the ranking is exact, no answered question is asked again, and the questions asked in total match an unbroken sort. It also checks that imports survive a resume, that 150 songs resume in under a second, and that saves that no longer fit their list are dropped.
 
-## Known issues
-
-None.
-
 ### The page in a browser
 
 `tests/browser/page.browser.mjs` serves the repo from a local port and drives it in Chromium through Playwright, using only the page's own buttons and keys:
@@ -108,9 +104,13 @@ None.
 - a keyboard-only run: answers keep the focus, Tab reaches the copy and import buttons, the dialog holds Tab and Escape gives the focus back;
 - a reload part-way through, Resume ranking, and the right ranking at the end.
 
-Playwright (pinned in `package.json`) is the only development dependency; the site still loads nothing from it. CI installs it with `npm ci` and `npx playwright install --with-deps chromium`. On a machine without it, `npm run check` prints `skip` for this step; in CI a missing Playwright fails the check. A cloud session has Playwright beside Node, which the check finds by itself. `npm run test:page` runs this file alone.
+Playwright (pinned in `package.json`) is the only development dependency; the site still loads nothing from it. CI installs it with `npm ci` and `npx playwright install --with-deps chromium`. On a machine without Playwright or its Chromium, `npm run check` prints `skip` for this step and says which is missing; in CI that is a failure. The check also looks for Playwright on `NODE_PATH` and beside Node, where a cloud session has it. The test picks the first list of 8 to 14 songs, so no list is named in it. `npm run test:page` runs this file alone.
+
+## Known issues
+
+None.
 
 ## Not covered yet
 
-- The browser test runs in Chromium only, not Safari or Firefox, and uses one 11-song list.
+- The browser test runs in Chromium only, not Safari or Firefox, and uses one short list.
 - `runSort` in the harness replaces `requestUserComparison`; `runQueued` goes through the real question queue and `handleOption`, answering open questions in a chosen order. `doComparison` and inference run for real.

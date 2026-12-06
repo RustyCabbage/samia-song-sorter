@@ -92,27 +92,37 @@ step('tests', () => {
 });
 
 // 5. The page in a real browser. Playwright is the repo's one development
-// dependency (`npm ci`, then `npx playwright install chromium`). A cloud
-// session has it installed beside Node instead, which NODE_PATH reaches.
-// Without it the step is skipped, except in CI, where that is a failure.
-const nodePath = [process.env.NODE_PATH, join(dirname(process.execPath), '..', 'lib', 'node_modules'), '/opt/node-tools/node_modules']
+// dependency (`npm ci`, then `npx playwright install chromium`); it is also
+// looked for on NODE_PATH and beside Node. Without Playwright or its
+// Chromium the step is skipped, except in CI, where that is a failure.
+const nodePath = [process.env.NODE_PATH, join(dirname(process.execPath), '..', 'lib', 'node_modules')]
   .filter(Boolean).join(delimiter);
-let hasPlaywright = existsSync(join(ROOT, 'node_modules', 'playwright'));
-if (!hasPlaywright) {
-  hasPlaywright = nodePath.split(delimiter).some(dir => existsSync(join(dir, 'playwright')));
-}
-if (!hasPlaywright && !process.env.CI) {
-  console.log('skip  page in a browser (Playwright is not installed: npm ci && npx playwright install chromium)');
+const browserEnv = { ...process.env, NODE_PATH: nodePath };
+const probe = spawnSync(process.execPath, ['-e', `
+  let chromium;
+  try { ({ chromium } = require('playwright')); } catch { console.log('Playwright is not installed: npm ci'); process.exit(3); }
+  if (!require('fs').existsSync(chromium.executablePath())) { console.log('Chromium for Playwright is not installed: npx playwright install chromium'); process.exit(3); }
+`], { encoding: 'utf8', cwd: ROOT, env: browserEnv });
+const missing = probe.status === 0 ? null : (probe.stdout.trim() || probe.stderr.trim().split('\n')[0] || 'Playwright could not be loaded');
+
+if (missing && !process.env.CI) {
+  console.log(`skip  page in a browser (${missing})`);
 } else {
   step('page in a browser', () => {
-    if (!hasPlaywright) return ['Playwright is not installed in CI'];
+    if (missing) return [missing];
     const r = spawnSync(process.execPath, ['--test', join(ROOT, 'tests/browser/page.browser.mjs')], {
-      encoding: 'utf8', cwd: ROOT, env: { ...process.env, NODE_PATH: nodePath },
+      encoding: 'utf8', cwd: ROOT, env: browserEnv,
     });
     if (r.status === 0) return [];
+    // Each failed test with the lines under it: the error text is on them
     const out = (r.stdout + r.stderr).split('\n');
-    const lines = out.filter(l => /^not ok|error:|expected|actual|# (pass|fail)/.test(l.trim())).slice(0, 40);
-    return [`browser test run exited with ${r.status ?? r.error ?? r.signal}`, ...lines];
+    const lines = [];
+    out.forEach((line, i) => {
+      if (/^\s*not ok/.test(line) && lines.length < 60) {
+        lines.push(...out.slice(i, i + 15).filter(l => l.trim() && !/^\s*(---|\.\.\.|duration_ms|type:|location:|code:|stack:)/.test(l)));
+      }
+    });
+    return [`browser test run exited with ${r.status ?? r.error ?? r.signal}`, ...lines.slice(0, 60)];
   });
 }
 
