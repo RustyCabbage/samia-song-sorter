@@ -294,6 +294,41 @@
   display: none;
 }
 
+/* Start over, under Resume ranking */
+.copy-text.start-over {
+  display: block;
+  margin: 0 auto;
+  padding: 0.5em;
+  font-size: 0.85em;
+}
+
+/* Stop here and finish later */
+.leave-button {
+  font: inherit;
+  font-size: 0.95em;
+  padding: 0.6em 1.4em;
+  margin: 0.25em 0 0.5em;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid currentColor;
+  color: inherit;
+  cursor: pointer;
+  transition: color var(--transition-speed) ease;
+}
+
+.leave-button[hidden] {
+  display: none;
+}
+
+.leave-button:hover {
+  color: var(--button-hover-color);
+}
+
+.leave-button:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
 /* Copy status banner */
 .copy-status-banner {
   position: fixed;

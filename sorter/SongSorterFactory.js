@@ -23,12 +23,31 @@ export class SongSorterFactory {
    * `view.showAll` shows every open question (up to `view.maxShown`) at once;
    * `view.onQueueChange(shown, openCount)` is called whenever they change.
    */
-  async startSorting(songs, shuffle = false, useMergeInsertion = false, view = {}) {
+  async startSorting(songs, shuffle = false, useMergeInsertion = false, view = {}, saved = null) {
     const sorter = this.createSorter(useMergeInsertion);
     sorter.showAll = Boolean(view.showAll);
     if (view.maxShown) sorter.maxShown = view.maxShown;
     sorter.onQueueChange = view.onQueueChange ?? null;
-    return await sorter.startSorting(songs, shuffle);
+    sorter.onSaveNeeded = view.onSaveNeeded ?? null;
+    return await sorter.startSorting(songs, shuffle, saved);
+  }
+
+  /**
+   * Carry on a saved sort (see SavedSort.js) with the sorter it started with
+   */
+  async resumeSorting(saved, view = {}) {
+    return await this.startSorting(saved.order, false, saved.mergeInsertion, view, saved);
+  }
+
+  /**
+   * The current sort as SavedSort.js stores it
+   */
+  getSnapshot() {
+    if (!this.currentSorter) return null;
+    return {
+      ...this.currentSorter.getSnapshot(),
+      mergeInsertion: this.currentSorter instanceof MergeInsertionSorter
+    };
   }
 
   stop() {

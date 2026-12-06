@@ -4,6 +4,7 @@ import {songSorterFactory} from './sorter/SongSorterFactory.js';
 import notificationManager from './NotificationManager.js';
 import {faviconManager} from './FaviconManager.js';
 import {contrastRatio, meshColors, mutedTextColor, pageColor, tileColor, TILE_TINT} from './MeshColors.js';
+import {canSave, clearSort, latestSavedListId, loadSort, saveSort} from './SavedSort.js';
 
 // Cache DOM elements with error handling
 const DOM = (() => {
@@ -19,6 +20,10 @@ const DOM = (() => {
     mergeTypeToggle: "mergeTypeToggle",
     focusModeToggle: "focusModeToggle",
     sansFontToggle: "sansFontToggle",
+    resumeBox: "resumeBox",
+    resumeDetail: "resumeDetail",
+    resumeButton: "resumeButton",
+    startOverButton: "startOverButton",
 
     // Sorting interface
     sortingInterface: "sortingInterface",
@@ -29,6 +34,8 @@ const DOM = (() => {
     choices: "choices",
     batchNote: "batchNote",
     pairList: "pairList",
+    saveNote: "saveNote",
+    leaveButton: "leaveButton",
     copyDecisionsButton: "copyDecisionsButton",
     importDecisionsButton: "importDecisionsButton",
     cleanPrefsToggle: "cleanPrefsToggle",
@@ -81,6 +88,7 @@ const state = (() => {
     currentSongList: () => {
       applySongCount();
       applyTheme();
+      updateResumeBox();
     },
     currentArtist: (artist) => {
       if (artist) {
@@ -261,10 +269,106 @@ function setupHelpHints() {
   }
 }
 
+// Saving a sort in progress (SavedSort.js), so it survives a refresh or a
+// closed tab. Storage can be blocked, in which case nothing is saved and the
+// sorting screen says so.
+const storage = (() => {
+  try {
+    return window.localStorage;
+  } catch (e) {
+    return null;
+  }
+})();
+const savingWorks = storage !== null && canSave(storage);
+const saving = {listId: null, timer: null};
+
+// Many answers can land in one moment (several open questions, or a resume
+// giving its saved answers again), so save once after them
+function scheduleSave() {
+  if (!savingWorks || saving.timer !== null) return;
+  saving.timer = setTimeout(saveNow, 0);
+}
+
+function saveNow() {
+  clearTimeout(saving.timer);
+  saving.timer = null;
+  if (!savingWorks || saving.listId === null) return;
+  const snapshot = songSorterFactory.getSnapshot();
+  if (!snapshot) return;
+  if (snapshot.decisions.length + snapshot.imports.length === 0) {
+    clearSort(storage, saving.listId);
+  } else {
+    saveSort(storage, saving.listId, snapshot);
+  }
+}
+
+function forgetSave(listId) {
+  clearTimeout(saving.timer);
+  saving.timer = null;
+  if (savingWorks) clearSort(storage, listId);
+}
+
+const savedTimeFormat = new Intl.DateTimeFormat(undefined, {
+  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+});
+
+// Show "You have a sort in progress" in place of Start Ranking when the
+// chosen list has a saved sort
+function updateResumeBox() {
+  const list = state.currentSongList;
+  const saved = savingWorks && list ? loadSort(storage, list) : null;
+  DOM.resumeBox.hidden = !saved;
+  DOM.startButton.hidden = Boolean(saved);
+  if (!saved) return;
+
+  // Imported decisions are counted apart: the person did not answer them here
+  const answers = saved.decisions.length;
+  const imported = saved.imports.length;
+  let answerText = answers === 1 ? '1 answer' : `${answers} answers`;
+  if (imported > 0) answerText += ` plus ${imported} imported`;
+  const name = document.createElement('i');
+  name.textContent = list.name;
+  DOM.resumeDetail.replaceChildren(name,
+    `: ${answerText} so far, about ${saved.percent}% done. Last answer ${savedTimeFormat.format(new Date(saved.savedAt))}. ` +
+    'It keeps the song order and sort type it started with.');
+  DOM.startOverButton.textContent = imported > 0 || answers !== 1
+    ? `Start over (clears ${imported > 0 ? 'all of those' : `those ${answers} answers`})`
+    : 'Start over (clears that answer)';
+}
+
+function resumeSort() {
+  const saved = state.currentSongList && savingWorks ? loadSort(storage, state.currentSongList) : null;
+  if (!saved) {
+    updateResumeBox();
+    return;
+  }
+  startSortingProcess(saved);
+}
+
+function startOver() {
+  if (state.currentSongList) forgetSave(state.currentSongList.id);
+  startSortingProcess();
+}
+
+// Stop here and finish later: save now and go back to the list screen
+function leaveSort() {
+  saveNow();
+  songSorterFactory.stop();
+  saving.listId = null;
+  state.refocusRow = null;
+  DOM.pairList.replaceChildren();
+  showInterface("selection");
+  updateResumeBox();
+  (DOM.resumeBox.hidden ? DOM.startButton : DOM.resumeButton).focus();
+}
+
 // Event handlers map for delegation
 const eventHandlers = {
   click: {
-    startButton: startSortingProcess,
+    startButton: () => startSortingProcess(),
+    resumeButton: resumeSort,
+    startOverButton: startOver,
+    leaveButton: leaveSort,
     // A keyboard press (detail 0) keeps its focus for the next question; a
     // tap or click drops it so the button does not stay highlighted
     btnA: (e) => {
@@ -390,11 +494,13 @@ function answerFromList(e) {
   songSorterFactory.handleOption(button.dataset.left === 'true', Number(row.dataset.id));
 }
 
-function startSortingProcess() {
+function startSortingProcess(saved = null) {
   if (!state.currentSongList) {
     alert('Please select an artist and song list first.');
     return;
   }
+  const listId = state.currentSongList.id;
+  saving.listId = savingWorks ? listId : null;
 
   showInterface("sorting");
   document.getElementById("progressBar").value = 0;
@@ -402,10 +508,18 @@ function startSortingProcess() {
   DOM.pairList.hidden = !state.focusMode;
   DOM.batchNote.hidden = !state.focusMode;
   DOM.pairList.replaceChildren();
-  songSorterFactory.startSorting(state.currentSongList.songs, state.shouldShuffle, state.shouldMergeInsert, {
-    showAll: state.focusMode, maxShown: FOCUS_MODE_MAX, onQueueChange: renderOpenQuestions
-  })
-    .then(showResult);
+  const view = {
+    showAll: state.focusMode, maxShown: FOCUS_MODE_MAX, onQueueChange: renderOpenQuestions, onSaveNeeded: scheduleSave
+  };
+  const sorting = saved
+    ? songSorterFactory.resumeSorting(saved, view)
+    : songSorterFactory.startSorting(state.currentSongList.songs, state.shouldShuffle, state.shouldMergeInsert, view);
+  sorting.then(ranking => {
+    // Finished: the ranking is shown, so the save has done its job
+    forgetSave(listId);
+    saving.listId = null;
+    showResult(ranking);
+  });
 }
 
 function showResult(finalSorted) {
@@ -447,9 +561,11 @@ function showResult(finalSorted) {
 
 function resetInterface() {
   songSorterFactory.stop();
+  saving.listId = null;
   state.refocusRow = null;
   DOM.pairList.replaceChildren();
   showInterface("selection");
+  updateResumeBox();
   faviconManager.reset();
 }
 
@@ -475,6 +591,23 @@ function initializeApp() {
       DOM.listSelector.value = firstList.id;
       state.currentSongList = songListRepo.getList(firstList.id);
     }
+  }
+
+  // A sort left part-way: open on its list so the resume box shows
+  const savedListId = savingWorks ? latestSavedListId(storage, songListRepo.getAllLists().map(l => songListRepo.getList(l.id))) : null;
+  if (savedListId) {
+    const list = songListRepo.getList(savedListId);
+    DOM.artistSelector.value = list.artist;
+    state.currentArtist = list.artist;
+    DOM.listSelector.value = list.id;
+    state.currentSongList = list;
+  }
+
+  if (savingWorks) {
+    DOM.saveNote.textContent = 'Each answer is saved in this browser, so you can close the tab and come back.';
+    DOM.leaveButton.hidden = false;
+  } else {
+    DOM.saveNote.textContent = "This browser isn't letting the page save, so refreshing will lose your answers.";
   }
 
   setupEventListeners();
