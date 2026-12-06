@@ -78,22 +78,32 @@ function wouldCreateCycle(decisions, newDecision) {
  * @param {Array} currentHistory - the sort's decisions so far
  * @param {string[]} songs - the current list
  * @param {boolean} useClean - drop decisions the others already imply
- * @returns {{toAdd: Array, stats: {total, added, known, notInList, implied, conflicts}}}
+ * @returns {{toAdd: Array, stats: {total, added, known, notInList, implied, conflicts, clean}}}
  */
 export function planImport(decisions, currentHistory, songs, useClean = false) {
   const inList = new Set(songs);
   const isInList = d => inList.has(d.chosen) && inList.has(d.rejected);
-  const stats = {total: decisions.length, added: 0, known: 0, notInList: 0, implied: 0, conflicts: 0};
+  const stats = {total: decisions.length, added: 0, known: 0, notInList: 0, implied: 0, conflicts: 0, clean: useClean};
 
   let candidates = decisions;
   if (useClean) {
-    // The closure comes first: a decision about a song outside the list can
-    // still link two songs inside it
-    const inScopeClosure = computeTransitiveClosure(decisions).filter(isInList);
+    // A line that contradicts the lines before it is dropped first, so the
+    // rest has no loop for the closure to spread
+    const consistent = [];
+    for (const decision of decisions) {
+      if (wouldCreateCycle(consistent, decision)) stats.conflicts++;
+      else consistent.push(decision);
+    }
+    // The closure comes before the list filter: a decision about a song
+    // outside the list can still link two songs inside it
+    const inScopeClosure = computeTransitiveClosure(consistent).filter(isInList);
     candidates = computeTransitiveReduction(inScopeClosure, true);
-    const inListCount = decisions.filter(isInList).length;
-    stats.notInList = decisions.length - inListCount;
-    stats.implied = Math.max(0, inListCount - candidates.length);
+    // When a link came through an outside song, lines and decisions no
+    // longer match one to one, so the reasons below are not counted
+    if (candidates.every(d => d.type !== 'infer')) {
+      stats.notInList = consistent.filter(d => !isInList(d)).length;
+      stats.implied = Math.max(0, consistent.length - stats.notInList - candidates.length);
+    }
   }
 
   const existing = new Set(currentHistory.map(d => `${d.chosen}|${d.rejected}`));
@@ -123,10 +133,17 @@ export function planImport(decisions, currentHistory, songs, useClean = false) {
 
 /** The message shown after an import */
 export function importSummary(stats) {
-  const {total, added, known, notInList, implied, conflicts} = stats;
-  const head = added === total
-    ? `Imported ${total} ${total === 1 ? 'decision' : 'decisions'}.`
-    : `Imported ${added} of ${total} decisions.`;
+  const {total, added, known, notInList, implied, conflicts, clean} = stats;
+  const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  let head;
+  if (added === total && known + notInList + implied + conflicts === 0) {
+    head = `Imported ${plural(total, 'decision')}.`;
+  } else if (clean) {
+    // Clean import can join two lines into one decision, so it counts lines
+    head = `Imported ${plural(added, 'decision')} from ${plural(total, 'line')}.`;
+  } else {
+    head = `Imported ${added} of ${total} decisions.`;
+  }
   const left = [
     [known, 'already known'],
     [notInList, 'not in this list'],

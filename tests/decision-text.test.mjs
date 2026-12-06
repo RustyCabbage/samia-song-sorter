@@ -60,7 +60,7 @@ test('planImport sorts decisions into added, known, not in list and conflicts', 
   const decisions = parseDecisions('1. a > b\n2. b > c\n3. c > a\n4. x > a\n5. d > d\n6. c > d', songs);
   const { toAdd, stats } = planImport(decisions, history, songs);
   assert.deepEqual(pairs(toAdd), ['b>c', 'c>d']);
-  assert.deepEqual(stats, { total: 6, added: 2, known: 1, notInList: 1, implied: 0, conflicts: 2 });
+  assert.deepEqual(stats, { total: 6, added: 2, known: 1, notInList: 1, implied: 0, conflicts: 2, clean: false });
 });
 
 test('planImport refuses a set of decisions that contradict each other', () => {
@@ -74,11 +74,26 @@ test('clean import drops implied decisions and links songs through one outside t
   const songs = ['a', 'b', 'c'];
   const implied = planImport(parseDecisions('1. a > b\n2. b > c\n3. a > c', songs), [], songs, true);
   assert.deepEqual(pairs(implied.toAdd).sort(), ['a>b', 'b>c']);
-  assert.deepEqual(implied.stats, { total: 3, added: 2, known: 0, notInList: 0, implied: 1, conflicts: 0 });
+  assert.deepEqual(implied.stats, { total: 3, added: 2, known: 0, notInList: 0, implied: 1, conflicts: 0, clean: true });
 
   const linked = planImport(parseDecisions('1. a > x\n2. x > b', songs), [], songs, true);
   assert.deepEqual(pairs(linked.toAdd), ['a>b']);
-  assert.equal(linked.stats.notInList, 2);
+  assert.equal(importSummary(linked.stats), 'Imported 1 decision from 2 lines.');
+
+  // Six lines through an outside song make nine decisions: no count may exceed what it counts
+  const fan = planImport(parseDecisions('1. a > x\n2. b > x\n3. c > x\n4. x > d\n5. x > e\n6. x > f', ['a', 'b', 'c', 'd', 'e', 'f']), [], ['a', 'b', 'c', 'd', 'e', 'f'], true);
+  assert.equal(fan.stats.added, 9);
+  assert.equal(importSummary(fan.stats), 'Imported 9 decisions from 6 lines.');
+
+  const outside = planImport(parseDecisions('1. a > b\n2. x > y', songs), [], songs, true);
+  assert.equal(importSummary(outside.stats), 'Imported 1 decision from 2 lines. Left out: 1 not in this list.');
+});
+
+test('clean import reports a loop as a contradiction and keeps the lines before it', () => {
+  const songs = ['a', 'b', 'c'];
+  const { toAdd, stats } = planImport(parseDecisions('1. a > b\n2. b > c\n3. c > a', songs), [], songs, true);
+  assert.deepEqual(pairs(toAdd).sort(), ['a>b', 'b>c']);
+  assert.equal(importSummary(stats), 'Imported 2 decisions from 3 lines. Left out: 1 contradicts earlier answers.');
 });
 
 test('importSummary says what was added and why the rest was left out', () => {

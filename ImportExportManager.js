@@ -76,7 +76,10 @@ export class DecisionImporter {
       if (e.target === DOM.importModal) this.closeImportModal();
     });
 
-    DOM.importModal.addEventListener('keydown', e => {
+    // On the document, so the keys still work after a click on the dialog's
+    // text has left the focus on the page
+    document.addEventListener('keydown', e => {
+      if (DOM.importModal.hidden) return;
       if (e.key === 'Escape') {
         this.closeImportModal();
       } else if (e.key === 'Enter' && e.ctrlKey) {
@@ -86,12 +89,13 @@ export class DecisionImporter {
         const stops = [...DOM.importModal.querySelectorAll('button, textarea')];
         const first = stops[0];
         const last = stops[stops.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
+        const inside = DOM.importModal.contains(document.activeElement);
+        if (!inside || (!e.shiftKey && document.activeElement === last)) {
           e.preventDefault();
           first.focus();
+        } else if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
         }
       }
     });
@@ -106,10 +110,10 @@ export class DecisionImporter {
   }
 
   closeImportModal() {
-    const hadFocus = DOM.importModal.contains(document.activeElement);
+    if (DOM.importModal.hidden) return;
     DOM.importModal.hidden = true;
     DOM.importTextarea.value = '';
-    if (hadFocus) DOM.importDecisionsButton.focus();
+    DOM.importDecisionsButton.focus();
   }
 
   processImportedDecisions() {

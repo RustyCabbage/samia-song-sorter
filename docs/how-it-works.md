@@ -64,7 +64,7 @@ Each theme stores the image it came from in `cover` (`album/<id>`, `playlist/<id
 
 - Export writes one line per decision, winner first: `1. Song A > Song B`. With "clean preferences" on, only decisions the others do not imply are written, from the top of the ranking down.
 - Import reads lines of that shape and skips the rest. Song names are matched to the current list without regard to case. Quote marks around a name are dropped unless the quoted name is itself a song (`"Slut!"`).
-- A decision is left out when it is already known, names a song outside the list, or contradicts earlier answers (it would close a loop). With "clean preferences" on, decisions the others imply are left out too, and a decision about a song outside the list can still link two songs inside it. The message after an import counts each reason.
+- A decision is left out when the sort already holds that exact decision, when it names a song outside the list, or when it contradicts earlier answers or earlier lines (it would close a loop). With "clean preferences" on, decisions the others imply are left out too, and two lines about a song outside the list can join into one decision between songs inside it. The message after an import counts each reason; when lines were joined it gives only the decisions added and the lines read.
 - `tests/decision-text.test.mjs` checks that every song name on the site survives export then import, and that a finished sort of each list up to 31 songs, exported and imported, answers every question of a new sort.
 
 ## Keyboard and screen readers
