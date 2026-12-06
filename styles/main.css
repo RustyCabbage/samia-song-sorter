@@ -9,6 +9,13 @@
   /* Button colour, or the text colour where the button colour is too close
      to the page; interface.js picks it per theme by contrast */
   --accent-color: var(--button-color);
+  /* Softer text for notes and counts: interface.js sets it per theme
+     (mutedTextColor in MeshColors.js, contrast 4.6 or more on the card);
+     this is Bloodless's */
+  --muted-text-color: #c0c0c0;
+  /* Ranking rows and decision table: tinted away from the text colour
+     (tileColor in MeshColors.js); Bloodless has light text, so black */
+  --tile-color: color-mix(in srgb, #000000 12%, transparent);
   --border-radius: 0.5em;
   --transition-speed: 0.3s;
 
@@ -90,7 +97,7 @@ html.sans-font .app-title {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  opacity: 0.75;
+  color: var(--muted-text-color);
   margin: 0 0 0.4em;
 }
 
@@ -109,7 +116,7 @@ html.sans-font .section-title {
 .section-subtitle {
   font-size: 1.05em;
   font-weight: 500;
-  opacity: 0.85;
+  color: var(--muted-text-color);
   margin: 0.4em 0 1em;
 }
 
@@ -120,7 +127,7 @@ html.sans-font .section-title {
 .song-count {
   font-size: 0.875em;
   font-style: italic;
-  opacity: 0.8;
+  color: var(--muted-text-color);
   text-align: left;
   margin-top: 0.2em;
 }
@@ -129,7 +136,7 @@ html.sans-font .section-title {
   line-height: 1.5;
   text-align: left;
   font-size: 0.95em;
-  opacity: 0.85;
+  color: var(--muted-text-color);
 }
 
 /* Progress & warnings */
@@ -144,7 +151,7 @@ html.sans-font .section-title {
 .comparison-text {
   font-size: 0.85em;
   font-weight: 500;
-  opacity: 0.8;
+  color: var(--muted-text-color);
 }
 
 .progress-bar {
@@ -187,8 +194,9 @@ html.sans-font .section-title {
   margin: 1.5em 0 0.5em;
   padding: 1em 1.1em;
   border: 1px solid var(--line-color);
-  border-radius: var(--border-radius);
-  background: color-mix(in srgb, var(--button-color) 12%, transparent);
+  border-radius: var(--tile-radius);
+  /* The tile tint, which keeps text contrast on every theme */
+  background: var(--tile-color);
   text-align: left;
 }
 

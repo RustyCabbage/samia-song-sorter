@@ -125,3 +125,64 @@ function blendsRead(colours, textColor) {
   }
   return true;
 }
+
+// Card colours the text can sit on: the card (82% of the surface colour,
+// which is 7% text over the page) over the page, over each field and over
+// an even blend of any two. Matches styles/backdrop.css.
+export const CARD_OPACITY = 0.82;
+const SURFACE_TEXT_SHARE = 0.07;
+
+function mixHex(a, b, shareOfA) {
+  const [ra, rb] = [hexToRgb(a), hexToRgb(b)];
+  return rgbToHex(ra.map((v, i) => v * shareOfA + rb[i] * (1 - shareOfA)));
+}
+
+export function cardColours(theme) {
+  const page = pageColor(theme);
+  const under = [page, ...meshColors(theme)];
+  const blends = under.flatMap((a, i) => under.slice(i + 1).map(b => mixHex(a, b, 0.5)));
+  const surface = mixHex(theme.textColor, page, SURFACE_TEXT_SHARE);
+  return [...under, ...blends].map(u => mixHex(surface, u, CARD_OPACITY));
+}
+
+// Softer text for notes, counts and hints. It starts as 75% text over the
+// card and moves back toward the text colour until it reads at MUTED_CONTRAST
+// on every card colour. If the text colour itself falls short, its lightness
+// is moved away from the cards until it reads.
+export const MUTED_SHARE = 0.75;
+export const MUTED_CONTRAST = 4.6;
+
+export function mutedTextColor(theme) {
+  const cards = cardColours(theme);
+  const reads = c => cards.every(card => contrastRatio(c, card) >= MUTED_CONTRAST);
+  const plainCard = cards[0];
+  for (let share = MUTED_SHARE; share <= 1.0001; share += 0.01) {
+    const c = mixHex(theme.textColor, plainCard, Math.min(1, share));
+    if (reads(c)) return c;
+  }
+  // Text is lighter than the cards: go lighter; darker: go darker
+  const [h, s, l0] = rgbToHsl(hexToRgb(theme.textColor));
+  const dir = contrastRatio(theme.textColor, '#ffffff') < contrastRatio(theme.textColor, '#000000') ? 1 : -1;
+  for (let step = 1; step <= 100; step++) {
+    const l = l0 + dir * step * 0.01;
+    if (l < 0 || l > 1) break;
+    const c = rgbToHex(hslToRgb([h, s, l]));
+    if (reads(c)) return c;
+  }
+  return dir > 0 ? '#ffffff' : '#000000';
+}
+
+// Background for the ranking rows and the decision table. A tint toward the
+// text colour would cut contrast, so it tints the other way: white under dark
+// text, black under light text, at TILE_TINT over the card.
+export const TILE_TINT = 0.12;
+
+export function tileColor(theme) {
+  const t = rgbToHex(hexToRgb(theme.textColor));
+  return contrastRatio(t, '#ffffff') > contrastRatio(t, '#000000') ? '#ffffff' : '#000000';
+}
+
+export function tileBackgrounds(theme) {
+  const tint = tileColor(theme);
+  return cardColours(theme).map(card => mixHex(tint, card, TILE_TINT));
+}

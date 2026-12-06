@@ -1,86 +1,3 @@
-.tooltip {
-  position: relative;
-  cursor: help;
-  margin-left: 0.125em;
-  font-size: 0.75em;
-  vertical-align: super;
-}
-
-.tooltip-text {
-  visibility: hidden;
-  opacity: 0;
-  position: absolute;
-  top: 125%;
-  min-width: 250px; /* Fixed width */
-  max-width: 90vw; /* Limit to 80% of viewport width */
-  background-color: var(--button-color);
-  color: var(--button-text-color);
-  line-height: 1.5;
-  border-radius: var(--border-radius);
-  margin-top: 0.5em;
-  padding: 0.5em 0.75em;
-  transition: opacity var(--transition-speed) ease;
-  z-index: 1;
-  text-align: justify;
-  word-wrap: break-word;
-  pointer-events: none; /* Prevent tooltip from capturing mouse events */
-
-  /* Default position (centered) */
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-/* Arrow for tooltip */
-.tooltip-text:before {
-  content: "";
-  position: absolute;
-  bottom: 100%;
-  border-width: 5px;
-  border-style: solid;
-  border-color: transparent transparent var(--button-hover-color) transparent;
-
-  /* Default position (centered) */
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-/* Left-aligned tooltip */
-.tooltip-text.position-left {
-  left: 0;
-  transform: none;
-}
-
-.tooltip-text.position-left:before {
-  left: 10px;
-  transform: none;
-}
-
-/* Right-aligned tooltip */
-.tooltip-text.position-right {
-  left: auto;
-  right: 0;
-  transform: none;
-}
-
-.tooltip-text.position-right:before {
-  left: auto;
-  right: 10px;
-  transform: none;
-}
-
-.tooltip:hover .tooltip-text {
-  visibility: visible;
-  opacity: 1;
-}
-
-/* Allow hover on mobile */
-@media (hover: none) {
-  .tooltip:active .tooltip-text {
-    visibility: visible;
-    opacity: 1;
-  }
-}
-
 /* Modals */
 .modal {
   position: fixed;
@@ -197,7 +114,7 @@
   margin: 0.3em 0;
   padding: 0.55em 0.75em;
   border-radius: var(--tile-radius);
-  background-color: var(--line-color);
+  background-color: var(--tile-color);
 }
 
 .results-container li::before {
@@ -247,7 +164,7 @@ html.sans-font .results-container li:nth-child(-n+3) {
 
 .decision-table table {
   text-align: left;
-  background-color: var(--line-color);
+  background-color: var(--tile-color);
   color: var(--text-color);
 }
 

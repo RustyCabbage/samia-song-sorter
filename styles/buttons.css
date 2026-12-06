@@ -45,7 +45,7 @@
   order: 1;
   align-self: center;
   font-size: 0.9em;
-  opacity: 0.6;
+  color: var(--muted-text-color);
 }
 
 #btnB {
@@ -74,7 +74,7 @@
   margin: 1em 0 0.4em;
   font-size: 0.9em;
   text-align: center;
-  opacity: 0.75;
+  color: var(--muted-text-color);
 }
 
 .pair-list {
@@ -96,7 +96,7 @@
 .pair-row .or {
   align-self: center;
   font-size: 0.8em;
-  opacity: 0.6;
+  color: var(--muted-text-color);
 }
 
 .pair-row .choice-button {
@@ -131,7 +131,6 @@
 
 .slider-label {
   font-size: 0.875em;
-  opacity: 0.9;
 }
 
 .song-list-select {
@@ -152,15 +151,23 @@
 .toggle-row {
   display: flex;
   align-items: center;
-  margin: 0.5em 0;
+  flex-wrap: wrap;
+  min-height: 2.75em;
+  margin: 0.15em 0;
   text-align: left;
+}
+
+.toggle-row .slider-label {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .switch {
   flex: none;
   position: relative;
-  height: 1.125em;
-  width: 2.25em;
+  /* 44 x 24 px: big enough to tap */
+  height: 1.5em;
+  width: 2.75em;
   margin-right: 0.75em;
 }
 
@@ -185,10 +192,10 @@
 .slider:before {
   position: absolute;
   content: "";
-  height: 0.875em;
-  width: 0.875em;
-  bottom: 0.125em;
-  left: 0.25em;
+  height: 1.125em;
+  width: 1.125em;
+  bottom: 0.1875em;
+  left: 0.1875em;
   background-color: var(--button-text-color);
   transition: transform var(--transition-speed) ease;
   border-radius: 50%;
@@ -205,41 +212,86 @@
 }
 
 .switch input:checked + .slider:before {
-  transform: translateX(0.875em);
+  transform: translateX(1.25em);
 }
 
 /* Copy‑text links */
 .sorting-actions {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.5em;
   margin-top: 1em;
 }
 
 .copy-text {
-  /* These are buttons that look like links */
+  /* Outlined buttons, 44 px tall */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 1.1em;
+  margin: 0.25em 0 0.5em;
   background: none;
-  border: 0;
-  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--text-color) 45%, transparent);
+  border-radius: 999px;
   font: inherit;
-  color: inherit;
-  text-decoration: underline;
-  font-size: 0.75em;
+  font-size: 0.875em;
+  color: var(--text-color);
   cursor: pointer;
   text-align: center;
-  margin: 0 0 0.5em 0;
-  opacity: 0.9;
-  display: inline-block;
-  transition: color var(--transition-speed) ease;
+  transition: color var(--transition-speed) ease, border-color var(--transition-speed) ease;
 }
 
-.copy-text:hover {
-  color: var(--button-hover-color);
-}
-
+.copy-text:hover,
 .copy-text:active {
-  color: var(--button-color);
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+/* Help: a round "?" button; its hint opens under the row */
+.help-button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-left: 0.4em;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--text-color) 55%, transparent);
+  background: transparent;
+  color: var(--text-color);
+  font: 600 0.8em/1 var(--font);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.help-button[aria-expanded="true"] {
+  background-color: var(--button-color);
+  border-color: var(--button-color);
+  color: var(--button-text-color);
+}
+
+.help-button:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
+.help-text {
+  flex-basis: 100%;
+  margin: 0.35em 0 0.5em 3.5em;
+  padding: 0.6em 0.8em;
+  border-radius: 10px;
+  background-color: var(--button-color);
+  color: var(--button-text-color);
+  font-size: 0.85em;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.help-text[hidden] {
+  display: none;
 }
 
 /* Start over, under Resume ranking */
