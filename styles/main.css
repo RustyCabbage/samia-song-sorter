@@ -176,10 +176,40 @@ html.sans-font .section-title {
   border-radius: 99px;
 }
 
-.warning {
-  font-size: 0.75em;
-  font-style: italic;
-  opacity: 0.7;
+.save-note {
+  font-size: 0.8em;
+  text-align: center;
+  margin: 1em 0 0;
+}
+
+/* Sort in progress, on the selection screen */
+.resume-box {
+  margin: 1.5em 0 0.5em;
+  padding: 1em 1.1em;
+  border: 1px solid var(--line-color);
+  border-radius: var(--border-radius);
+  background: color-mix(in srgb, var(--button-color) 12%, transparent);
+  text-align: left;
+}
+
+.resume-box[hidden] {
+  display: none;
+}
+
+.resume-title {
+  margin: 0 0 0.35em;
+  font-weight: 700;
+  font-size: 1.05em;
+}
+
+.resume-detail {
+  margin: 0;
+  line-height: 1.5;
+  font-size: 0.95em;
+}
+
+.resume-box .action-button {
+  margin: 1em 0 0.6em;
 }
 
 /* Footer and source */

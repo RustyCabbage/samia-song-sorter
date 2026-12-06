@@ -15,6 +15,11 @@ function shuffleArray(array) {
   return shuffled;
 }
 
+// The same key whichever way round the pair is given
+function pairKey(songA, songB) {
+  return songA < songB ? `${songA}|${songB}` : `${songB}|${songA}`;
+}
+
 /**
  * Abstract base class for sorting algorithms
  * Handles shared functionality like comparisons, state management, and caching
@@ -36,6 +41,10 @@ export default class BaseSorter {
     this.showPending = false;
     this.detached = false;
     this.onQueueChange = null;
+    // Called after each answer or import, so the page can save the sort
+    this.onSaveNeeded = null;
+    // Saved answers still to give again on resume, "a|b" -> winner
+    this.replay = new Map();
 
     this.cache = {
       preferences: new Map(), transitiveClosure: null, transitiveClosureVersion: 0
@@ -74,13 +83,20 @@ export default class BaseSorter {
   /**
    * Main sorting entry point
    */
-  async startSorting(songs, shuffle = false) {
+  async startSorting(songs, shuffle = false, saved = null) {
     this.resetState();
 
     let songsToSort = [...songs];
-    if (shuffle) {
+    if (saved) {
+      // Resume: same song order, earlier imports first, then each saved
+      // answer is given again as its question comes up
+      songsToSort = [...saved.order];
+      for (const [chosen, rejected] of saved.imports) this.addImportedDecision({chosen, rejected});
+      for (const [chosen, rejected] of saved.decisions) this.replay.set(pairKey(chosen, rejected), chosen);
+    } else if (shuffle) {
       songsToSort = shuffleArray(songsToSort);
     }
+    this.sortState.order = [...songsToSort];
 
     this.sortState.comparisons.worstCase = this.calculateWorstCase(songsToSort.length);
     this.sortState.comparisons.bestCase = this.calculateBestCase(songsToSort.length);
@@ -92,6 +108,16 @@ export default class BaseSorter {
    * Handle comparison between two songs
    */
   async doComparison(songA, songB) {
+    // A resumed sort gives its saved answers again without asking. They are
+    // used before any inference: they were asked because nothing settled
+    // them then, and imports that contradict them were refused.
+    const key = pairKey(songA, songB);
+    if (this.replay.has(key)) {
+      const chosen = this.replay.get(key);
+      this.replay.delete(key);
+      return {selectedLeft: chosen === songA, chosen, rejected: chosen === songA ? songB : songA, type: 'decision'};
+    }
+
     let pref = this.getKnownPreference(songA, songB);
 
     if (pref.selectedLeft === null) {
@@ -214,6 +240,7 @@ export default class BaseSorter {
     if (type === 'decision' || type === 'import') {
       this.invalidateCaches();
     }
+    if (type === 'decision') this.onSaveNeeded?.();
   }
 
   /**
@@ -311,6 +338,7 @@ export default class BaseSorter {
   detach() {
     this.detached = true;
     this.onQueueChange = null;
+    this.onSaveNeeded = null;
     this.sortState.compareQueue = [];
   }
 
@@ -319,6 +347,8 @@ export default class BaseSorter {
    */
   resetState() {
     this.sortState.comparisons.completed = 0;
+    this.sortState.order = [];
+    this.replay.clear();
     this.sortState.decisionHistory = [];
     this.sortState.compareQueue = [];
     this.sortState.lastDecisionTimestamp = null;
@@ -342,6 +372,23 @@ export default class BaseSorter {
       comparison: "X", chosen: decision.chosen, rejected: decision.rejected, elapsedTime: null, type: 'import'
     });
     this.invalidateCaches();
+    this.onSaveNeeded?.();
+  }
+
+  /**
+   * What a later visit needs to carry on: the song order, the imported
+   * decisions and the person's own answers. Answers worked out from those
+   * are left out, since the sort works them out again.
+   */
+  getSnapshot() {
+    const history = this.sortState.decisionHistory;
+    const {completed, bestCase} = this.sortState.comparisons;
+    return {
+      order: [...this.sortState.order],
+      imports: history.filter(d => d.comparison === 'X').map(d => [d.chosen, d.rejected]),
+      decisions: history.filter(d => d.type === 'decision').map(d => [d.chosen, d.rejected]),
+      percent: bestCase > 0 ? Math.min(99, Math.floor(completed / bestCase * 100)) : 0
+    };
   }
 
   /**

@@ -50,6 +50,12 @@
     Rank songs by choosing between pairs. Select an artist and song list, then click "Start Ranking" when you're ready.
   </p>
   <button id="startButton" class="button action-button scale-hover">Start Ranking</button>
+  <div id="resumeBox" class="resume-box" hidden>
+    <p class="resume-title">You have a sort in progress</p>
+    <p id="resumeDetail" class="resume-detail"></p>
+    <button id="resumeButton" class="button action-button scale-hover">Resume ranking</button>
+    <button type="button" id="startOverButton" class="copy-text start-over">Start over</button>
+  </div>
 
   <div class="slider-container">
     <div class="toggle-row">
@@ -112,10 +118,9 @@
     <button id="btnA" class="button choice-button scale-hover"></button>
     <button id="btnB" class="button choice-button scale-hover"></button>
   </div>
-  <p class="warning">
-    Warning: refreshing will erase your progress.
-  </p>
+  <p id="saveNote" class="save-note">Warning: refreshing will erase your progress.</p>
   <div class="sorting-actions">
+    <button type="button" id="leaveButton" class="leave-button" hidden>Stop here and finish later</button>
     <button type="button" id="copyDecisionsButton" class="copy-text">Copy preferences to clipboard</button>
     <button type="button" id="importDecisionsButton" class="copy-text">Import preferences</button>
   </div>

@@ -1,6 +1,6 @@
 # How it works
 
-As of 2026-12-05.
+As of 2026-12-06.
 
 ## Shape
 
@@ -21,6 +21,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | `scripts/add-list.mjs` | Adds an album or playlist to `artist_data.json` from a Spotify link or a tracklist, and sets themes from Spotify images (`npm run add`) |
 | `scripts/cover-theme.mjs`, `scripts/jpeg-thumb.mjs` | Turn a cover JPEG into a theme (see Themes below). The JPEG reader is written for this repo so there is no image dependency |
 | `ImportExportManager.js` | The copy and import controls and the import dialog |
+| `SavedSort.js` | Keeps a sort in progress in `localStorage` (see Saved sorts below). No DOM, so tests run it in Node |
 | `DecisionText.js` | Reads and writes decisions as text (`1. Song A > Song B`) and works out which imported decisions to add. No DOM, so tests run it in Node |
 | `FaviconManager.js`, `NotificationManager.js` | Favicon colour per theme; toast messages |
 | `images/album_art_decomposition.R` | Offline R script that was used to pick the old hand-made theme colours; no longer needed |
@@ -73,9 +74,19 @@ Each theme stores the image it came from in `cover` (`album/<id>`, `playlist/<id
 - An answer given by keyboard keeps the focus for the next question: on the same big button, or in focus mode on the row that takes the answered row's place. A click or tap drops the focus so the button does not stay highlighted (`event.detail` tells the two apart).
 - The import box is a `role="dialog"`. Tab stays inside it, Escape closes it, and closing gives the focus back to "Import preferences".
 
+## Saved sorts
+
+A sort in progress is saved in the browser after each answer and each import, one save per list, under `savedSort:<list id>` in `localStorage`. A save holds the song order the sort started with, which sorter it uses, the imported decisions, the person's own answers, the percent shown and the time. Answers the sorter worked out are not saved, since a resumed sort works them out again.
+
+- When the chosen list has a save, the selection screen shows "You have a sort in progress" with Resume ranking and Start over in place of Start Ranking. On load the page opens on the list saved most recently.
+- Resuming starts the same sorter on the saved order, adds the imports first, then gives each saved answer again as its question comes up (`replay` in `BaseSorter.doComparison`, checked before inference). The shuffle and Ford-Johnson switches do not apply to a resumed sort; focus mode does. Giving back 1,700 answers takes about 25 ms.
+- "Stop here and finish later" on the sorting screen saves at once and goes back to the selection screen. Finishing a sort, or Start over, deletes the save.
+- A save is deleted when it no longer fits its list (a song added, removed or renamed), when it cannot be read, or when its format version is not 1.
+- When the browser blocks storage, nothing is saved, the stop button is hidden and the sorting screen says refreshing will lose the answers.
+
 ## Tests
 
-`npm run check` runs syntax and JSON checks, the docs lint and every `tests/*.test.mjs` file. `tests/sorter-harness.mjs` runs the real sorter classes in Node by stubbing `document` and `requestAnimationFrame`, and answers each question from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions asked never exceed the worst case. `tests/progress-bar.test.mjs` checks that the progress bar shows the same percent as the progress text. `tests/progress-estimates.test.mjs` checks, for 1 to 60 songs and 12 seeded orders each and for both sorters, that the progress range holds the real count at every question, never widens, and ends with best case, worst case and questions asked equal. `tests/graph-utils.test.mjs` checks the transitive closure, reduction and ordering in `GraphUtils.js`.
+`npm run check` runs syntax and JSON checks, the docs lint and every `tests/*.test.mjs` file. `tests/sorter-harness.mjs` runs the real sorter classes in Node by stubbing `document` and `requestAnimationFrame`, and answers each question from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions asked never exceed the worst case. `tests/progress-bar.test.mjs` checks that the progress bar shows the same percent as the progress text. `tests/progress-estimates.test.mjs` checks, for 1 to 60 songs and 12 seeded orders each and for both sorters, that the progress range holds the real count at every question, never widens, and ends with best case, worst case and questions asked equal. `tests/graph-utils.test.mjs` checks the transitive closure, reduction and ordering in `GraphUtils.js`. `tests/resume-sort.test.mjs` stops each sorter part-way (2 to 34 songs, 3 orders, 3 stopping points), saves and reloads through `SavedSort.js`, resumes, and checks that the ranking is exact, no answered question is asked again, and the questions asked in total match an unbroken sort. It also checks that imports survive a resume, that 150 songs resume in under a second, and that saves that no longer fit their list are dropped.
 
 ## Known issues
 

@@ -1,0 +1,93 @@
+// Keeps a sort in progress in the browser (localStorage), one per song list,
+// so it can be picked up after a refresh or a closed tab. Each function takes
+// the storage object so tests can pass their own.
+
+const PREFIX = 'savedSort:';
+const VERSION = 1;
+
+/**
+ * Save `snapshot` (from songSorterFactory.getSnapshot) for `listId`.
+ * Returns false when the browser refuses (storage blocked or full).
+ */
+export function saveSort(storage, listId, snapshot, now = Date.now()) {
+  try {
+    const record = {v: VERSION, savedAt: now, ...snapshot};
+    storage.setItem(PREFIX + listId, JSON.stringify(record));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+export function clearSort(storage, listId) {
+  try {
+    storage.removeItem(PREFIX + listId);
+  } catch (e) {
+    // Storage blocked: nothing was saved either
+  }
+}
+
+/**
+ * The saved sort for `list` ({id, songs}), or null. A save that no longer
+ * fits the list (songs added, removed or renamed since) or cannot be read
+ * is removed.
+ */
+export function loadSort(storage, list) {
+  let raw;
+  try {
+    raw = storage.getItem(PREFIX + list.id);
+  } catch (e) {
+    return null;
+  }
+  if (raw === null) return null;
+
+  let saved = null;
+  try {
+    saved = JSON.parse(raw);
+  } catch (e) {
+    // Unreadable: removed below
+  }
+  if (!fitsList(saved, list.songs)) {
+    clearSort(storage, list.id);
+    return null;
+  }
+  return saved;
+}
+
+function fitsList(saved, songs) {
+  if (!saved || saved.v !== VERSION || typeof saved.mergeInsertion !== 'boolean') return false;
+  if (!Number.isFinite(saved.savedAt) || !Number.isFinite(saved.percent)) return false;
+  if (!Array.isArray(saved.order) || saved.order.length !== songs.length) return false;
+  const names = new Set(songs);
+  if (new Set(saved.order).size !== names.size || !saved.order.every(s => names.has(s))) return false;
+  const pairsOk = (pairs) => Array.isArray(pairs) && pairs.every(p =>
+    Array.isArray(p) && p.length === 2 && p[0] !== p[1] && names.has(p[0]) && names.has(p[1]));
+  return pairsOk(saved.decisions) && pairsOk(saved.imports);
+}
+
+/**
+ * The id of the list saved most recently, among `lists`, or null
+ */
+export function latestSavedListId(storage, lists) {
+  let best = null;
+  for (const list of lists) {
+    const saved = loadSort(storage, list);
+    if (saved && (best === null || saved.savedAt > best.savedAt)) {
+      best = {id: list.id, savedAt: saved.savedAt};
+    }
+  }
+  return best?.id ?? null;
+}
+
+/**
+ * Whether this browser lets the page save at all
+ */
+export function canSave(storage) {
+  try {
+    storage.setItem(PREFIX + 'test', '1');
+    storage.removeItem(PREFIX + 'test');
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
