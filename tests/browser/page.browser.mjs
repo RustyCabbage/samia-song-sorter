@@ -1,0 +1,250 @@
+// The page in a real browser (Chromium through Playwright). Run by
+// `npm run check` as its own step; `scripts/check.mjs` says how it finds
+// Playwright. Everything here goes through the page's own buttons.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+// The repo's own install first, then one on NODE_PATH or beside Node
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
+const PHONE = { width: 390, height: 844 };
+const DESKTOP = { width: 1280, height: 800 };
+
+let server;
+let browser;
+let url;
+
+before(async () => {
+  server = createServer(async (req, res) => {
+    try {
+      const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\]|\.\.)+/, '');
+      const body = await readFile(join(ROOT, path || 'index.html'));
+      res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'text/html' });
+      res.end(body);
+    } catch {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  url = `http://127.0.0.1:${server.address().port}/index.html`;
+  browser = await chromium.launch();
+});
+
+after(async () => {
+  await browser?.close();
+  server?.close();
+});
+
+/** A fresh page on the chosen list, with errors collected and the clipboard captured */
+async function open(viewport, { focusMode = true, mergeInsertion = true } = {}) {
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.addInitScript(() => {
+    window.__copied = [];
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: text => { window.__copied.push(text); return Promise.resolve(); } } });
+  });
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  // The first short list on the site, so a full sort stays quick and no
+  // list is named here
+  const list = await page.evaluate(async () => {
+    const { songListRepo } = await import('./SongListFactory.js');
+    for (const artist of songListRepo.getAllArtists()) {
+      for (const { id } of songListRepo.getListsByArtist(artist)) {
+        const songs = songListRepo.getList(id).songs;
+        if (songs.length >= 8 && songs.length <= 14) return { artist, id, songs };
+      }
+    }
+    return null;
+  });
+  assert.ok(list, 'no list of 8 to 14 songs to test with');
+  await page.selectOption('#artistSelector', list.artist);
+  await page.selectOption('#listSelector', list.id);
+  if (!focusMode) await page.locator('#focusModeToggle').evaluate(el => el.click());
+  if (!mergeInsertion) await page.locator('#mergeTypeToggle').evaluate(el => el.click());
+  const songs = list.songs;
+  return { page, context, errors, songs, listId: list.id };
+}
+
+const sideScroll = page => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+const resultsShown = page => page.evaluate(() => !document.getElementById('resultsInterface').hidden);
+const ranking = page => page.locator('#resultList li').allTextContents();
+
+/**
+ * Answer up to `limit` questions with real clicks so that songs earlier in
+ * `truth` win. Returns the number of clicks made.
+ */
+async function answer(page, truth, limit = Infinity) {
+  const rank = new Map(truth.map((song, i) => [song, i]));
+  let clicks = 0;
+  for (let idle = 0; clicks < limit && idle < 200;) {
+    if (await resultsShown(page)) break;
+    const pair = await page.evaluate(() => {
+      const list = document.getElementById('pairList');
+      const row = list.hidden ? null : [...list.children].find(r => !r.classList.contains('answered'));
+      const buttons = row ? [...row.querySelectorAll('.pair-button')] : [document.getElementById('btnA'), document.getElementById('btnB')];
+      if (!list.hidden && !row) return null;
+      return { id: row ? row.dataset.id : null, names: buttons.map(b => b.textContent) };
+    });
+    if (!pair || !pair.names[0]) {
+      idle++;
+      await page.waitForTimeout(10);
+      continue;
+    }
+    idle = 0;
+    const left = rank.get(pair.names[0]) < rank.get(pair.names[1]);
+    const before = await page.locator('#comparison').textContent();
+    if (pair.id === null) {
+      await page.click(left ? '#btnA' : '#btnB');
+    } else {
+      await page.locator(`.pair-row[data-id="${pair.id}"] .pair-button`).nth(left ? 0 : 1).click();
+    }
+    clicks++;
+    // The next question is drawn on the next frame
+    await page.waitForFunction(text => !document.getElementById('resultsInterface').hidden
+      || document.getElementById('comparison').textContent !== text, before);
+  }
+  return clicks;
+}
+
+for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
+  for (const focusMode of [true, false]) {
+    for (const mergeInsertion of [true, false]) {
+      const label = `${name}, ${focusMode ? 'focus mode' : 'one question'}, ${mergeInsertion ? 'Ford-Johnson' : 'merge sort'}`;
+      test(`a full sort by clicks ends in the right ranking (${label})`, async () => {
+        const { page, context, errors, songs } = await open(viewport, { focusMode, mergeInsertion });
+        // A true order that is neither the list order nor its reverse
+        const truth = [...songs].sort((a, b) => a.length - b.length || a.localeCompare(b));
+        assert.equal(await sideScroll(page), 0, 'selection screen scrolls sideways');
+        await page.click('#startButton');
+        await answer(page, truth, 6);
+        assert.equal(await sideScroll(page), 0, 'sorting screen scrolls sideways');
+        const percent = await page.locator('#progress').textContent();
+        assert.match(percent, /^Progress: \d+% sorted$/);
+        assert.equal(Number(await page.locator('#progressBar').getAttribute('value')), Number(percent.match(/\d+/)[0]));
+        await answer(page, truth);
+        assert.deepEqual(await ranking(page), truth);
+        assert.equal(await sideScroll(page), 0, 'results screen scrolls sideways');
+        const rows = await page.locator('#decisionHistoryBody tr').count();
+        assert.ok(rows >= songs.length - 1, `history has ${rows} rows`);
+        assert.deepEqual(errors, []);
+        await context.close();
+      });
+    }
+  }
+}
+
+test('export, then import through the dialog, answers every question of a new sort', async () => {
+  const { page, context, errors, songs } = await open(DESKTOP);
+  const truth = [...songs].reverse();
+  await page.click('#startButton');
+  await answer(page, truth);
+  await page.click('#copyHistoryButton');
+  await page.click('#copyButton');
+  const [history, rankingText] = await page.evaluate(() => window.__copied);
+  assert.match(history, /Decision History:\n\n1\. .+ > .+/);
+  assert.equal(rankingText.split('\n').slice(2).join('\n'), truth.map((song, i) => `${i + 1}. ${song}`).join('\n'));
+
+  await page.click('#restartButton');
+  await page.click('#startButton');
+  await page.click('#importDecisionsButton');
+  await page.fill('#importTextarea', history);
+  await page.click('#confirmImport');
+  await page.waitForFunction(() => !document.getElementById('resultsInterface').hidden);
+  assert.deepEqual(await ranking(page), truth);
+  const lines = history.split('\n').filter(line => /^\d+\. /.test(line)).length;
+  assert.equal(await page.locator('#copyStatus').textContent(), `Imported ${lines} decisions.`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the keyboard alone can answer, reach every control and use the import dialog', async () => {
+  const { page, context, errors } = await open(DESKTOP);
+  const focused = () => page.evaluate(() => {
+    const el = document.activeElement;
+    return el.id || (el.classList.contains('pair-button') ? 'pair-button' : el.tagName);
+  });
+  await page.focus('#startButton');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.pair-row');
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'pair-button');
+  for (let i = 1; i <= 3; i++) {
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(done => document.getElementById('comparison').textContent.startsWith(`${done} done`), i);
+    assert.equal(await focused(), 'pair-button', `focus is lost after keyboard answer ${i}`);
+  }
+
+  const reached = new Set();
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press('Tab');
+    const id = await focused();
+    reached.add(id);
+    if (id === 'importDecisionsButton') break;
+  }
+  for (const id of ['copyDecisionsButton', 'importDecisionsButton']) assert.ok(reached.has(id), `Tab never reaches ${id}`);
+
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement.id === 'importTextarea');
+  assert.equal(await page.locator('#importModal [role="dialog"]').count(), 1);
+  const stops = new Set();
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press('Tab');
+    stops.add(await focused());
+  }
+  assert.deepEqual([...stops].sort(), ['cancelImport', 'closeModal', 'confirmImport', 'importTextarea']);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#importModal').isHidden(), true);
+  assert.equal(await focused(), 'importDecisionsButton');
+
+  for (const id of ['btnA', 'copyButton', 'copyHistoryButton', 'copyDecisionsButton', 'importDecisionsButton']) {
+    assert.equal(await page.locator(`#${id}`).evaluate(el => el.tagName), 'BUTTON', id);
+    assert.equal(await page.locator(`#${id}`).getAttribute('aria-label'), null, `${id} label hides its text`);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('one-question mode keeps keyboard focus on the button that was pressed', async () => {
+  const { page, context, errors } = await open(PHONE, { focusMode: false });
+  await page.click('#startButton');
+  await page.waitForFunction(() => document.getElementById('btnA').textContent !== '');
+  await page.focus('#btnB');
+  for (let i = 2; i <= 4; i++) {
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(n => document.getElementById('comparison').textContent.startsWith(`Comparison #${n} `), i);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'btnB');
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a sort left part-way comes back after a reload and ends in the right ranking', async () => {
+  const { page, context, errors, songs, listId } = await open(PHONE);
+  const truth = [...songs].sort((a, b) => b.localeCompare(a));
+  await page.click('#startButton');
+  await answer(page, truth, 8);
+  await page.reload();
+  await page.waitForSelector('#resumeBox:not([hidden])');
+  assert.equal(await page.locator('#listSelector').inputValue(), listId);
+  await page.click('#resumeButton');
+  await page.waitForFunction(() => /^[1-9]\d* done/.test(document.getElementById('comparison').textContent));
+  await answer(page, truth);
+  assert.deepEqual(await ranking(page), truth);
+  await page.click('#restartButton');
+  assert.equal(await page.locator('#resumeBox').isHidden(), true, 'a finished sort is still offered for resume');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

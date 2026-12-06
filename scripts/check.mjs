@@ -3,7 +3,7 @@
 // CI runs the same command. Prints one line per step; shows output only on failure.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { delimiter, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -90,6 +90,41 @@ step('tests', () => {
   const lines = out.filter(l => /^not ok|error:|expected|actual|# (pass|fail)/.test(l.trim())).slice(0, 40);
   return [`test run exited with ${r.status ?? r.error ?? r.signal}`, ...lines];
 });
+
+// 5. The page in a real browser. Playwright is the repo's one development
+// dependency (`npm ci`, then `npx playwright install chromium`); it is also
+// looked for on NODE_PATH and beside Node. Without Playwright or its
+// Chromium the step is skipped, except in CI, where that is a failure.
+const nodePath = [process.env.NODE_PATH, join(dirname(process.execPath), '..', 'lib', 'node_modules')]
+  .filter(Boolean).join(delimiter);
+const browserEnv = { ...process.env, NODE_PATH: nodePath };
+const probe = spawnSync(process.execPath, ['-e', `
+  let chromium;
+  try { ({ chromium } = require('playwright')); } catch { console.log('Playwright is not installed: npm ci'); process.exit(3); }
+  if (!require('fs').existsSync(chromium.executablePath())) { console.log('Chromium for Playwright is not installed: npx playwright install chromium'); process.exit(3); }
+`], { encoding: 'utf8', cwd: ROOT, env: browserEnv });
+const missing = probe.status === 0 ? null : (probe.stdout.trim() || probe.stderr.trim().split('\n')[0] || 'Playwright could not be loaded');
+
+if (missing && !process.env.CI) {
+  console.log(`skip  page in a browser (${missing})`);
+} else {
+  step('page in a browser', () => {
+    if (missing) return [missing];
+    const r = spawnSync(process.execPath, ['--test', join(ROOT, 'tests/browser/page.browser.mjs')], {
+      encoding: 'utf8', cwd: ROOT, env: browserEnv,
+    });
+    if (r.status === 0) return [];
+    // Each failed test with the lines under it: the error text is on them
+    const out = (r.stdout + r.stderr).split('\n');
+    const lines = [];
+    out.forEach((line, i) => {
+      if (/^\s*not ok/.test(line) && lines.length < 60) {
+        lines.push(...out.slice(i, i + 15).filter(l => l.trim() && !/^\s*(---|\.\.\.|duration_ms|type:|location:|code:|stack:)/.test(l)));
+      }
+    });
+    return [`browser test run exited with ${r.status ?? r.error ?? r.signal}`, ...lines.slice(0, 60)];
+  });
+}
 
 console.log(failed ? `\n${failed} step(s) failed` : '\nall checks passed');
 process.exit(failed ? 1 : 0);

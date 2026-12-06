@@ -26,4 +26,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      # Playwright is the one development dependency; it drives the page test.
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: node scripts/check.mjs

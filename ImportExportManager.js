@@ -103,10 +103,9 @@ export class DecisionImporter {
 
   openImportModal() {
     DOM.importModal.hidden = false;
-    requestAnimationFrame(() => {
-      DOM.importTextarea.value = '';
-      DOM.importTextarea.focus();
-    });
+    // Cleared now, not on the next frame, so text pasted at once is kept
+    DOM.importTextarea.value = '';
+    DOM.importTextarea.focus();
   }
 
   closeImportModal() {
