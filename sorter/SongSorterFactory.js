@@ -61,10 +61,7 @@ export class SongSorterFactory {
 // Create and export singleton instance
 export const songSorterFactory = new SongSorterFactory();
 
-// Named exports for individual methods (maintains backward compatibility)
-export const createSorter = (useMergeInsertion = false) => songSorterFactory.createSorter(useMergeInsertion);
-export const startSorting = (songs, shuffle = false, useMergeInsertion = false, view = {}) => songSorterFactory.startSorting(songs, shuffle, useMergeInsertion, view);
-export const handleOption = (selectedLeft, id = null) => songSorterFactory.handleOption(selectedLeft, id);
+// Named exports used by ImportExportManager.js
 export const getDecisionHistory = () => songSorterFactory.getDecisionHistory();
 export const addImportedDecision = (decision) => songSorterFactory.addImportedDecision(decision);
 export const checkCurrentComparison = () => songSorterFactory.checkCurrentComparison();

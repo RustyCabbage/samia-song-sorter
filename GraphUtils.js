@@ -108,8 +108,6 @@ export function computeTransitiveReduction(history, isTransitiveClosure = false)
     }
     directGraph.get(chosen).add(rejected);
   }
-  console.log(`Num songs in History:  ${allNodes.size}`);
-  console.log(`Transitive Closure size ${isTransitiveClosure ? '(Precomputed)' : ''}: ${transitiveClosure.length}`)
 
   // Build transitive closure graph
   for (const {chosen, rejected} of transitiveClosure) {
@@ -172,7 +170,6 @@ export function computeTransitiveReduction(history, isTransitiveClosure = false)
       }
     }
   }
-  console.log(`Transitive Reduction size: ${reducedPreferences.length}`);
   return reducedPreferences;
 }
 

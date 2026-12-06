@@ -7,17 +7,21 @@ import { SORTERS, runSort, shuffled } from './sorter-harness.mjs';
 const MAX_SONGS = 60;
 const SEEDS = 12;
 
-test('MergeInsertionSorter progress range holds the real count and closes on it', async () => {
+for (const name of ['MergeInsertionSorter', 'MergeSorter']) test(`${name} progress range holds the real count and closes on it`, async () => {
   for (let n = 1; n <= MAX_SONGS; n++) {
     const items = Array.from({ length: n }, (_, i) => `song ${i}`);
     for (let seed = 1; seed <= SEEDS; seed++) {
       const truth = shuffled(items, seed * 104729 + n);
       const shown = [];
-      const { asked, sorter } = await runSort(SORTERS.MergeInsertionSorter, items, truth, (s) => {
+      const { asked, sorter } = await runSort(SORTERS[name], items, truth, (s) => {
         shown.push({ ...s.sortState.comparisons });
       });
       const at = `n=${n} seed=${seed}`;
       const { bestCase, worstCase } = sorter.sortState.comparisons;
+      if (shown.length > 0) {
+        assert.equal(shown[0].worstCase, sorter.calculateWorstCase(n), `${at}: first range starts at the worst case`);
+        assert.equal(shown[0].bestCase, sorter.calculateBestCase(n), `${at}: first range starts at the best case`);
+      }
       assert.equal(bestCase, asked, `${at}: best case ends at ${bestCase}, asked ${asked}`);
       assert.equal(worstCase, asked, `${at}: worst case ends at ${worstCase}, asked ${asked}`);
       shown.forEach((c, i) => {
