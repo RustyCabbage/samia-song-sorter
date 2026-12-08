@@ -475,6 +475,7 @@ function showInterface(type) {
 const FOCUS_MODE_MAX = 10;
 // How long a row that just appeared or moved in focus mode ignores taps
 const FRESH_ROW_MS = 400;
+const freshTimers = new WeakMap();
 
 function renderOpenQuestions(shown, openCount) {
   if (!state.focusMode) return;
@@ -518,8 +519,10 @@ function renderOpenQuestions(shown, openCount) {
   });
   if (before.length > 0) {
     for (const row of fresh) {
+      // A row that moves again starts its wait again
+      clearTimeout(freshTimers.get(row));
       row.classList.add('fresh');
-      setTimeout(() => row.classList.remove('fresh'), FRESH_ROW_MS);
+      freshTimers.set(row, setTimeout(() => row.classList.remove('fresh'), FRESH_ROW_MS));
     }
   }
 

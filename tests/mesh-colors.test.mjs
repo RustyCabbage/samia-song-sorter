@@ -137,10 +137,7 @@ test('the album name colour reads at 4.5 on every card colour of every theme', a
     const colour = accentTextColor(theme, accent);
     assert.match(colour, /^#[0-9a-f]{6}$/, `${name}: ${colour}`);
     const worst = Math.min(...cardColours(theme).map(card => contrastRatio(colour, card)));
-    const textWorst = Math.min(...cardColours(theme).map(card => contrastRatio(theme.textColor, card)));
-    // Where even the text colour is under 4.5 on some card, the name takes the text colour
-    assert.ok(worst >= MIN_CONTRAST || colour.toLowerCase() === theme.textColor.toLowerCase(),
-      `${name}: ${colour} is ${worst.toFixed(2)} on its worst card (text colour: ${textWorst.toFixed(2)})`);
+    assert.ok(worst >= MIN_CONTRAST, `${name}: ${colour} is ${worst.toFixed(2)} on its worst card`);
     if (colour.toLowerCase() !== accent.toLowerCase()) moved++;
   }
   // Some themes need the move (Bloodless is one), and most keep their accent

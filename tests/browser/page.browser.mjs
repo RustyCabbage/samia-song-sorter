@@ -428,6 +428,42 @@ test('focus mode: a new question takes the answered row\'s place and waits befor
   await context.close();
 });
 
+// When no question is waiting, the rows under an answered one move up. Each
+// move starts the wait again: an earlier move's timer must not unlock a row early.
+test('focus mode: rows that move up twice wait from their last move', async () => {
+  const { page, context, errors } = await open(PHONE);
+  await page.click('#startButton');
+  await page.waitForFunction(() => document.querySelectorAll('.pair-row').length >= 5);
+  await page.waitForFunction(() => !document.querySelector('.pair-row.fresh'));
+  const seen = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const frames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rows = () => [...document.querySelectorAll('.pair-row:not(.answered)')];
+    const start = rows().length;
+    rows()[1].querySelector('.pair-button').click();
+    await frames();
+    const afterFirst = { count: rows().length, top: rows()[0].classList.contains('fresh'), rest: rows().slice(1).every(r => r.classList.contains('fresh')) };
+    await wait(300);
+    // Not the top row: its winner and the first answer's would make a new question
+    rows()[2].querySelector('.pair-button').click();
+    await frames();
+    const second = performance.now();
+    await wait(200);
+    // 500 ms after the first move, 200 ms after the second
+    const held = { count: rows().length, fresh: rows().slice(2).every(r => r.classList.contains('fresh')), ms: performance.now() - second };
+    await wait(400);
+    held.dbg = [...document.querySelectorAll(".pair-row")].map(r => r.className + ":" + r.dataset.id).join(" "); return { start, afterFirst, held, left: document.querySelectorAll('.pair-row.fresh').length };
+  });
+  assert.equal(seen.afterFirst.count, seen.start - 1, 'a new question joined, so this list cannot show rows closing up');
+  assert.deepEqual([seen.afterFirst.top, seen.afterFirst.rest], [false, true], 'only the rows under the answered one wait');
+  assert.equal(seen.held.count, seen.start - 2, seen.held.dbg);
+  assert.ok(seen.held.ms < 350, `the page was too slow to judge (${Math.round(seen.held.ms)} ms)`);
+  assert.equal(seen.held.fresh, true, 'a row was unlocked by the timer of its first move');
+  assert.equal(seen.left, 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 // The "source" link sits at the end of the page, never on top of a control,
 // and has a tap area of 24 px or more each way
 test('the source link is at the end of the page, off every control, and big enough to tap', async () => {
@@ -459,6 +495,9 @@ test('the source link is at the end of the page, off every control, and big enou
     await page.click('#startButton');
     await page.waitForSelector('.pair-row');
     await check(`sorting at ${viewport.width}`);
+    await answer(page, [...songs].reverse());
+    await page.waitForSelector('.rank-song');
+    await check(`results at ${viewport.width}`);
     assert.deepEqual(errors, []);
     await context.close();
   }
@@ -468,7 +507,7 @@ test('the source link is at the end of the page, off every control, and big enou
 // buttons do not sit on their labels
 test('at 200% text size on a phone nothing scrolls sideways or overlaps', async () => {
   for (const viewport of [{ width: 320, height: 568 }, PHONE]) {
-    const { page, context, errors } = await open(viewport);
+    const { page, context, errors, songs } = await open(viewport);
     await page.addStyleTag({ content: 'html { font-size: 32px; }' });
     const check = async (screen) => {
       assert.equal(await sideScroll(page), 0, `${screen} scrolls sideways`);
@@ -495,6 +534,9 @@ test('at 200% text size on a phone nothing scrolls sideways or overlaps', async 
     await page.click('#startButton');
     await page.waitForSelector('.pair-row');
     await check(`sorting at ${viewport.width}`);
+    await answer(page, [...songs].reverse());
+    await page.waitForSelector('.rank-song');
+    await check(`results at ${viewport.width}`);
     assert.deepEqual(errors, []);
     await context.close();
   }
