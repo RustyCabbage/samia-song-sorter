@@ -468,7 +468,7 @@ test('focus mode: rows that move up twice wait from their last move', async () =
 // and has a tap area of 24 px or more each way
 test('the source link is at the end of the page, off every control, and big enough to tap', async () => {
   for (const viewport of [{ width: 320, height: 568 }, PHONE, DESKTOP]) {
-    const { page, context, errors } = await open(viewport);
+    const { page, context, errors, songs } = await open(viewport);
     const check = async (screen) => {
       const result = await page.evaluate(() => {
         const link = document.querySelector('.source a');
