@@ -50,3 +50,27 @@ test('topological sort lists decisions from the top of the ranking down', () => 
   const sorted = topologicalSortPreferences(shuffled(chain(songs), 3));
   assert.deepEqual(sorted.map(d => `${d.chosen}>${d.rejected}`), ['a>b', 'b>c', 'c>d', 'd>e']);
 });
+
+test('closure keys edges so names holding "|" stay apart', () => {
+  // "A|B" > "C" and the inferred "A" > "B|C" must not share a key
+  const closure = computeTransitiveClosure([
+    { chosen: 'A|B', rejected: 'C', type: 'decision' },
+    { chosen: 'A', rejected: 'X', type: 'decision' },
+    { chosen: 'X', rejected: 'B|C', type: 'decision' },
+  ]);
+  assert.deepEqual(pairs(closure), ['A>B|C', 'A>X', 'A|B>C', 'X>B|C']);
+});
+
+test('topological sort lists decisions with the same winner from the top down', () => {
+  // a > b > c > d, given with each winner's losers out of order
+  const given = [
+    { chosen: 'a', rejected: 'd', type: 'decision' },
+    { chosen: 'a', rejected: 'c', type: 'decision' },
+    { chosen: 'a', rejected: 'b', type: 'decision' },
+    { chosen: 'b', rejected: 'd', type: 'decision' },
+    { chosen: 'b', rejected: 'c', type: 'decision' },
+    { chosen: 'c', rejected: 'd', type: 'decision' },
+  ];
+  assert.deepEqual(topologicalSortPreferences(given).map(d => `${d.chosen}>${d.rejected}`),
+    ['a>b', 'a>c', 'a>d', 'b>c', 'b>d', 'c>d']);
+});

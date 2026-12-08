@@ -166,6 +166,8 @@ test('export, then import through the dialog, answers every question of a new so
   assert.deepEqual(await ranking(page), truth);
   const lines = history.split('\n').filter(line => /^\d+\. /.test(line)).length;
   assert.equal(await page.locator('#copyStatus').textContent(), `Imported ${lines} decisions.`);
+  // The history table lists the imported decisions, not the answers worked out from them
+  assert.equal(await page.locator('#decisionHistoryBody tr').count(), lines);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -239,12 +241,70 @@ test('a sort left part-way comes back after a reload and ends in the right ranki
   await page.reload();
   await page.waitForSelector('#resumeBox:not([hidden])');
   assert.equal(await page.locator('#listSelector').inputValue(), listId);
+  assert.equal(await page.locator('#startButton').isHidden(), true, 'Start Ranking shows beside the resume box');
   await page.click('#resumeButton');
   await page.waitForFunction(() => /^[1-9]\d* done/.test(document.getElementById('comparison').textContent));
   await answer(page, truth);
   assert.deepEqual(await ranking(page), truth);
   await page.click('#restartButton');
   assert.equal(await page.locator('#resumeBox').isHidden(), true, 'a finished sort is still offered for resume');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// The two big buttons still show the answered question until the next frame;
+// a second click then must not answer a question that was never shown
+test('one-question mode: two clicks in the same frame answer one question', async () => {
+  const { page, context, errors } = await open(PHONE, { focusMode: false });
+  await page.click('#startButton');
+  await page.waitForFunction(() => document.getElementById('btnA').textContent !== '');
+  const shown = await page.evaluate(() => ['btnA', 'btnB'].map(id => document.getElementById(id).textContent));
+  await page.evaluate(() => {
+    const button = document.getElementById('btnA');
+    button.click();
+    button.click();
+  });
+  await page.waitForFunction(() => !document.getElementById('comparison').textContent.startsWith('Comparison #1 '));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const answers = await page.evaluate(async () => {
+    const { songSorterFactory } = await import('./sorter/SongSorterFactory.js');
+    return songSorterFactory.getDecisionHistory().filter(d => d.type === 'decision').map(d => [d.chosen, d.rejected]);
+  });
+  assert.deepEqual(answers, [shown]);
+  assert.match(await page.locator('#comparison').textContent(), /^Comparison #2 /);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Storage that fills up part-way: the sorting screen switches to the note
+// used when the browser blocks saving, and back once a save works again
+test('the sorting screen says when saving stops working, and when it works again', async () => {
+  const { page, context, errors, songs } = await open(DESKTOP);
+  const truth = [...songs].reverse();
+  const note = () => page.locator('#saveNote').textContent();
+  await page.click('#startButton');
+  await answer(page, truth, 2);
+  assert.match(await note(), /^Each answer is saved/);
+  assert.equal(await page.locator('#leaveButton').isHidden(), false);
+
+  await page.evaluate(() => {
+    window.__storageFull = true;
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (window.__storageFull && String(key).startsWith('savedSort:')) throw new DOMException('full', 'QuotaExceededError');
+      return setItem.call(this, key, value);
+    };
+  });
+  await answer(page, truth, 1);
+  await page.waitForFunction(() => document.getElementById('saveNote').textContent.startsWith("This browser isn't letting the page save"));
+  assert.equal(await page.locator('#leaveButton').isHidden(), true);
+
+  await page.evaluate(() => { window.__storageFull = false; });
+  await answer(page, truth, 1);
+  await page.waitForFunction(() => document.getElementById('saveNote').textContent.startsWith('Each answer is saved'));
+  assert.equal(await page.locator('#leaveButton').isHidden(), false);
+  const saved = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('savedSort:')).map(k => JSON.parse(localStorage.getItem(k)).decisions.length));
+  assert.deepEqual(saved, [4]);
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -84,7 +84,7 @@ step('docs lint', () => {
 // 4. Tests.
 step('tests', () => {
   const tests = files.filter(f => /^tests\/.*\.test\.mjs$/.test(f)).map(f => join(ROOT, f));
-  const r = spawnSync(process.execPath, ['--test', ...tests], { encoding: 'utf8', cwd: ROOT });
+  const r = spawnSync(process.execPath, ['--test', ...tests], { encoding: 'utf8', cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
   if (r.status === 0) return [];
   const out = (r.stdout + r.stderr).split('\n');
   const lines = out.filter(l => /^not ok|error:|expected|actual|# (pass|fail)/.test(l.trim())).slice(0, 40);
@@ -111,7 +111,7 @@ if (missing && !process.env.CI) {
   step('page in a browser', () => {
     if (missing) return [missing];
     const r = spawnSync(process.execPath, ['--test', join(ROOT, 'tests/browser/page.browser.mjs')], {
-      encoding: 'utf8', cwd: ROOT, env: browserEnv,
+      encoding: 'utf8', cwd: ROOT, env: browserEnv, maxBuffer: 64 * 1024 * 1024,
     });
     if (r.status === 0) return [];
     // Each failed test with the lines under it: the error text is on them

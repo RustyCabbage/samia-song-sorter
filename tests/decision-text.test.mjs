@@ -122,8 +122,17 @@ for (const [name, Sorter] of Object.entries(SORTERS)) {
         let asked = 0;
         second.requestUserComparison = () => { asked++; throw new Error(`${list.id}: asked a question the import answers`); };
         second.resetState();
-        toAdd.forEach(d => second.addImportedDecision(d));
-        const ranking = await second.sort(shuffled(list.songs, 99));
+        // Each inferred answer logs a toast; keep the test output short (the
+        // check reads it through a 1 MB buffer)
+        const { log, warn } = console;
+        console.log = console.warn = () => {};
+        let ranking;
+        try {
+          toAdd.forEach(d => second.addImportedDecision(d));
+          ranking = await second.sort(shuffled(list.songs, 99));
+        } finally {
+          Object.assign(console, { log, warn });
+        }
         assert.equal(asked, 0);
         assert.deepEqual(ranking, truth, list.id);
       }
@@ -135,5 +144,79 @@ test('the page loads DecisionText.js through ImportExportManager.js', () => {
   const src = readFileSync(new URL('../ImportExportManager.js', import.meta.url), 'utf8');
   for (const fn of ['formatDecisions', 'importSummary', 'parseDecisions', 'planImport']) {
     assert.ok(src.includes(`${fn}(`), `${fn} is called`);
+  }
+});
+
+// Export then import must give back the same decisions for names that hold
+// " > ", differ only by case, or start or end with a space (B15).
+const roundTrip = (songs, history) => pairs(parseDecisions(formatDecisions(history).join('\n'), songs));
+const allPairs = (songs) => songs.flatMap(a => songs.filter(b => b !== a).map(b => ({ chosen: a, rejected: b, type: 'decision' })));
+
+test('import splits a line at the " > " that leaves a song of the list on each side', () => {
+  const songs = ['A > B', 'B > C', 'A', 'D'];
+  const history = allPairs(songs);
+  assert.deepEqual(roundTrip(songs, history), pairs(history));
+  // Both splits fit ("A" and "B > C", or "A > B" and "C"): the first is taken
+  assert.deepEqual(pairs(parseDecisions('1. A > B > C', ['A', 'A > B', 'B > C', 'C'])), ['A>B > C']);
+  // No split fits: read at the first " > ", as before
+  assert.deepEqual(pairs(parseDecisions('1. x > y > z', songs)), ['x>y > z']);
+});
+
+test('import tells apart songs that differ only by case', () => {
+  const songs = ['Hello', 'hello', 'HELLO', 'Other'];
+  const history = allPairs(songs);
+  assert.deepEqual(roundTrip(songs, history), pairs(history));
+  // Case is still ignored when only one song fits
+  assert.deepEqual(pairs(parseDecisions('1. other > Hello', songs)), ['Other>Hello']);
+  // Ambiguous: kept as typed, so it is not in the list
+  assert.deepEqual(pairs(parseDecisions('1. hELLo > Other', songs)), ['hELLo>Other']);
+});
+
+test('import keeps names that start or end with a space', () => {
+  const songs = [' Lead', 'Trail ', ' Both ', 'Plain', 'Lead'];
+  const history = allPairs(songs);
+  assert.deepEqual(roundTrip(songs, history), pairs(history));
+  // Pasted with extra spaces, a name still matches its trimmed song
+  assert.deepEqual(pairs(parseDecisions('  2.  Plain  >  Lead  ', songs)), ['Plain>Lead']);
+});
+
+// Each line left out is counted under its own reason, in both modes (B16)
+test('import counts lines that contradict earlier answers as contradictions', () => {
+  const songs = ['a', 'b', 'c'];
+  const history = [{ chosen: 'a', rejected: 'b', type: 'decision' }, { chosen: 'b', rejected: 'c', type: 'decision' }];
+  const lines = ['c > b', 'b > a', 'c > a'];
+  const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  for (const useClean of [false, true]) {
+    for (const order of orders) {
+      for (let k = 1; k <= 3; k++) {
+        const text = order.slice(0, k).map((i, j) => `${j + 1}. ${lines[i]}`).join('\n');
+        const { toAdd, stats } = planImport(parseDecisions(text, songs), history, songs, useClean);
+        assert.equal(toAdd.length, 0, text);
+        assert.deepEqual(stats, { total: k, added: 0, known: 0, notInList: 0, implied: 0, conflicts: k, clean: useClean }, `${useClean ? 'clean' : 'full'}: ${text}`);
+      }
+    }
+  }
+});
+
+test('import counts a line about a song outside the list as not in the list, even "x > x"', () => {
+  const songs = ['a', 'b'];
+  for (const useClean of [false, true]) {
+    for (const text of ['1. zz > zz', '1. zz > a\n2. a > zz', '1. a > b\n2. zz > zz']) {
+      const { stats } = planImport(parseDecisions(text, songs), [], songs, useClean);
+      assert.equal(stats.conflicts, 0, `${useClean ? 'clean' : 'full'}: ${text}`);
+      assert.equal(stats.notInList, stats.total - stats.added, `${useClean ? 'clean' : 'full'}: ${text}`);
+    }
+    // A song of the list against itself contradicts
+    const self = planImport(parseDecisions('1. a > a', songs), [], songs, useClean);
+    assert.equal(self.stats.conflicts, 1);
+  }
+});
+
+test('a line pasted twice is imported once', () => {
+  const songs = ['a', 'b', 'c'];
+  for (const useClean of [false, true]) {
+    const { toAdd, stats } = planImport(parseDecisions('1. a > b\n2. b > c\n3. a > b', songs), [], songs, useClean);
+    assert.deepEqual(pairs(toAdd), ['a>b', 'b>c'], useClean ? 'clean' : 'full');
+    assert.equal(stats.added, 2);
   }
 });

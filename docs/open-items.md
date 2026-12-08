@@ -4,7 +4,7 @@ Only work that must wait: on the owner, a date, or another change. Work that can
 
 ## Waiting on the owner
 
-Nothing.
+No questions. The to-dos below are the owner's.
 
 ## Owner to-dos
 
@@ -14,6 +14,6 @@ Nothing.
 
 ## Ideas from the README todo list
 
-Listed in `todo.md`: elapsed-time column in the decision history, undo, skip, restart mid-sort with a seeded shuffle.
+Listed in `todo.md`: elapsed-time column in the decision history, animating inferred decisions, undo, skip, restart mid-sort with a seeded shuffle.
 
 Adding lists from Spotify links is done (`npm run add`). A paste-your-own-list box for visitors was mocked up and parked on 2026-12-04; the owner chose the owner-side script instead.

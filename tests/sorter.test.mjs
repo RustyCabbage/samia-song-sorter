@@ -36,3 +36,18 @@ test('MergeInsertionSorter insertion groups follow the Ford-Johnson sequence', (
   assert.deepEqual(groups.slice(0, 10), [2, 2, 6, 10, 22, 42, 86, 170, 342, 682]);
   assert.equal(groups.reduce((a, b) => a + b, 0), 2000);
 });
+
+test('no songs means no questions, in both sorters', async () => {
+  for (const [name, Sorter] of Object.entries(SORTERS)) {
+    const sorter = new Sorter();
+    assert.equal(sorter.calculateWorstCase(0), 0, `${name} worst case`);
+    assert.equal(sorter.calculateBestCase(0), 0, `${name} best case`);
+    for (const songs of [[], ['only']]) {
+      const ranking = await sorter.startSorting(songs);
+      assert.deepEqual(ranking, songs);
+      const { bestCase, worstCase } = sorter.sortState.comparisons;
+      assert.deepEqual([bestCase, worstCase], [0, 0], `${name}, ${songs.length} songs`);
+      assert.equal(sorter.getSnapshot().percent, 0);
+    }
+  }
+});

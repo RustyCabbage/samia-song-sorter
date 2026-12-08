@@ -25,6 +25,8 @@ export default class MergeInsertionSorter extends BaseSorter {
    * Calculate worst case comparisons for merge-insertion sort
    */
   calculateWorstCase(n) {
+    // 0 or 1 songs: nothing to ask (the formula gives NaN for 0)
+    if (n < 2) return 0;
     const z = (3 * n) / 4;
     const term1 = n * Math.ceil(Math.log2(z));
     const term2 = Math.floor(2 ** Math.floor(Math.log2(8 * z)) / 3);

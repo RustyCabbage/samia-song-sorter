@@ -26,6 +26,8 @@ export default class MergeSorter extends BaseSorter {
    * Calculate worst case comparisons for merge sort
    */
   calculateWorstCase(n) {
+    // 0 or 1 songs: nothing to ask (the formula gives NaN for 0)
+    if (n < 2) return 0;
     return n * Math.ceil(Math.log2(n)) - 2 ** Math.ceil(Math.log2(n)) + 1;
   }
 

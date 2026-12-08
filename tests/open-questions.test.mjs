@@ -109,3 +109,32 @@ test('a restart stops the old sorter showing its questions', async () => {
     console.log = origLog;
   }
 });
+
+// One-question mode: the two big buttons answer the question they show. A
+// second click before the next question is drawn must not answer a question
+// the person never saw (B14).
+for (const [name, Sorter] of Object.entries(SORTERS)) {
+  test(`${name}: the big buttons answer only the question they show`, async () => {
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    const sorter = new Sorter();
+    const items = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    let done = false;
+    sorter.startSorting(items).then(() => { done = true; });
+    // The first question is drawn on the frame after it is asked
+    await settle();
+    await settle();
+    let answers = 0;
+    while (!done) {
+      const shown = sorter.sortState.compareQueue[0];
+      assert.ok(shown, 'stalled');
+      // Two clicks in the same frame
+      sorter.answerShown(true);
+      sorter.answerShown(true);
+      answers++;
+      await settle();
+      const own = sorter.getDecisionHistory().filter(d => d.type === 'decision');
+      assert.equal(own.length, answers, 'a second click answered another question');
+      assert.deepEqual([own.at(-1).chosen, own.at(-1).rejected], [shown.songA, shown.songB]);
+    }
+  });
+}

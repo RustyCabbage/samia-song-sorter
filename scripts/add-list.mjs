@@ -30,7 +30,7 @@
 import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { themeFromJpeg } from './cover-theme.mjs';
+import { themeFromJpeg, themeFromPicks, themeProblems } from './cover-theme.mjs';
 
 const DEFAULT_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -69,7 +69,11 @@ export async function fetchCover(url) {
 export function parseEmbedHtml(html) {
   const m = html.match(/<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/s);
   if (!m) throw new Error('No tracklist found in the Spotify page. Spotify may have changed the page; try --file instead.');
-  const entity = JSON.parse(m[1])?.props?.pageProps?.state?.data?.entity;
+  let blob;
+  // A page cut off mid-way, or a title holding "</script>", ends the JSON early
+  try { blob = JSON.parse(m[1]); }
+  catch { throw new Error('The Spotify page could not be read. Spotify may have changed the page; try --file instead.'); }
+  const entity = blob?.props?.pageProps?.state?.data?.entity;
   if (!entity || (!Array.isArray(entity.trackList) && entity.type !== 'artist')) {
     throw new Error('The Spotify page has no tracklist. Try --file instead.');
   }
@@ -109,6 +113,15 @@ export function cleanLine(line) {
     .trim();
 }
 
+// A text file as typed or saved: UTF-8, or UTF-16 when it starts with a byte
+// order mark (Windows Notepad's "Unicode" saves UTF-16 little-endian).
+export function decodeText(bytes) {
+  const b = Buffer.from(bytes);
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(b.subarray(2));
+  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(b.subarray(2));
+  return new TextDecoder('utf-8').decode(b); // drops a UTF-8 byte order mark
+}
+
 export function tracksFromText(text) {
   if (/open\.spotify\.com\/track\/|spotify:track:/.test(text)) {
     throw new Error('The file holds Spotify track links, not song names. Use the album or playlist link instead.');
@@ -126,15 +139,28 @@ export function makeKey(name) {
     .replace(/^_+|_+$/g, '');
 }
 
+// Song names in one form: composed accents (NFC), no zero-width characters,
+// single spaces. Names that look the same then compare the same.
+const ZERO_WIDTH = /[\u200B-\u200D\uFEFF]/g;
+export const cleanName = s => String(s ?? '').normalize('NFC').replace(ZERO_WIDTH, '').replace(/\s+/g, ' ').trim();
+const CONTROL = /[\u0000-\u001F\u007F-\u009F]/;
+
+export function checkName(name, what = 'Song name') {
+  if (CONTROL.test(name)) {
+    throw new Error(`${what} ${JSON.stringify(name)} holds a control character. If it came from a file, save the file as UTF-8 and try again.`);
+  }
+  return name;
+}
+
 // Drops skipped songs and repeats (ignoring case), keeping the first spelling.
 export function buildSongList(tracks, skip = []) {
-  const skipSet = new Set(skip.map(s => s.trim().toLowerCase()));
+  const skipSet = new Set(skip.map(s => cleanName(s).toLowerCase()));
   const songs = [];
   const repeats = [];
   const skipped = [];
   const seen = new Set();
   for (const { title } of tracks) {
-    const name = String(title ?? '').replace(/\s+/g, ' ').trim();
+    const name = checkName(cleanName(title));
     if (!name) continue;
     const k = name.toLowerCase();
     if (skipSet.has(k)) { skipped.push(name); continue; }
@@ -147,40 +173,52 @@ export function buildSongList(tracks, skip = []) {
 }
 
 const hex = c => '#' + [c.red, c.green, c.blue].map(v => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase();
-const darken = (c, f) => ({ red: c.red * f, green: c.green * f, blue: c.blue * f });
+const channel = v => Number.isFinite(v) && v >= 0 && v <= 255;
 
 // Spotify's own colour picks, used only when the cover image can't be read.
+// They get the same adjustments as a cover theme (button against the page,
+// button text, hover, text on the page), so they meet the same bars.
 export function themeFromColors(colors) {
   const base = colors?.backgroundBase;
   const tinted = colors?.backgroundTintedBase;
   const text = colors?.textBase;
-  if (!base || !tinted || !text) return null;
-  return {
-    backgroundColor: hex(tinted),
-    textColor: hex(text),
-    buttonColor: hex(base),
-    buttonHoverColor: hex(darken(base, 0.7)),
-    buttonTextColor: hex(text)
-  };
+  if (![base, tinted, text].every(c => c && [c.red, c.green, c.blue].every(channel))) return null;
+  return themeFromPicks({ page: hex(tinted), text: hex(text), button: hex(base) });
+}
+
+const COVER_ID = /^[A-Za-z0-9]{22}$/;
+const COVER_TYPES = ['album', 'playlist', 'artist'];
+
+// Where the colours came from: the link typed (already checked), else the
+// page's own id if it is a valid one. Null when neither is.
+function coverOf(source, link) {
+  if (link && COVER_TYPES.includes(link.type) && COVER_ID.test(link.id)) return `${link.type}/${link.id}`;
+  if (COVER_TYPES.includes(source.type) && COVER_ID.test(source.id ?? '')) return `${source.type}/${source.id}`;
+  return null;
 }
 
 // The theme for a list or artist, from the cover image when it can be read,
-// else from Spotify's own colour picks. Returns { theme, note }.
-export function coverTheme(source, imageBytes) {
-  const cover = source.id ? `${source.type}/${source.id}` : undefined;
+// else from Spotify's own colour picks. Returns { theme, note }. A theme
+// always records its cover; with no valid id there is no theme.
+export function coverTheme(source, imageBytes, link = null) {
+  const cover = coverOf(source, link);
+  if (!cover) {
+    return { theme: null, note: (source.image || imageBytes || source.colors) ? 'No valid Spotify id for the cover, so no colours set.' : 'No cover, so the list uses the artist colours.' };
+  }
+  const checked = (theme, note) => {
+    const problems = theme ? themeProblems(theme) : [];
+    return { theme: theme && { ...theme, cover }, note: problems.length ? `${note} Warning: ${problems.join('; ')}; \`npm run check\` will fail on these colours.` : note };
+  };
   if (imageBytes) {
     try {
-      return { theme: { ...themeFromJpeg(imageBytes), cover }, note: 'Colours taken from the cover.' };
+      return checked(themeFromJpeg(imageBytes), 'Colours taken from the cover.');
     } catch (e) {
       const fallback = themeFromColors(source.colors);
-      return {
-        theme: fallback && { ...fallback, cover },
-        note: `Could not read the cover image (${e.message}); ${fallback ? "used Spotify's colour picks instead" : 'no colours set'}.`
-      };
+      return checked(fallback, `Could not read the cover image (${e.message}); ${fallback ? "used Spotify's colour picks instead" : 'no colours set'}.`);
     }
   }
   const fallback = themeFromColors(source.colors);
-  return { theme: fallback && { ...fallback, cover }, note: fallback ? "No cover image found; used Spotify's colour picks." : 'No cover, so the list uses the artist colours.' };
+  return checked(fallback, fallback ? "No cover image found; used Spotify's colour picks." : 'No cover, so the list uses the artist colours.');
 }
 
 // ---------- writing ----------
@@ -356,7 +394,7 @@ export async function main(argv, log = console.log) {
   if (opts.file) {
     if (opts.themeOnly) throw new Error('--theme-only needs a Spotify link, not --file.');
     if (opts.image) throw new Error('--image needs a Spotify link too, so the colours record which cover they came from.');
-    source = { type: 'text', id: '', name: '', artist: '', tracks: tracksFromText(readFileSync(here(opts.file), 'utf8')), colors: null, image: null };
+    source = { type: 'text', id: '', name: '', artist: '', tracks: tracksFromText(decodeText(readFileSync(here(opts.file)))), colors: null, image: null };
   } else {
     link = parseSpotifyLink(opts.link);
     if (!link) throw new Error('That is not a Spotify album, playlist or artist link.');
@@ -372,7 +410,7 @@ export async function main(argv, log = console.log) {
     try { imageBytes = await fetchCover(source.image); }
     catch (e) { fetchNote = `Could not fetch the cover (${e.message}). `; }
   }
-  const covered = coverTheme(source, imageBytes);
+  const covered = coverTheme(source, imageBytes, link);
   const theme = covered.theme;
   const themeNote = fetchNote + covered.note;
 
@@ -401,8 +439,8 @@ export async function main(argv, log = console.log) {
     return 0;
   }
 
-  const artist = (opts.artist || source.artist || '').trim();
-  const name = (opts.name || source.name || '').trim();
+  const artist = checkName(cleanName(opts.artist || source.artist), 'The artist name');
+  const name = checkName(cleanName(opts.name || source.name), 'The list name');
   if (!opts.artist && source.artist.includes(', ')) {
     throw new Error(`Spotify lists this album under "${source.artist}". Say which artist it goes under with --artist "Name".`);
   }
@@ -421,7 +459,7 @@ export async function main(argv, log = console.log) {
   }, { artist, name, key: opts.key, songs, replace: opts.replace, theme });
 
   log(`${name} by ${artist}: ${songs.length} songs (key ${plan.artistKey}.${plan.key})`);
-  const byTitle = new Map(source.tracks.map(t => [t.title, t.ms]));
+  const byTitle = new Map(source.tracks.map(t => [cleanName(t.title), t.ms]));
   songs.forEach((s, i) => log(`  ${String(i + 1).padStart(2)}. ${s}${byTitle.get(s) != null ? `  ${fmtTime(byTitle.get(s))}` : ''}`));
   const short = songs.filter(s => byTitle.get(s) != null && byTitle.get(s) < 60000);
   if (short.length) log(`Under a minute: ${short.map(s => `"${s}"`).join(', ')}. Leave out with --skip if these are intros or interludes.`);

@@ -6,8 +6,11 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { themeFromJpeg } from '../scripts/cover-theme.mjs';
 import {
-  parseSpotifyLink, parseEmbedHtml, cleanLine, tracksFromText, makeKey, buildSongList, themeFromColors, coverTheme, fetchCover, main
+  parseSpotifyLink, parseEmbedHtml, cleanLine, tracksFromText, makeKey, buildSongList, themeFromColors, coverTheme, fetchCover, main,
+  decodeText
 } from '../scripts/add-list.mjs';
+import { contrastRatio } from '../MeshColors.js';
+import { themeBarFailures } from './theme-bars.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FIX = name => join(ROOT, 'tests', 'fixtures', name);
@@ -84,20 +87,48 @@ test('repeats and skipped songs are left out, and every name is unique', () => {
   assert.deepEqual(r.unmatched, ['nope']);
 });
 
-test('the cover colours become a full theme', () => {
+test("Spotify's colour picks become a full theme that meets every bar", () => {
   const t = themeFromColors({
     backgroundBase: { red: 83, green: 83, blue: 90 },
     backgroundTintedBase: { red: 50, green: 50, blue: 57 },
     textBase: { red: 255, green: 255, blue: 255 }
   });
-  assert.deepEqual(t, {
-    backgroundColor: '#323239',
-    textColor: '#FFFFFF',
-    buttonColor: '#53535A',
-    buttonHoverColor: '#3A3A3F',
-    buttonTextColor: '#FFFFFF'
-  });
+  // Page and text are Spotify's; the button (#53535A, 1.67 on the page) is
+  // made lighter until it stands out
+  assert.equal(t.backgroundColor, '#323239');
+  assert.equal(t.textColor, '#FFFFFF');
+  assert.ok(contrastRatio(t.buttonColor, '#323239') >= 2, t.buttonColor);
+  assert.deepEqual(Object.keys(t).sort(), ['backgroundColor', 'buttonColor', 'buttonHoverColor', 'buttonTextColor', 'textColor']);
+  assert.deepEqual(themeBarFailures(t), []);
   assert.equal(themeFromColors(null), null);
+});
+
+// The checks tests/artist-data.test.mjs runs on every theme in the data
+const COVER = /^(album|playlist|artist)\/[A-Za-z0-9]{22}$/;
+function dataTestFailures(t) {
+  const f = [];
+  if (!COVER.test(t.cover ?? '')) f.push(`cover ${t.cover}`);
+  if (!(contrastRatio(t.buttonTextColor, t.buttonColor) >= 4.5)) f.push('button text on button');
+  if (!(contrastRatio(t.buttonTextColor, t.buttonHoverColor) >= 4.5)) f.push('button text on hover');
+  if (!(contrastRatio(t.buttonColor, t.backgroundColor) >= 2)) f.push('button on page');
+  return f;
+}
+
+test("the fallback theme from each fixture's colour picks passes the data test and every bar", () => {
+  for (const f of ['spotify-embed-album.html', 'spotify-embed-artist.html']) {
+    const source = parseEmbedHtml(readFileSync(FIX(f), 'utf8'));
+    const link = { type: source.type, id: source.id };
+    for (const bytes of [null, new Uint8Array([1, 2, 3])]) {
+      const { theme } = coverTheme(source, bytes, link);
+      assert.ok(theme, f);
+      assert.deepEqual(dataTestFailures(theme), [], f);
+      assert.deepEqual(themeBarFailures(theme), [], f);
+    }
+  }
+  // Spotify picks that break every bar as given are still fixed
+  const harsh = { backgroundBase: { red: 120, green: 120, blue: 120 }, backgroundTintedBase: { red: 128, green: 128, blue: 128 }, textBase: { red: 140, green: 140, blue: 140 } };
+  const t = themeFromColors(harsh);
+  assert.deepEqual(themeBarFailures(t), []);
 });
 
 // Runs the command on a copy of the real data and factory, then loads the
@@ -136,7 +167,10 @@ test('a new artist from an album link shows up on the site with its own theme', 
     const data = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8'));
     assert.equal(data.phoebe_bridgers.songs.pb_bloodless.length, 12);
     assert.ok(!data.phoebe_bridgers.songs.pb_bloodless.includes('Biscuits Intro'));
-    assert.equal(data.phoebe_bridgers.themes.pb_bloodless.buttonColor, '#53535A');
+    // No cover image in the page, so Spotify's colour picks, made to pass the bars
+    const written = data.phoebe_bridgers.themes.pb_bloodless;
+    assert.deepEqual(written, { ...themeFromColors(parseEmbedHtml(html).colors), cover: 'album/37mwvUCrctINwVYeayXa7h' });
+    assert.deepEqual(dataTestFailures(written), []);
 
     const repo = await loadRepo(dir);
     assert.ok(repo.getAllArtists().includes('Phoebe Bridgers'));
@@ -329,9 +363,9 @@ test('a new list takes its colours from the cover image and records where they c
 
 test("an unreadable cover falls back to Spotify's colour picks", () => {
   const source = parseEmbedHtml(readFileSync(FIX('spotify-embed-album.html'), 'utf8'));
-  const { theme, note } = coverTheme(source, new Uint8Array([1, 2, 3]));
+  const { theme, note } = coverTheme(source, new Uint8Array([1, 2, 3]), { type: 'album', id: '37mwvUCrctINwVYeayXa7h' });
   assert.match(note, /Could not read the cover image/);
-  assert.equal(theme.buttonColor, '#53535A');
+  assert.equal(theme.buttonColor, themeFromColors(source.colors).buttonColor);
   assert.equal(theme.cover, 'album/37mwvUCrctINwVYeayXa7h');
 });
 
@@ -391,4 +425,104 @@ test('--image needs a Spotify link, and --replace from a tracklist drops the old
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// A cover JPEG whose header declares 65535x65535: refused at once, and the
+// list still gets Spotify's colour picks.
+test('a cover JPEG with a huge declared size falls back to the colour picks within 2 seconds', async () => {
+  const dir = sandbox();
+  try {
+    const jpg = Buffer.from(readFileSync(FIX('jpeg/base444.jpg')));
+    const sof = jpg.indexOf(Buffer.from([0xFF, 0xC0]));
+    jpg.writeUInt16BE(65535, sof + 5); jpg.writeUInt16BE(65535, sof + 7);
+    writeFileSync(join(dir, 'huge.jpg'), jpg);
+    const t0 = Date.now();
+    const { code, out } = await run(dir, ['https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h', '--html', FIX('spotify-embed-album.html'),
+      '--image', join(dir, 'huge.jpg'), '--key', 'bloodless_2']);
+    assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
+    assert.equal(code, 0, out);
+    assert.match(out, /Could not read the cover image \(.*4096.*\); used Spotify's colour picks/);
+    const t = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).samia.themes.bloodless_2;
+    assert.deepEqual(dataTestFailures(t), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a tracklist saved as UTF-16 (Notepad "Unicode") is read by its byte order mark', async () => {
+  const le = Buffer.concat([Buffer.from([0xFF, 0xFE]), Buffer.from('1. Pool\r\n2. Ribs\r\n', 'utf16le')]);
+  const be = Buffer.from(Buffer.concat([Buffer.from([0xFF, 0xFE]), Buffer.from('Pool\nRibs\n', 'utf16le')]).swap16());
+  assert.equal(decodeText(le), '1. Pool\r\n2. Ribs\r\n');
+  assert.equal(decodeText(be), 'Pool\nRibs\n');
+  assert.equal(decodeText(Buffer.from('﻿Pool\n', 'utf8')), 'Pool\n');
+  const dir = sandbox();
+  try {
+    writeFileSync(join(dir, 't.txt'), le);
+    const { code, out } = await run(dir, ['--file', join(dir, 't.txt'), '--artist', 'Samia', '--name', 'Utf Sixteen']);
+    assert.equal(code, 0, out);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).samia.songs.utf_sixteen, ['Pool', 'Ribs']);
+    // UTF-16 with no byte order mark reads as names full of NUL characters: refused, nothing written
+    const before = readFileSync(join(dir, 'artist_data.json'), 'utf8');
+    writeFileSync(join(dir, 'nobom.txt'), Buffer.from('Pool\nRibs\n', 'utf16le'));
+    await assert.rejects(run(dir, ['--file', join(dir, 'nobom.txt'), '--artist', 'Samia', '--name', 'No Bom']), /control character/);
+    assert.equal(readFileSync(join(dir, 'artist_data.json'), 'utf8'), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a song name holding a control character is refused with a clear message', () => {
+  assert.throws(() => buildSongList([{ title: 'Pool' }, { title: 'Ri\u0000bs' }]), /"Ri\\u0000bs".*control character/);
+  assert.throws(() => buildSongList([{ title: 'Bell\u0007' }, { title: 'Two' }]), /control character/);
+  // Tabs and line breaks are only spaces
+  assert.deepEqual(buildSongList([{ title: 'Line\nbreak' }, { title: 'Tab\there' }]).songs, ['Line break', 'Tab here']);
+});
+
+test('names that only look different count as repeats, and are written in composed form', () => {
+  const r = buildSongList([
+    { title: 'Café' }, { title: 'Café' }, { title: 'Pool' }, { title: 'Pool​' },
+    { title: '﻿Ribs' }, { title: 'Ri‍bs' }, { title: 'Fit‌n' }, { title: 'Näive' }
+  ], ['ribs​']);
+  assert.deepEqual(r.songs, ['Café', 'Pool', 'Fitn', 'Näive']);
+  assert.deepEqual(r.repeats, ['Café', 'Pool']);
+  assert.deepEqual(r.skipped, ['Ribs', 'Ribs']);
+  assert.deepEqual(r.unmatched, []);
+});
+
+test('a Spotify page cut off mid-tracklist, or with "</script>" in a title, gives the usual message', () => {
+  const html = readFileSync(FIX('spotify-embed-album.html'), 'utf8');
+  const cut = html.slice(0, html.indexOf('"trackList"') + 200) + '</script></body></html>';
+  assert.throws(() => parseEmbedHtml(cut), /^Error: The Spotify page could not be read\. .*try --file instead\.$/);
+  const script = html.replace('"title":"Biscuits Intro"', '"title":"A </script> B"');
+  assert.notEqual(script, html);
+  assert.throws(() => parseEmbedHtml(script), /The Spotify page could not be read\. .*try --file instead\./);
+});
+
+test('the cover is recorded from the link typed, and a theme is never written without one', async () => {
+  const dir = sandbox();
+  try {
+    const link = 'https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h';
+    const html = readFileSync(FIX('spotify-embed-album.html'), 'utf8');
+    const page = (id, name) => {
+      const p = join(dir, name);
+      writeFileSync(p, html.replace('"id":"37mwvUCrctINwVYeayXa7h"', id === null ? '"idx":"gone"' : `"id":${JSON.stringify(id)}`));
+      return p;
+    };
+    assert.notEqual(page(null, 'x.html') && readFileSync(join(dir, 'x.html'), 'utf8'), html);
+    for (const [id, key] of [[null, 'no_id'], ['AAAAAAAAAAAAAAAAAAAAAA', 'other_id'], ['bad id!', 'bad_id']]) {
+      const { code, out } = await run(dir, [link, '--html', page(id, `${key}.html`), '--image', FIX('jpeg/base420.jpg'), '--key', key]);
+      assert.equal(code, 0, out);
+      const t = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).samia.themes[key];
+      assert.equal(t.cover, 'album/37mwvUCrctINwVYeayXa7h', key);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // With neither a link id nor a page id there is no cover, so no theme
+  const source = { ...parseEmbedHtml(readFileSync(FIX('spotify-embed-album.html'), 'utf8')), id: '' };
+  const { theme, note } = coverTheme(source, readFileSync(FIX('jpeg/base420.jpg')), null);
+  assert.equal(theme, null);
+  assert.match(note, /no colours set/i);
+  // The page's id is used when no link is given, if it is a valid id
+  assert.equal(coverTheme({ ...source, id: '37mwvUCrctINwVYeayXa7h' }, null, null).theme.cover, 'album/37mwvUCrctINwVYeayXa7h');
 });

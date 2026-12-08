@@ -58,7 +58,9 @@ export function loadSort(storage, list) {
 
 function fitsList(saved, songs) {
   if (!saved || saved.v !== VERSION || typeof saved.mergeInsertion !== 'boolean') return false;
-  if (!Number.isFinite(saved.savedAt) || !Number.isFinite(saved.percent)) return false;
+  // The page shows both: the time must be a real date, the percent 0 to 100
+  if (typeof saved.savedAt !== 'number' || Number.isNaN(new Date(saved.savedAt).getTime())) return false;
+  if (!Number.isFinite(saved.percent) || saved.percent < 0 || saved.percent > 100) return false;
   if (!Array.isArray(saved.order) || saved.order.length !== songs.length) return false;
   const names = new Set(songs);
   if (new Set(saved.order).size !== names.size || !saved.order.every(s => names.has(s))) return false;

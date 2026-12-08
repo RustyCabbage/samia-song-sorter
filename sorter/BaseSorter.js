@@ -1,4 +1,4 @@
-import {computeTransitiveClosure} from '../GraphUtils.js';
+import {pairKey} from '../GraphUtils.js';
 import notificationManager from '../NotificationManager.js';
 
 /**
@@ -13,12 +13,6 @@ function shuffleArray(array) {
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return shuffled;
-}
-
-// The same key whichever way round the pair is given. The separator cannot
-// appear in a song name ("|" can, as in "... | The Eras Tour").
-function pairKey(songA, songB) {
-  return songA < songB ? `${songA}\u0000${songB}` : `${songB}\u0000${songA}`;
 }
 
 /**
@@ -44,14 +38,18 @@ export default class BaseSorter {
     this.onQueueChange = null;
     // Called after each answer or import, so the page can save the sort
     this.onSaveNeeded = null;
-    // Saved answers still to give again on resume, "a|b" -> winner
+    // Saved answers still to give again on resume, pairKey(a, b) -> winner
     this.replay = new Map();
     // True from the start of a resume until the person's first answer or import
     this.resuming = false;
 
-    this.cache = {
-      preferences: new Map(), transitiveClosure: null, transitiveClosureVersion: 0
-    };
+    // Id of the question on the two big buttons (one-question mode)
+    this.shownId = null;
+
+    // Known answers per pair, kept in step with decisionHistory:
+    // `direct` for every entry, `beats` (song -> songs it beat) for the
+    // entries that add information (not those worked out from the others)
+    this.cache = {preferences: new Map(), direct: new Map(), beats: new Map()};
 
     this.DOM = {
       progress: document.getElementById("progress"),
@@ -198,6 +196,7 @@ export default class BaseSorter {
     if (this.sortState.compareQueue.length === 0) return;
 
     const comparison = this.sortState.compareQueue[0];
+    this.shownId = comparison.id;
     this.DOM.btnA.textContent = comparison.songA;
     this.DOM.btnB.textContent = comparison.songB;
     this.onQueueChange?.(this.getShownComparisons(), this.sortState.compareQueue.length);
@@ -222,6 +221,15 @@ export default class BaseSorter {
   }
 
   /**
+   * Answer the question on the two big buttons. Until the next question is
+   * drawn they still show the one just answered, so a second click then
+   * does nothing.
+   */
+  answerShown(selectedLeft) {
+    if (this.shownId !== null) this.handleOption(selectedLeft, this.shownId);
+  }
+
+  /**
    * Record a preference decision
    */
   recordPreference(chosen, rejected, type = 'decision') {
@@ -240,17 +248,13 @@ export default class BaseSorter {
 
     this.sortState.lastDecisionTimestamp = now;
 
-    this.sortState.decisionHistory.push({
+    this.addToHistory({
       comparison: this.sortState.comparisons.completed,
       chosen: chosen,
       rejected: rejected,
       elapsedTime: elapsedTimeFormatted,
       type: type
     });
-
-    if (type === 'decision' || type === 'import') {
-      this.invalidateCaches();
-    }
     if (type === 'decision') this.onSaveNeeded?.();
   }
 
@@ -259,7 +263,9 @@ export default class BaseSorter {
    */
   updateProgressDisplay() {
     // Floor, so 100% only shows once the last answer is in
-    const progressPercentage = Math.floor((this.sortState.comparisons.completed / this.sortState.comparisons.bestCase) * 100);
+    // A list of 0 or 1 songs has no questions (bestCase 0)
+    const {completed: done, bestCase: best} = this.sortState.comparisons;
+    const progressPercentage = best > 0 ? Math.floor((done / best) * 100) : 0;
     this.DOM.progress.textContent = `Progress: ${progressPercentage}% sorted`;
     if (this.DOM.progressBar) this.DOM.progressBar.value = progressPercentage;
 
@@ -278,7 +284,7 @@ export default class BaseSorter {
    * Get known preference between two songs
    */
   getKnownPreference(songA, songB) {
-    const key = songA < songB ? `${songA}|${songB}` : `${songB}|${songA}`;
+    const key = pairKey(songA, songB);
     const isReversed = songA >= songB;
 
     // The cache holds whether the first song of the key won, so the answer
@@ -307,39 +313,54 @@ export default class BaseSorter {
   }
 
   /**
-   * Get direct preferences as a Map
+   * Direct preferences as a Map, pairKey -> {selectedLeft: whether the first
+   * song of the key won}. Kept in step with the history, not rebuilt.
    */
   getDirectPreferences() {
-    const direct = new Map();
-    for (const {chosen, rejected} of this.sortState.decisionHistory) {
-      const key = chosen < rejected ? `${chosen}|${rejected}` : `${rejected}|${chosen}`;
-      direct.set(key, {
-        selectedLeft: chosen < rejected, type: 'direct'
-      });
-    }
-    return direct;
+    return this.cache.direct;
   }
 
   /**
-   * Check transitive preferences using cached closure
+   * Add an entry to the history and to the known answers. An inferred entry
+   * follows from the others, so it adds no path to the graph.
    */
-  checkTransitivePreference(songA, songB) {
-    if (!this.cache.transitiveClosure || this.cache.transitiveClosureVersion !== this.sortState.decisionHistory.length) {
-      this.cache.transitiveClosure = computeTransitiveClosure(this.sortState.decisionHistory);
-      this.cache.transitiveClosureVersion = this.sortState.decisionHistory.length;
-    }
+  addToHistory(entry) {
+    const {chosen, rejected, type} = entry;
+    this.sortState.decisionHistory.push(entry);
+    this.cache.direct.set(pairKey(chosen, rejected), {selectedLeft: chosen < rejected, type: 'direct'});
+    if (type === 'infer') return;
+    if (!this.cache.beats.has(chosen)) this.cache.beats.set(chosen, new Set());
+    this.cache.beats.get(chosen).add(rejected);
+    // A new decision or import can only add known answers, but cleared as
+    // before in case one contradicts earlier answers
+    this.cache.preferences.clear();
+  }
 
-    for (const {chosen, rejected, type} of this.cache.transitiveClosure) {
-      if (type === 'infer') {
-        if (chosen === songA && rejected === songB) {
-          return {selectedLeft: true, type: 'infer'};
-        }
-        if (chosen === songB && rejected === songA) {
-          return {selectedLeft: false, type: 'infer'};
+  /**
+   * Whether a chain of decisions leads from `winner` down to `loser`
+   */
+  beatsByChain(winner, loser) {
+    const beats = this.cache.beats;
+    const seen = new Set([winner]);
+    const stack = [winner];
+    while (stack.length > 0) {
+      for (const next of beats.get(stack.pop()) ?? []) {
+        if (next === loser) return true;
+        if (!seen.has(next)) {
+          seen.add(next);
+          stack.push(next);
         }
       }
     }
+    return false;
+  }
 
+  /**
+   * Check transitive preferences: a chain of decisions from one song to the other
+   */
+  checkTransitivePreference(songA, songB) {
+    if (this.beatsByChain(songA, songB)) return {selectedLeft: true, type: 'infer'};
+    if (this.beatsByChain(songB, songA)) return {selectedLeft: false, type: 'infer'};
     return {selectedLeft: null, type: null};
   }
 
@@ -351,6 +372,7 @@ export default class BaseSorter {
     this.onQueueChange = null;
     this.onSaveNeeded = null;
     this.sortState.compareQueue = [];
+    this.shownId = null;
   }
 
   /**
@@ -365,16 +387,20 @@ export default class BaseSorter {
     this.sortState.decisionHistory = [];
     this.sortState.compareQueue = [];
     this.sortState.lastDecisionTimestamp = null;
+    this.shownId = null;
     this.invalidateCaches();
   }
 
   /**
-   * Invalidate caches
+   * Rebuild the known answers from the history
    */
   invalidateCaches() {
     this.cache.preferences.clear();
-    this.cache.transitiveClosure = null;
-    this.cache.transitiveClosureVersion = 0;
+    this.cache.direct.clear();
+    this.cache.beats.clear();
+    const history = this.sortState.decisionHistory;
+    this.sortState.decisionHistory = [];
+    for (const entry of history) this.addToHistory(entry);
   }
 
   /**
@@ -388,10 +414,9 @@ export default class BaseSorter {
   }
 
   pushImport(decision) {
-    this.sortState.decisionHistory.push({
+    this.addToHistory({
       comparison: "X", chosen: decision.chosen, rejected: decision.rejected, elapsedTime: null, type: 'import'
     });
-    this.invalidateCaches();
   }
 
   /**

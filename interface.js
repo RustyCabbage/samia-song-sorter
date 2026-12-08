@@ -289,17 +289,29 @@ function scheduleSave() {
   saving.timer = setTimeout(saveNow, 0);
 }
 
+// Returns false when the save failed (storage full or blocked mid-sort)
 function saveNow() {
   clearTimeout(saving.timer);
   saving.timer = null;
-  if (!savingWorks || saving.listId === null) return;
+  if (!savingWorks || saving.listId === null) return true;
   const snapshot = songSorterFactory.getSnapshot();
-  if (!snapshot) return;
+  if (!snapshot) return true;
   if (snapshot.decisions.length + snapshot.imports.length === 0) {
     clearSort(storage, saving.listId);
-  } else {
-    saveSort(storage, saving.listId, snapshot);
+    return true;
   }
+  const saved = saveSort(storage, saving.listId, snapshot);
+  showSaveState(saved);
+  return saved;
+}
+
+// The sorting screen says whether answers are being saved, and offers to
+// stop and finish later only when they are
+function showSaveState(works) {
+  DOM.saveNote.textContent = works
+    ? 'Each answer is saved in this browser, so you can close the tab and come back.'
+    : "This browser isn't letting the page save, so refreshing will lose your answers.";
+  DOM.leaveButton.hidden = !works;
 }
 
 function forgetSave(listId) {
@@ -352,7 +364,8 @@ function startOver() {
 
 // Stop here and finish later: save now and go back to the list screen
 function leaveSort() {
-  saveNow();
+  // A save that fails now would lose the answers: stay, and say so
+  if (!saveNow()) return;
   songSorterFactory.stop();
   saving.listId = null;
   state.refocusRow = null;
@@ -371,12 +384,14 @@ const eventHandlers = {
     leaveButton: leaveSort,
     // A keyboard press (detail 0) keeps its focus for the next question; a
     // tap or click drops it so the button does not stay highlighted
+    // Each answers the question it shows; a second click before the next
+    // question is drawn does nothing
     btnA: (e) => {
-      songSorterFactory.handleOption(true);
+      songSorterFactory.answerShown(true);
       if (e.detail !== 0) DOM.btnA.blur();
     },
     btnB: (e) => {
-      songSorterFactory.handleOption(false);
+      songSorterFactory.answerShown(false);
       if (e.detail !== 0) DOM.btnB.blur();
     },
     restartButton: resetInterface
@@ -501,6 +516,7 @@ function startSortingProcess(saved = null) {
   }
   const listId = state.currentSongList.id;
   saving.listId = savingWorks ? listId : null;
+  showSaveState(savingWorks);
 
   showInterface("sorting");
   document.getElementById("progressBar").value = 0;
@@ -603,12 +619,7 @@ function initializeApp() {
     state.currentSongList = list;
   }
 
-  if (savingWorks) {
-    DOM.saveNote.textContent = 'Each answer is saved in this browser, so you can close the tab and come back.';
-    DOM.leaveButton.hidden = false;
-  } else {
-    DOM.saveNote.textContent = "This browser isn't letting the page save, so refreshing will lose your answers.";
-  }
+  showSaveState(savingWorks);
 
   setupEventListeners();
 

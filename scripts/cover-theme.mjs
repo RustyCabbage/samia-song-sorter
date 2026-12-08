@@ -16,10 +16,14 @@
 //   meshColors  the 4 biggest cover colours that differ from the page and
 //               each other, for the moving backdrop (MeshColors.js then
 //               adjusts their lightness so the text reads on them)
+// The theme is then checked against every contrast bar the site holds it to
+// (themeProblems); if one fails, near-white, near-black, white and black text
+// are tried in turn. Spotify's own colour picks go through the same steps
+// (themeFromPicks), for when the cover cannot be read.
 // Used by scripts/add-list.mjs; works on plain [r, g, b] lists, so the same
 // code can run in a browser.
 
-import { contrastRatio, fitToText } from '../MeshColors.js';
+import { contrastRatio, fitToText, fitToAll, themeContrastProblems } from '../MeshColors.js';
 import { jpegBlockColours } from './jpeg-thumb.mjs';
 
 const toRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -68,45 +72,126 @@ export function paletteFromPixels(pixels, k = 6, rounds = 20) {
 
 // The button must stand out from the page by at least this contrast
 const BUTTON_ON_PAGE = 2;
+const VALID = /^#[0-9A-F]{6}$/;
 
-export function themeFromPalette(palette) {
-  const page = palette[0].hex;
+// Button, button text and hover for a page, text and chosen button colour.
+function buttonColours(page, text, picked) {
   const light = mix('#FFFFFF', page, 0.08), dark = mix('#000000', page, 0.12);
-  const textCandidate = palette.filter(p => contrastRatio(p.hex, page) >= 7).sort((a, b) => b.share - a.share)[0]?.hex;
-  let text = textCandidate ?? (contrastRatio(light, page) >= contrastRatio(dark, page) ? light : dark);
-  // On a mid-tone page the tint can cost too much; plain white or black always reads
-  if (contrastRatio(text, page) < 4.5) text = contrastRatio('#FFFFFF', page) >= contrastRatio('#000000', page) ? '#FFFFFF' : '#000000';
-
-  const others = palette.slice(1);
-  const apart = others.filter(p => dist(p.hex, page) >= 50);
-  const pool = apart.length ? apart : others;
-  const picked = pool.length
-    ? pool.map(p => ({ hex: p.hex, score: chroma(p.hex) + 0.15 * Math.sqrt(p.share) + 0.002 * dist(p.hex, page) }))
-        .sort((a, b) => b.score - a.score)[0].hex
-    : mix(page, text, 0.35); // a one-colour image
   let button = fitToText(picked, page, BUTTON_ON_PAGE).toUpperCase();
-  const buttonText = [text, page, light, dark].sort((a, b) => contrastRatio(b, button) - contrastRatio(a, button))[0];
-  button = fitToText(button, buttonText, 4.5).toUpperCase();
+  const choices = [text, page, light, dark].sort((a, b) => contrastRatio(b, button) - contrastRatio(a, button));
+  let buttonText = choices[0];
+  const fitted = fitToText(button, buttonText, 4.5).toUpperCase();
+  if (contrastRatio(fitted, page) >= BUTTON_ON_PAGE) button = fitted;
+  else {
+    // Moving the button for its text took it back toward the page: find a
+    // lightness that meets both, trying each button text in turn
+    for (const c of choices) {
+      const both = fitToAll(button, [[page, BUTTON_ON_PAGE], [c, 4.5]]);
+      if (both) { button = both.toUpperCase(); buttonText = c; break; }
+    }
+  }
   const away = contrastRatio(buttonText, '#000000') < contrastRatio(buttonText, '#FFFFFF') ? '#FFFFFF' : '#000000';
   let hover = button;
   for (let t = 0.18; t > 0; t -= 0.02) {
     const c = mix(button, away, t);
     if (contrastRatio(c, buttonText) >= 4.5) { hover = c; break; }
   }
+  return { button, buttonText, hover };
+}
 
-  const mesh = [];
-  for (const p of palette) if ([page, ...mesh].every(m => dist(m, p.hex) >= 28)) mesh.push(p.hex);
-  for (const p of palette.slice(1)) if (mesh.length < 4 && !mesh.includes(p.hex)) mesh.push(p.hex);
-  while (mesh.length < 4) mesh.push(mix(button, page, 0.25 * mesh.length));
+// What a theme fails of the bars the site and its tests hold every theme to;
+// empty when it passes. Used before a theme is written.
+export function themeProblems(theme) {
+  const bad = ['backgroundColor', 'textColor', 'buttonColor', 'buttonHoverColor', 'buttonTextColor']
+    .filter(k => !VALID.test(String(theme[k]).toUpperCase()));
+  if (theme.meshColors && !theme.meshColors.every(c => VALID.test(String(c).toUpperCase()))) bad.push('meshColors');
+  if (bad.length) return [`not #RRGGBB: ${bad.join(', ')}`];
+  const problems = [];
+  if (contrastRatio(theme.textColor, theme.backgroundColor) < 4.5) problems.push('the text does not reach 4.5 on the page');
+  if (contrastRatio(theme.buttonTextColor, theme.buttonColor) < 4.5) problems.push('the button text does not reach 4.5 on the button');
+  if (contrastRatio(theme.buttonTextColor, theme.buttonHoverColor) < 4.5) problems.push('the button text does not reach 4.5 on hover');
+  if (contrastRatio(theme.buttonColor, theme.backgroundColor) < BUTTON_ON_PAGE) problems.push(`the button does not reach ${BUTTON_ON_PAGE} on the page`);
+  return [...problems, ...themeContrastProblems(theme)];
+}
 
-  return {
-    backgroundColor: page,
-    textColor: text,
-    buttonColor: button,
-    buttonHoverColor: hover,
-    buttonTextColor: buttonText,
-    meshColors: mesh.slice(0, 4)
-  };
+// Builds the theme with the text colour given; if that misses a bar, tries
+// near-white, near-black, white and black text in turn and keeps the first
+// that meets every bar. If none does, the first theme is kept and
+// themeProblems says what fails. Throws rather than return a colour that is
+// not #RRGGBB.
+function readableTheme(page, text, make) {
+  const first = make(text);
+  const firstBad = themeProblems(first);
+  if (firstBad[0]?.startsWith('not #RRGGBB')) throw new Error(`The cover gave a colour that is ${firstBad[0]}`);
+  if (!firstBad.length) return first;
+  const light = mix('#FFFFFF', page, 0.08), dark = mix('#000000', page, 0.12);
+  for (const alt of [light, dark, '#FFFFFF', '#000000']) {
+    if (alt === text || contrastRatio(alt, page) < 4.5) continue;
+    const t = make(alt);
+    if (!themeProblems(t).length) return t;
+  }
+  return first;
+}
+
+function pageText(page) {
+  const light = mix('#FFFFFF', page, 0.08), dark = mix('#000000', page, 0.12);
+  let text = contrastRatio(light, page) >= contrastRatio(dark, page) ? light : dark;
+  // On a mid-tone page the tint can cost too much; plain white or black always reads
+  if (contrastRatio(text, page) < 4.5) text = contrastRatio('#FFFFFF', page) >= contrastRatio('#000000', page) ? '#FFFFFF' : '#000000';
+  return text;
+}
+
+export function themeFromPalette(palette) {
+  const page = palette[0].hex;
+  if (!VALID.test(String(page).toUpperCase())) throw new Error(`The cover gave a colour that is not #RRGGBB: ${page}`);
+  const textCandidate = palette.filter(p => contrastRatio(p.hex, page) >= 7).sort((a, b) => b.share - a.share)[0]?.hex;
+  const text = textCandidate ?? pageText(page);
+
+  const others = palette.slice(1);
+  const apart = others.filter(p => dist(p.hex, page) >= 50);
+  const pool = apart.length ? apart : others;
+  const best = pool.length
+    ? pool.map(p => ({ hex: p.hex, score: chroma(p.hex) + 0.15 * Math.sqrt(p.share) + 0.002 * dist(p.hex, page) }))
+        .sort((a, b) => b.score - a.score)[0].hex
+    : null;
+
+  return readableTheme(page, text, textColor => {
+    const picked = best ?? mix(page, textColor, 0.35); // a one-colour image
+    const { button, buttonText, hover } = buttonColours(page, textColor, picked);
+    const mesh = [];
+    for (const p of palette) if ([page, ...mesh].every(m => dist(m, p.hex) >= 28)) mesh.push(p.hex);
+    for (const p of palette.slice(1)) if (mesh.length < 4 && !mesh.includes(p.hex)) mesh.push(p.hex);
+    while (mesh.length < 4) mesh.push(mix(button, page, 0.25 * mesh.length));
+    return {
+      backgroundColor: page,
+      textColor,
+      buttonColor: button,
+      buttonHoverColor: hover,
+      buttonTextColor: buttonText,
+      meshColors: mesh.slice(0, 4)
+    };
+  });
+}
+
+// A theme from three colours picked elsewhere (Spotify's own picks, used when
+// the cover cannot be read), with the same adjustments a cover theme gets:
+// text on the page, button on the page, button text and hover. No meshColors:
+// the backdrop takes its fields from the button colours.
+export function themeFromPicks({ page, text, button }) {
+  for (const c of [page, text, button]) {
+    if (!VALID.test(String(c).toUpperCase())) throw new Error(`Spotify's colour picks hold a colour that is not #RRGGBB: ${c}`);
+  }
+  const startText = contrastRatio(text, page) >= 4.5 ? text : pageText(page);
+  return readableTheme(page, startText, textColor => {
+    const b = buttonColours(page, textColor, button);
+    return {
+      backgroundColor: page,
+      textColor,
+      buttonColor: b.button,
+      buttonHoverColor: b.hover,
+      buttonTextColor: b.buttonText
+    };
+  });
 }
 
 export function themeFromJpeg(bytes) {
