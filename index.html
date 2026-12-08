@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="styles/components.css">
   <link rel="stylesheet" href="styles/buttons.css">
   <link rel="stylesheet" href="styles/backdrop.css">
+  <link rel="stylesheet" href="styles/fix-mistakes.css">
   <link rel="icon" href="images/favicon-32x32.png" type="image/png">
 
   <link rel="modulepreload" href="interface.js">
@@ -135,13 +136,20 @@
 <section id="resultsInterface" aria-live="polite" hidden>
   <div class="results-container">
     <h2 id="resultTitle">Your <i class="list-name"></i> Ranking:</h2>
+    <p id="fixNote" class="fix-note" hidden></p>
+    <div id="moveBanner" class="fix-banner" hidden>
+      <span id="moveBannerText"></span>
+      <button type="button" id="cancelMove" class="link-button">Cancel</button>
+    </div>
     <ol id="resultList">
       <!-- Song rankings will be populated here by JavaScript -->
     </ol>
+    <p class="fix-hint">Song in the wrong place? Tap it, then tap the song it should be above.</p>
     <button type="button" id="copyButton" class="copy-text">Copy ranking to clipboard</button>
   </div>
   <div class="history-container">
     <h2>Your Decision History:</h2>
+    <p class="fix-hint">Tick any answer you got wrong. Only the songs it affects are asked about again.</p>
     <div class="decision-table">
       <table aria-label="Decision history">
         <thead>
@@ -149,12 +157,17 @@
           <th scope="col">#</th>
           <th scope="col">Preferred</th>
           <th scope="col">Less Preferred</th>
+          <th scope="col">Wrong</th>
         </tr>
         </thead>
         <tbody id="decisionHistoryBody">
         <!-- Decision history rows will be populated here by JavaScript -->
         </tbody>
       </table>
+    </div>
+    <div id="redoBar" class="redo-bar" hidden>
+      <span class="redo-text"><b id="redoCount"></b><small id="redoCost"></small></span>
+      <button type="button" id="redoButton" class="redo-button">Redo</button>
     </div>
     <button type="button" id="copyHistoryButton" class="copy-text">Copy history to clipboard</button>
   </div>

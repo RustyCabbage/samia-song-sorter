@@ -5,6 +5,7 @@ import notificationManager from './NotificationManager.js';
 import {faviconManager} from './FaviconManager.js';
 import {contrastRatio, meshColors, mutedTextColor, pageColor, tileColor, TILE_TINT} from './MeshColors.js';
 import {canSave, clearSort, latestSavedListId, loadSort, saveSort} from './SavedSort.js';
+import {answerChain, answerModels, fewestToDrop, movedSongs} from './sorter/FixMistakes.js';
 
 // Cache DOM elements with error handling
 const DOM = (() => {
@@ -49,6 +50,12 @@ const DOM = (() => {
     copyStatus: "copyStatus",
     resultsCleanPrefsToggle: "resultsCleanPrefsToggle",
     restartButton: "restartButton",
+    fixNote: "fixNote",
+    moveBanner: "moveBanner",
+    moveBannerText: "moveBannerText",
+    redoBar: "redoBar",
+    redoCount: "redoCount",
+    redoCost: "redoCost",
 
     // Import modal
     importModal: "importModal",
@@ -379,7 +386,13 @@ const eventHandlers = {
       songSorterFactory.handleOption(false);
       if (e.detail !== 0) DOM.btnB.blur();
     },
-    restartButton: resetInterface
+    restartButton: resetInterface,
+    cancelMove: () => {
+      const song = fix.moving;
+      endMove();
+      focusRankSong(song);
+    },
+    redoButton: () => redo([...fix.marked])
   },
   change: {
     artistSelector: (e) => {
@@ -412,6 +425,15 @@ function setupEventListeners() {
 
   setupHelpHints();
   DOM.pairList.addEventListener('click', answerFromList);
+  DOM.resultList.addEventListener('click', clickInRanking);
+  DOM.resultsInterface.addEventListener('change', tickAnswer);
+  DOM.resultsInterface.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && fix.moving !== null) {
+      const song = fix.moving;
+      endMove();
+      focusRankSong(song);
+    }
+  });
 }
 
 // Interface management
@@ -522,41 +544,402 @@ function startSortingProcess(saved = null) {
   });
 }
 
-function showResult(finalSorted) {
-  // Create fragments for batch DOM updates
-  const resultsFragment = document.createDocumentFragment();
-  const historyFragment = document.createDocumentFragment();
+// Fixing mistakes after a sort (sorter/FixMistakes.js). `log` holds every
+// answer shown in the history, in order, including dropped ones; the sorter
+// holds only the answers still kept.
+const fix = {
+  log: [],
+  marked: new Set(),
+  ranking: [],
+  moved: new Map(),
+  moving: null,
+  target: null,
+  estimate: 0
+};
 
-  // Populate results
-  for (const song of finalSorted) {
-    const li = document.createElement("li");
-    li.textContent = song;
-    resultsFragment.appendChild(li);
+const nameOf = (entry) => entry.type === 'import' ? 'an imported answer' : `#${entry.comparison}`;
+const keptAnswers = () => fix.log.filter(e => !e.dropped);
+
+function lastNumber() {
+  return Math.max(0, ...fix.log.map(e => Number(e.comparison)).filter(Number.isFinite));
+}
+
+function answerFrom(entry) {
+  return {
+    comparison: entry.comparison, chosen: entry.chosen, rejected: entry.rejected,
+    elapsedTime: entry.elapsedTime ?? null, type: entry.type
+  };
+}
+
+// A finished first sort: start a fresh log from its answers
+function showResult(ranking) {
+  fix.log = songSorterFactory.getDecisionHistory().filter(d => d.type !== 'infer').map(answerFrom);
+  fix.marked.clear();
+  fix.moved = new Map();
+  DOM.fixNote.hidden = true;
+  showRanking(ranking);
+}
+
+function showRanking(ranking) {
+  fix.ranking = ranking;
+  fix.moving = null;
+  fix.target = null;
+  renderRanking();
+  renderHistory();
+  updateRedoBar();
+  showInterface("results");
+}
+
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+function renderRanking() {
+  const moving = fix.moving;
+  const movingAt = fix.ranking.indexOf(moving);
+  const items = [];
+  fix.ranking.forEach((song, i) => {
+    const li = document.createElement('li');
+    if (i < 3) li.classList.add('top');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'rank-song';
+    button.dataset.song = song;
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = song;
+    button.append(name);
+    if (fix.moved.has(song)) {
+      const places = fix.moved.get(song);
+      const tag = document.createElement('span');
+      tag.className = 'move';
+      tag.textContent = `${places > 0 ? '\u25B2' : '\u25BC'} ${Math.abs(places)}`;
+      tag.setAttribute('aria-label', `moved ${places > 0 ? 'up' : 'down'} ${plural(Math.abs(places), 'place')}`);
+      button.append(tag);
+    }
+    if (moving !== null) {
+      if (song === moving) {
+        li.classList.add('moving');
+        button.setAttribute('aria-pressed', 'true');
+      } else if (i < movingAt) {
+        li.classList.add(song === fix.target ? 'picked' : 'target');
+      } else {
+        li.classList.add('dim');
+        button.disabled = true;
+      }
+    }
+    li.append(button);
+    items.push(li);
+    if (song === moving && fix.target !== null) items.push(whyPanel(fix.target, moving));
+  });
+  DOM.resultList.replaceChildren(...items);
+
+  DOM.moveBanner.hidden = moving === null || fix.target !== null;
+  if (moving !== null) {
+    DOM.moveBannerText.replaceChildren();
+    const b = document.createElement('b');
+    b.textContent = moving;
+    DOM.moveBannerText.append(...(movingAt === 0
+      ? [b, ' is already first.']
+      : ['Move ', b, ' above which song?']));
+  }
+}
+
+function focusRankSong(song) {
+  DOM.resultList.querySelector(`.rank-song[data-song="${CSS.escape(song ?? '')}"]`)?.focus();
+}
+
+function clickInRanking(e) {
+  const pick = e.target.closest('.why-pick');
+  if (pick) {
+    if (pick.dataset.song === fix.target) {
+      // Kept as it was
+      const song = fix.moving;
+      endMove();
+      focusRankSong(song);
+    } else {
+      chooseInstead(fix.target, fix.moving);
+    }
+    return;
+  }
+  if (e.target.closest('.why-redo')) {
+    redo([...fix.marked]);
+    return;
+  }
+  if (e.target.closest('.why-cancel')) {
+    const song = fix.moving;
+    endMove();
+    focusRankSong(song);
+    return;
+  }
+  const button = e.target.closest('.rank-song');
+  if (!button || button.disabled) return;
+  const song = button.dataset.song;
+  if (fix.moving === null || song === fix.moving) {
+    // Start moving this song, or tap it again to stop
+    fix.moving = fix.moving === song ? null : song;
+    fix.target = null;
+    renderRanking();
+    focusRankSong(song);
+    return;
+  }
+  fix.target = song;
+  renderRanking();
+  updateRedoBar();
+  DOM.resultList.querySelector('.why h3')?.focus();
+}
+
+function endMove() {
+  fix.moving = null;
+  fix.target = null;
+  renderRanking();
+}
+
+// Why `above` ranks over `below`, with a Wrong tick per answer and the
+// choice between the two songs
+function whyPanel(above, below) {
+  const kept = keptAnswers();
+  const chain = answerChain(kept, above, below);
+  const li = document.createElement('li');
+  li.className = 'why';
+
+  const h3 = document.createElement('h3');
+  h3.tabIndex = -1;
+  h3.textContent = `Why ${above} is above ${below}`;
+  const intro = document.createElement('p');
+  intro.className = 'muted';
+  intro.textContent = chain.length === 1
+    ? `You ${chain[0].type === 'import' ? 'imported' : 'picked'} ${above} over ${below}:`
+    : `You never compared these two. ${above} ranks higher because of ${plural(chain.length, 'answer')}:`;
+
+  const list = document.createElement('ul');
+  list.className = 'chain';
+  for (const entry of chain) {
+    const row = document.createElement('li');
+    if (fix.marked.has(entry)) row.classList.add('marked');
+    const n = document.createElement('span');
+    n.className = 'n';
+    n.textContent = entry.type === 'import' ? 'Imported' : nameOf(entry);
+    const txt = document.createElement('span');
+    txt.className = 'txt';
+    const b = document.createElement('b');
+    b.textContent = entry.chosen;
+    txt.append(b, ` over ${entry.rejected}`);
+    row.append(n, txt, wrongTick(entry));
+    list.append(row);
   }
 
-  // Populate history (filter once, iterate once)
-  const decisions = songSorterFactory.getDecisionHistory().filter(d => d.type !== 'infer');
-  for (const decision of decisions) {
-    const row = document.createElement("tr");
-    const cells = [
-      { text: decision.comparison, className: "number" },
-      { text: decision.chosen, className: "chosen" },
-      { text: decision.rejected, className: "rejected" }
-    ];
+  const cut = fewestToDrop(kept, above, below);
+  const others = cut.length > 1 || cut.some(e => !chain.includes(e));
+  const othersNote = document.createElement('p');
+  othersNote.className = 'muted';
+  othersNote.hidden = !others;
+  othersNote.textContent = `Other answers also put ${above} above ${below}, so redoing these alone may not move it. ` +
+    'Choosing between the two below drops every answer needed.';
 
-    for (const {text, className} of cells) {
-      const td = document.createElement("td");
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  const redoButton = document.createElement('button');
+  redoButton.type = 'button';
+  redoButton.className = 'button small-button why-redo';
+  redoButton.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'answer')}` : 'Tick an answer to redo it';
+  redoButton.disabled = fix.marked.size === 0;
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'link-button why-cancel';
+  cancel.textContent = 'Cancel';
+  actions.append(redoButton, cancel);
+
+  const cost = document.createElement('p');
+  cost.className = 'muted redo-cost';
+
+  const or = document.createElement('p');
+  or.className = 'muted';
+  or.textContent = 'Not sure which answer was wrong? Choose between the two:';
+  const pair = document.createElement('div');
+  pair.className = 'pair-row';
+  const pickButton = (song) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button choice-button pair-button why-pick';
+    button.dataset.song = song;
+    button.textContent = song;
+    return button;
+  };
+  const orWord = document.createElement('span');
+  orWord.className = 'or';
+  orWord.textContent = 'or';
+  pair.append(pickButton(above), orWord, pickButton(below));
+  const pickCost = document.createElement('p');
+  pickCost.className = 'muted pick-cost';
+
+  li.append(h3, intro, list, othersNote, actions, cost, or, pair, pickCost);
+  estimateChoice(above, below, pickCost);
+  return li;
+}
+
+function wrongTick(entry) {
+  const label = document.createElement('label');
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.className = 'wrong-tick';
+  box.dataset.index = fix.log.indexOf(entry);
+  box.checked = fix.marked.has(entry);
+  box.setAttribute('aria-label', `${entry.type === 'import' ? 'Imported answer' : `Answer ${nameOf(entry)}`}, ${entry.chosen} over ${entry.rejected}, was wrong`);
+  const text = document.createElement('span');
+  text.textContent = 'Wrong';
+  label.append(box, text);
+  return label;
+}
+
+function tickAnswer(e) {
+  if (!e.target.classList.contains('wrong-tick')) return;
+  const entry = fix.log[Number(e.target.dataset.index)];
+  if (!entry) return;
+  if (e.target.checked) fix.marked.add(entry);
+  else fix.marked.delete(entry);
+  const index = e.target.dataset.index;
+  // Keep the other copy of this tick (panel or table) in step
+  for (const box of DOM.resultsInterface.querySelectorAll(`.wrong-tick[data-index="${index}"]`)) {
+    box.checked = e.target.checked;
+    box.closest('li, tr')?.classList.toggle('marked', e.target.checked);
+  }
+  updateWhyPanel();
+  updateRedoBar();
+}
+
+function updateWhyPanel() {
+  const panel = DOM.resultList.querySelector('.why');
+  if (!panel) return;
+  const button = panel.querySelector('.why-redo');
+  button.disabled = fix.marked.size === 0;
+  button.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'answer')}` : 'Tick an answer to redo it';
+  // Picking now drops the ticked answers too, so its count changes
+  estimateChoice(fix.target, fix.moving, panel.querySelector('.pick-cost'));
+}
+
+function renderHistory() {
+  const rows = fix.log.map((entry, index) => {
+    const row = document.createElement('tr');
+    if (entry.dropped) row.classList.add('dropped');
+    if (entry.isNew) row.classList.add('new');
+    if (fix.marked.has(entry)) row.classList.add('marked');
+    for (const [text, className] of [[entry.comparison, 'number'], [entry.chosen, 'chosen'], [entry.rejected, 'rejected']]) {
+      const td = document.createElement('td');
       td.textContent = text;
       td.className = className;
-      row.appendChild(td);
+      row.append(td);
     }
-    historyFragment.appendChild(row);
+    const td = document.createElement('td');
+    td.className = 'wrong';
+    if (entry.dropped) {
+      td.textContent = 'dropped';
+    } else {
+      const tick = wrongTick(entry);
+      tick.querySelector('span').hidden = true;
+      td.append(tick);
+    }
+    row.append(td);
+    row.dataset.index = index;
+    return row;
+  });
+  DOM.decisionHistoryBody.replaceChildren(...rows);
+}
+
+// Questions a redo would ask, from a few likely ways of answering it
+async function estimate(drop, added = []) {
+  const keep = keptAnswers().filter(e => !drop.includes(e)).concat(added).map(answerFrom);
+  return await songSorterFactory.estimateRedo(keep, answerModels(fix.ranking, drop, added));
+}
+
+function questionsText({min, max}) {
+  if (max === 0) return 'no questions';
+  return min === max ? `about ${plural(max, 'question')}` : `about ${min} to ${max} questions`;
+}
+
+async function updateRedoBar() {
+  const marked = fix.log.filter(e => fix.marked.has(e));
+  DOM.redoBar.hidden = marked.length === 0;
+  const panelCost = DOM.resultList.querySelector('.redo-cost');
+  if (marked.length === 0) {
+    ++fix.estimate;
+    if (panelCost) panelCost.textContent = '';
+    return;
   }
+  DOM.redoCount.textContent = `${plural(marked.length, 'answer')} marked wrong`;
+  const token = ++fix.estimate;
+  DOM.redoCost.textContent = 'Working out how many questions...';
+  const result = await estimate(marked);
+  if (token !== fix.estimate) return;
+  const text = result.max === 0
+    ? 'Your other answers already settle these, so no questions are needed.'
+    : `Redo asks ${questionsText(result)}.`;
+  DOM.redoCost.textContent = text;
+  const cost = DOM.resultList.querySelector('.redo-cost');
+  if (cost) cost.textContent = `Drops ${marked.map(nameOf).join(', ')}. ${text}`;
+}
 
-  DOM.resultList.replaceChildren(resultsFragment);
-  DOM.decisionHistoryBody.replaceChildren(historyFragment);
+async function estimateChoice(above, below, target) {
+  const token = target.dataset.token = String(Number(target.dataset.token ?? 0) + 1);
+  const drop = fewestToDrop(keptAnswers().filter(e => !fix.marked.has(e)), above, below);
+  const all = fix.log.filter(e => fix.marked.has(e) || drop.includes(e));
+  const added = {comparison: lastNumber() + 1, chosen: below, rejected: above, type: 'decision'};
+  const result = await estimate(all, [added]);
+  if (!target.isConnected || target.dataset.token !== token) return;
+  const dropped = all.length === 1 ? `answer ${nameOf(all[0])}` : `${all.length} answers (${all.map(nameOf).join(', ')})`;
+  target.textContent = `Picking ${below} drops ${dropped}` +
+    (result.max === 0 ? '. No other questions are needed.' : `, then asks ${questionsText(result)}.`);
+}
 
-  showInterface("results");
+// "Choose between the two": the person now prefers `below`. Drop the fewest
+// answers that put `above` over it, record the new answer, then redo.
+function chooseInstead(above, below) {
+  const drop = fewestToDrop(keptAnswers().filter(e => !fix.marked.has(e)), above, below);
+  const added = {comparison: lastNumber() + 1, chosen: below, rejected: above, type: 'decision', elapsedTime: null};
+  redo([...fix.marked, ...drop], added);
+}
+
+// Drop `drop` (log entries), add `added` if given, and sort again asking
+// only what the kept answers leave open. Not saved, like the finished sort.
+function redo(drop, added = null) {
+  if (drop.length === 0 && !added) return;
+  for (const entry of fix.log) entry.isNew = false;
+  for (const entry of drop) entry.dropped = true;
+  if (added) {
+    added.isNew = true;
+    fix.log.push(added);
+  }
+  fix.marked.clear();
+  const kept = keptAnswers().map(answerFrom);
+  const numberFrom = lastNumber();
+  const before = fix.ranking;
+  const droppedCount = drop.length;
+
+  showInterface("sorting");
+  document.getElementById("progressBar").value = 0;
+  DOM.choices.hidden = state.focusMode;
+  DOM.pairList.hidden = !state.focusMode;
+  DOM.batchNote.hidden = !state.focusMode;
+  DOM.pairList.replaceChildren();
+  DOM.leaveButton.hidden = true;
+  const saveNote = DOM.saveNote.textContent;
+  DOM.saveNote.textContent = 'Fixing answers is not saved, so finish before closing the tab.';
+  const view = {showAll: state.focusMode, maxShown: FOCUS_MODE_MAX, onQueueChange: renderOpenQuestions};
+  songSorterFactory.redoSorting(kept, numberFrom, view).then(ranking => {
+    DOM.leaveButton.hidden = !savingWorks;
+    DOM.saveNote.textContent = saveNote;
+    const keys = new Set(kept.map(k => `${k.comparison}\u0000${k.chosen}\u0000${k.rejected}`));
+    const fresh = songSorterFactory.getDecisionHistory()
+      .filter(d => d.type !== 'infer' && !keys.has(`${d.comparison}\u0000${d.chosen}\u0000${d.rejected}`));
+    for (const d of fresh) fix.log.push({...answerFrom(d), isNew: true});
+    fix.moved = movedSongs(before, ranking);
+    const newCount = fresh.length + (added ? 1 : 0);
+    DOM.fixNote.textContent = `Fixed: ${plural(droppedCount, 'answer')} dropped, ${plural(newCount, 'new answer')}. ` +
+      (fix.moved.size === 0 ? 'No songs moved.' : `${plural(fix.moved.size, 'song')} moved.`);
+    DOM.fixNote.hidden = false;
+    showRanking(ranking);
+    DOM.fixNote.scrollIntoView?.({block: 'nearest'});
+  });
 }
 
 function resetInterface() {

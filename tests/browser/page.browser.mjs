@@ -80,7 +80,7 @@ async function open(viewport, { focusMode = true, mergeInsertion = true } = {}) 
 
 const sideScroll = page => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const resultsShown = page => page.evaluate(() => !document.getElementById('resultsInterface').hidden);
-const ranking = page => page.locator('#resultList li').allTextContents();
+const ranking = page => page.locator('#resultList .rank-song .name').allTextContents();
 
 /**
  * Answer up to `limit` questions with real clicks so that songs earlier in
@@ -245,6 +245,77 @@ test('a sort left part-way comes back after a reload and ends in the right ranki
   assert.deepEqual(await ranking(page), truth);
   await page.click('#restartButton');
   assert.equal(await page.locator('#resumeBox').isHidden(), true, 'a finished sort is still offered for resume');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Fixing mistakes after a sort. `slipped` is the true order with two songs
+// swapped, so answering from it gets at least one answer wrong.
+async function sortWithSlip(viewport) {
+  const opened = await open(viewport);
+  const { page, songs } = opened;
+  const truth = [...songs].sort((a, b) => a.localeCompare(b));
+  const slipped = [...truth];
+  [slipped[3], slipped[5]] = [slipped[5], slipped[3]];
+  await page.click('#startButton');
+  await answer(page, slipped);
+  assert.deepEqual(await ranking(page), slipped);
+  return { ...opened, truth };
+}
+
+for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
+  test(`${name}: moving a song above another shows the answers behind it and fixes the ranking`, async () => {
+    const { page, context, errors, truth } = await sortWithSlip(viewport);
+    const [low, high] = [truth[3], truth[5]];
+    await page.click(`.rank-song[data-song="${low}"]`);
+    assert.match(await page.locator('#moveBannerText').textContent(), new RegExp(`Move ${low} above`));
+    // Songs below the one being moved cannot be picked
+    assert.equal(await page.locator('#resultList li.dim').count(), truth.length - 6);
+    await page.click(`.rank-song[data-song="${high}"]`);
+    await page.waitForSelector('.why');
+    assert.equal(await page.locator('.why h3').textContent(), `Why ${high} is above ${low}`);
+    assert.ok(await page.locator('.why .chain li').count() >= 1);
+    await page.waitForFunction(() => /^Picking /.test(document.querySelector('.why .pick-cost')?.textContent ?? ''));
+    assert.equal(await sideScroll(page), 0);
+    await page.click(`.why-pick[data-song="${low}"]`);
+    await answer(page, truth);
+    const after = await ranking(page);
+    // Only this pair was fixed: other wrong answers (here the song between
+    // them) can stay, so the rest of the ranking is not checked
+    assert.ok(after.indexOf(low) < after.indexOf(high), `${low} should now be above ${high}`);
+    assert.match(await page.locator('#fixNote').textContent(), /^Fixed: \d+ answers? dropped/);
+    assert.ok(await page.locator('#decisionHistoryBody tr.dropped').count() >= 1);
+    assert.ok(await page.locator('#decisionHistoryBody tr.new').count() >= 1);
+    // Dropped answers are left out of the copied history
+    const droppedPairs = await page.locator('#decisionHistoryBody tr.dropped').evaluateAll(trs =>
+      trs.map(tr => `${tr.children[1].textContent} > ${tr.children[2].textContent}`));
+    await page.click('#copyHistoryButton');
+    const copied = await page.evaluate(() => window.__copied.at(-1));
+    for (const pair of droppedPairs) assert.ok(!copied.includes(pair), `copied a dropped answer: ${pair}`);
+    // Copy ranking gives song names only, without the move arrows
+    await page.click('#copyButton');
+    const copiedRanking = await page.evaluate(() => window.__copied.at(-1));
+    assert.deepEqual(copiedRanking.split('\n').filter(l => /^\d+\. /.test(l)), after.map((s, i) => `${i + 1}. ${s}`));
+    assert.equal(await sideScroll(page), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('ticking wrong answers in the history and redoing gives the true order', async () => {
+  const { page, context, errors, truth } = await sortWithSlip(PHONE);
+  const rows = await page.locator('#decisionHistoryBody tr').evaluateAll(trs => trs.map(tr => [tr.children[1].textContent, tr.children[2].textContent]));
+  const wrong = rows.map((r, i) => [r, i]).filter(([[chosen, rejected]]) => truth.indexOf(chosen) > truth.indexOf(rejected));
+  assert.ok(wrong.length >= 1);
+  for (const [, i] of wrong) await page.locator('#decisionHistoryBody tr').nth(i).locator('.wrong-tick').check();
+  await page.waitForSelector('#redoBar:not([hidden])');
+  assert.match(await page.locator('#redoCount').textContent(), new RegExp(`^${wrong.length} answers? marked wrong`));
+  await page.waitForFunction(() => /^(Redo asks|Your other)/.test(document.getElementById('redoCost').textContent));
+  await page.click('#redoButton');
+  await answer(page, truth);
+  assert.deepEqual(await ranking(page), truth);
+  assert.equal(await page.locator('#decisionHistoryBody tr.dropped').count(), wrong.length);
+  assert.equal(await page.locator('#redoBar').isHidden(), true);
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -137,7 +137,7 @@
   font-size: 1.05em;
 }
 
-.results-container li:nth-child(-n+3) {
+.results-container li.top {
   font-weight: 700;
   font-size: 1.15em;
 }
@@ -151,7 +151,7 @@ html.sans-font .results-container li {
   font-size: 1em;
 }
 
-html.sans-font .results-container li:nth-child(-n+3) {
+html.sans-font .results-container li.top {
   font-size: 1.05em;
 }
 
@@ -208,7 +208,7 @@ html.sans-font .results-container li:nth-child(-n+3) {
 .decision-table th:nth-child(3),
 .decision-table td:nth-child(3) {
   text-align: left;
-  width: 42.5%;
+  width: 36%;
 }
 
 .decision-table th:nth-child(2),

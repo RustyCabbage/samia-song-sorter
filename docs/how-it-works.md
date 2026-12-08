@@ -17,6 +17,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | `sorter/MergeInsertionSorter.js` | Ford-Johnson merge-insertion sort, the fewest-comparisons option |
 | `sorter/MergeSorter.js` | Plain merge sort, used when the merge-insertion toggle is off (it is on by default) |
 | `sorter/SongSorterFactory.js` | Picks the sorter from the toggle and exposes one API to the page |
+| `sorter/FixMistakes.js` | Fixing mistakes after a sort: the answers behind a pair, the fewest answers to drop, and the redo question estimate |
 | `GraphUtils.js` | Transitive closure and reduction over decisions, used for inference and for clean exports |
 | `scripts/add-list.mjs` | Adds an album or playlist to `artist_data.json` from a Spotify link or a tracklist, and sets themes from Spotify images (`npm run add`) |
 | `scripts/cover-theme.mjs`, `scripts/jpeg-thumb.mjs` | Turn a cover JPEG into a theme (see Themes below). The JPEG reader is written for this repo so there is no image dependency |
@@ -60,6 +61,20 @@ Each theme stores the image it came from in `cover` (`album/<id>`, `playlist/<id
 - There are no ties by design.
 - Every question that does not wait on another answer is open at once. Merge sort runs all its merges at the same time, and each merge passes songs on as soon as it places them, so a merge in the next round can ask about the top songs of its two lists early. Ford-Johnson asks each pairing as soon as both songs are known, including pairings of winners in deeper rounds; its insertions stay one at a time, since each answer picks the next question. The questions asked are the same whatever order they are answered in (`tests/open-questions.test.mjs`).
 - Focus mode (on by default) shows up to 10 open questions as rows, oldest first, with a note saying how many more are waiting. Answering a row removes it and the next waiting question joins the bottom. With focus mode off, the page shows the oldest open question as two big buttons, as before. Open questions live in `compareQueue` with an id; `handleOption(selectedLeft, id)` answers one, and an import answers every open question it settles.
+
+## Fixing mistakes after a sort
+
+The results page lets a person drop answers they now think were wrong and sort again, as many times as they like. Logic is in `sorter/FixMistakes.js`; the page side is the `fix` section of `interface.js`, styled by `styles/fix-mistakes.css`.
+
+- Each ranked song is a button. Tapping one, then a song above it, opens a panel under it: "Why Y is above X", with the shortest run of the person's answers that puts Y over X (`answerChain`), each with a Wrong tick. When other answers also put Y over X, the panel says ticking these alone may not move it.
+- "Choose between the two" in the panel: picking X drops the fewest answers that put Y over X (a minimum cut by max flow, `fewestToDrop`), records X > Y as a new answer, and sorts again. Picking Y closes the panel.
+- The decision history has a Wrong column. Any ticked answer, in the table or the panel, shows the redo bar, which counts the ticks and says about how many questions a redo asks.
+- A redo starts the same sorter on the same song order (`BaseSorter.startRedo`) with every answer not dropped given back as it was, so only what they no longer settle is asked. New answers are numbered after the last one. Dropped answers are never flipped, since a flipped answer can contradict the rest.
+- The question estimate runs the redo on spare sorters (`countRedoQuestions`), answering from a few likely rankings: the current one, and for each dropped answer (up to 4) the loser moved just above the winner or the winner just below the loser, and one with every dropped answer's loser moved above its winner at once. It gives the range as "about a to b"; it is not a bound.
+- After a redo the page says how many answers were dropped and added and how many songs moved, with an arrow and place count on each moved song. Dropped answers stay in the table crossed out and are left out of the copied history; the latest round's new answers have a bar at the left edge (not a shaded row, which put the text under 4.5 in 4 themes). Copy ranking reads only the song names.
+- During a redo the progress line reads "Redo: question n" (or "Redo: n answered" in focus mode), counting only the redo's questions, so the number matches the history. "Inferred N comparisons" toasts are not shown for the kept answers, only after an import made during the redo. Imported answers are named "an imported answer" in the panel and redo text.
+- A redo is not saved: the stop button is hidden and the sorting screen says so. The finished ranking was not saved either.
+- `tests/fix-mistakes.test.mjs` checks, for both sorters, 2 to 30 songs and 6 orders each with about 15% wrong answers, that dropping the wrong answers and redoing gives the true order, asks only open questions, keeps the old numbers and that the estimate is exact when answered from the true order; that a chosen pair ends the right way round with every kept answer still holding; and that `fewestToDrop` matches a brute-force smallest set. The browser test runs both ways in at phone and desktop width.
 
 ## Import and export
 
