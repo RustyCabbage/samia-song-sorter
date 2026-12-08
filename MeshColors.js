@@ -240,6 +240,22 @@ function mutedOn(cards, textColor) {
   return { colour: worst('#ffffff') > worst('#000000') ? '#ffffff' : '#000000', reads: false };
 }
 
+// The accent as a text colour, for the album name. The accent itself is only
+// held to contrast 3 with the page, which is enough for the progress bar but
+// not for words. It is mixed toward the text colour, as little as it takes,
+// until it reads at MIN_CONTRAST on every card colour. If no mix gets there,
+// the text colour is used.
+export function accentTextColor(theme, accent) {
+  const cards = cardColours(theme);
+  const text = rgbToHex(hexToRgb(theme.textColor));
+  const from = rgbToHex(hexToRgb(accent));
+  for (let share = 1; share > 0; share -= 0.02) {
+    const c = mixHex(from, text, share);
+    if (cards.every(card => contrastRatio(c, card) >= MIN_CONTRAST)) return c;
+  }
+  return text;
+}
+
 // Background for the ranking rows and the decision table. A tint toward the
 // text colour would cut contrast, so it tints the other way: white under dark
 // text, black under light text, at TILE_TINT over the card.

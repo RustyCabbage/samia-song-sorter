@@ -9,6 +9,10 @@
   /* Button colour, or the text colour where the button colour is too close
      to the page; interface.js picks it per theme by contrast */
   --accent-color: var(--button-color);
+  /* The accent moved toward the text colour until it reads as text on the
+     card (accentTextColor in MeshColors.js, contrast 4.5 or more); this is
+     Bloodless's */
+  --accent-text-color: #a8acad;
   /* Softer text for notes and counts: interface.js sets it per theme
      (mutedTextColor in MeshColors.js, contrast 4.6 or more on the card);
      this is Bloodless's */
@@ -121,7 +125,7 @@ html.sans-font .section-title {
 }
 
 .list-name {
-  color: var(--accent-color);
+  color: var(--accent-text-color);
 }
 
 .song-count {
@@ -222,25 +226,28 @@ html.sans-font .section-title {
 
 /* Footer and source */
 footer {
-  margin-top: 0;
+  margin: 0 auto;
+  max-width: 560px;
 }
 
+/* At the end of the page, not fixed to the screen: a fixed link sat on top
+   of song buttons and "?" buttons at phone widths. The padding gives the
+   link a tap area of about 60 by 37 px. */
 .source {
   font-size: 0.75em;
   font-style: italic;
   background: transparent;
-  position: fixed;
-  bottom: 0;
-  right: 2em;
-}
-
-#resultsInterface:not([hidden]) ~ footer .source {
-  position: relative;
-  bottom: auto;
-  right: auto;
-  margin-bottom: 0;
+  margin: 0;
   text-align: right;
   width: 100%;
+}
+
+.source a {
+  display: inline-block;
+  padding: 0.9em;
+  border-bottom: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 a {
