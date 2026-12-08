@@ -51,6 +51,7 @@ export default class BaseSorter {
     // Set during a redo (startRedo): new answers are numbered from here on
     this.redoFrom = null;
     this.redoAnswers = 0;
+    this.importedDuringRedo = false;
 
     this.cache = {
       preferences: new Map(), transitiveClosure: null, transitiveClosureVersion: 0
@@ -174,8 +175,10 @@ export default class BaseSorter {
     // other comparisons can add to the count while this one waits for the user
     // Not while a resume gives back its saved answers: those toasts were shown
     // the first time
-    // Nor during a redo, where they come from the person's own kept answers
-    if (pref.type !== 'decision' && this.sortState.inferCount > 0 && !this.resuming && this.redoFrom === null) {
+    // Nor during a redo, where they come from the person's own kept answers,
+    // unless something was imported during it
+    if (pref.type !== 'decision' && this.sortState.inferCount > 0 && !this.resuming &&
+      (this.redoFrom === null || this.importedDuringRedo)) {
       notificationManager.showNotification(`Inferred ${this.sortState.inferCount} comparisons from imported decisions`);
     }
 
@@ -299,7 +302,11 @@ export default class BaseSorter {
 
     const {completed, bestCase, worstCase} = this.sortState.comparisons;
     const total = bestCase === worstCase ? `${bestCase}` : `${bestCase} to ${worstCase}`;
-    const comparisonText = this.showAll
+    // A redo counts its own questions, so the number matches the history,
+    // where its answers follow the last answer of the earlier rounds
+    const comparisonText = this.redoFrom !== null
+      ? (this.showAll ? `Redo: ${this.redoAnswers} answered` : `Redo: question ${this.redoAnswers + 1}`)
+      : this.showAll
       ? `${completed} done of ${total}`
       : `Comparison #${completed + 1} of ${total}`;
 
@@ -397,6 +404,7 @@ export default class BaseSorter {
     this.resuming = false;
     this.redoFrom = null;
     this.redoAnswers = 0;
+    this.importedDuringRedo = false;
     this.replay.clear();
     this.sortState.decisionHistory = [];
     this.sortState.compareQueue = [];
@@ -418,6 +426,7 @@ export default class BaseSorter {
    */
   addImportedDecision(decision) {
     this.pushImport(decision);
+    if (this.redoFrom !== null) this.importedDuringRedo = true;
     this.resuming = false;
     this.sortState.lastAnswerAt = Date.now();
     this.onSaveNeeded?.();

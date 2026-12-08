@@ -34,7 +34,9 @@ export class DecisionExporter {
   }
 
   exportRanking(currentSongList) {
-    const songs = Array.from(DOM.resultList.children, (el, i) => `${i + 1}. ${el.textContent}`);
+    // Song names only: the list can also hold move arrows and the "why" panel
+    const names = DOM.resultList.querySelectorAll('.rank-song .name');
+    const songs = Array.from(names, (el, i) => `${i + 1}. ${el.textContent}`);
     const textToCopy = `My ${currentSongList.name} Song Ranking:\n\n${songs.join('\n')}`;
     this.copyToClipboard(textToCopy, "Ranking copied to clipboard!");
   }

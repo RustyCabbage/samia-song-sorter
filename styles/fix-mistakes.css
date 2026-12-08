@@ -243,8 +243,8 @@
   text-decoration: line-through;
 }
 
-.decision-table tr.marked td {
-  background: color-mix(in srgb, var(--text-color) 10%, transparent);
+.decision-table tr.marked td:first-child {
+  box-shadow: inset 4px 0 0 var(--text-color);
 }
 
 .decision-table tr.dropped td {
@@ -256,8 +256,9 @@
   text-decoration: line-through;
 }
 
-.decision-table tr.new td {
-  background: color-mix(in srgb, var(--button-color) 22%, transparent);
+/* A bar at the left edge, not a shaded row, so the text keeps its contrast */
+.decision-table tr.new td:first-child {
+  box-shadow: inset 4px 0 0 var(--accent-color);
 }
 
 .redo-bar {

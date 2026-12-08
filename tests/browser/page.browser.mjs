@@ -287,9 +287,15 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     assert.ok(await page.locator('#decisionHistoryBody tr.dropped').count() >= 1);
     assert.ok(await page.locator('#decisionHistoryBody tr.new').count() >= 1);
     // Dropped answers are left out of the copied history
+    const droppedPairs = await page.locator('#decisionHistoryBody tr.dropped').evaluateAll(trs =>
+      trs.map(tr => `${tr.children[1].textContent} > ${tr.children[2].textContent}`));
     await page.click('#copyHistoryButton');
     const copied = await page.evaluate(() => window.__copied.at(-1));
-    assert.ok(!copied.includes(`${high} > ${low}`));
+    for (const pair of droppedPairs) assert.ok(!copied.includes(pair), `copied a dropped answer: ${pair}`);
+    // Copy ranking gives song names only, without the move arrows
+    await page.click('#copyButton');
+    const copiedRanking = await page.evaluate(() => window.__copied.at(-1));
+    assert.deepEqual(copiedRanking.split('\n').filter(l => /^\d+\. /.test(l)), after.map((s, i) => `${i + 1}. ${s}`));
     assert.equal(await sideScroll(page), 0);
     assert.deepEqual(errors, []);
     await context.close();

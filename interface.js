@@ -557,7 +557,7 @@ const fix = {
   estimate: 0
 };
 
-const nameOf = (entry) => `#${entry.comparison}`;
+const nameOf = (entry) => entry.type === 'import' ? 'an imported answer' : `#${entry.comparison}`;
 const keptAnswers = () => fix.log.filter(e => !e.dropped);
 
 function lastNumber() {
@@ -709,7 +709,7 @@ function whyPanel(above, below) {
   const intro = document.createElement('p');
   intro.className = 'muted';
   intro.textContent = chain.length === 1
-    ? `You picked ${above} over ${below}:`
+    ? `You ${chain[0].type === 'import' ? 'imported' : 'picked'} ${above} over ${below}:`
     : `You never compared these two. ${above} ranks higher because of ${plural(chain.length, 'answer')}:`;
 
   const list = document.createElement('ul');
@@ -814,6 +814,8 @@ function updateWhyPanel() {
   const button = panel.querySelector('.why-redo');
   button.disabled = fix.marked.size === 0;
   button.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'answer')}` : 'Tick an answer to redo it';
+  // Picking now drops the ticked answers too, so its count changes
+  estimateChoice(fix.target, fix.moving, panel.querySelector('.pick-cost'));
 }
 
 function renderHistory() {
@@ -878,11 +880,12 @@ async function updateRedoBar() {
 }
 
 async function estimateChoice(above, below, target) {
+  const token = target.dataset.token = String(Number(target.dataset.token ?? 0) + 1);
   const drop = fewestToDrop(keptAnswers().filter(e => !fix.marked.has(e)), above, below);
   const all = fix.log.filter(e => fix.marked.has(e) || drop.includes(e));
   const added = {comparison: lastNumber() + 1, chosen: below, rejected: above, type: 'decision'};
   const result = await estimate(all, [added]);
-  if (!target.isConnected) return;
+  if (!target.isConnected || target.dataset.token !== token) return;
   const dropped = all.length === 1 ? `answer ${nameOf(all[0])}` : `${all.length} answers (${all.map(nameOf).join(', ')})`;
   target.textContent = `Picking ${below} drops ${dropped}` +
     (result.max === 0 ? '. No other questions are needed.' : `, then asks ${questionsText(result)}.`);
