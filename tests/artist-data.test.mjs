@@ -32,6 +32,40 @@ test('no song name repeats within a sortable list', async () => {
   }
 });
 
+// Import matches names without regard to case and trims spaces when no song
+// fits exactly, so a list must not hold two names that differ only by case,
+// or a name with a space at either end.
+test('no two names of a sortable list differ only by case, and none starts or ends with a space', async () => {
+  const { songListRepo } = await import('../SongListFactory.js');
+  for (const { id } of songListRepo.getAllLists()) {
+    const seen = new Map();
+    for (const s of songListRepo.getList(id).songs) {
+      assert.equal(s, s.trim(), `${id}: ${JSON.stringify(s)} has a space at an end`);
+      // A line is split at " > ", so a name holding it can be read two ways
+      assert.ok(!s.includes(' > '), `${id}: ${JSON.stringify(s)} holds " > "`);
+      const lower = s.toLowerCase();
+      assert.ok(!seen.has(lower) || seen.get(lower) === s, `${id}: "${seen.get(lower)}" and "${s}" differ only by case`);
+      seen.set(lower, s);
+    }
+  }
+});
+
+// Each artist's album lists are listed newest first: the reverse of their
+// order in artist_data.json (oldest first), with a hand-built discography
+// list after them. The page opens on the first artist's first list.
+test('album lists are listed newest first, discography last', async () => {
+  const { songListRepo } = await import('../SongListFactory.js');
+  for (const artist of songListRepo.getAllArtists()) {
+    const ids = songListRepo.getListsByArtist(artist).map(l => l.id);
+    const albums = ids.filter(id => !id.endsWith('_discography'));
+    const entry = Object.values(data).find(e => albums.every(id => Object.hasOwn(e.songs, id)));
+    assert.ok(entry, `${artist}: lists not found in the data`);
+    const dataOrder = Object.keys(entry.songs).filter(key => albums.includes(key));
+    assert.deepEqual(albums, [...dataOrder].reverse(), `${artist}: album order`);
+    assert.deepEqual(ids, [...albums, ...ids.filter(id => id.endsWith('_discography'))], `${artist}: discography last`);
+  }
+});
+
 // Themes are made from Spotify images by `npm run add`, not by hand, so each
 // one records the image it came from.
 test('every list on the site has colours made from a Spotify cover or artist photo', async () => {

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { jpegBlockColours } from '../scripts/jpeg-thumb.mjs';
 import { paletteFromPixels, themeFromPalette, themeFromJpeg } from '../scripts/cover-theme.mjs';
 import { contrastRatio, meshColors, HEX } from '../MeshColors.js';
+import { themeBarFailures } from './theme-bars.mjs';
 
 const JPEG = name => readFileSync(join(fileURLToPath(new URL('.', import.meta.url)), 'fixtures', 'jpeg', name));
 
@@ -130,4 +131,86 @@ test('a JPEG goes straight to a theme the backdrop accepts', () => {
     assert.ok(t.meshColors.every(c => HEX.test(c)), f);
     assert.doesNotThrow(() => meshColors(t), f);
   }
+});
+
+// A JPEG fixture with its frame header changed: size, or one sampling byte.
+function withFrame(file, change) {
+  const b = Buffer.from(JPEG(file));
+  const sof = b.indexOf(Buffer.from([0xFF, 0xC0]));
+  change(b, sof);
+  return b;
+}
+
+test('a JPEG that declares a huge size is refused at once, not read for minutes', () => {
+  const t0 = Date.now();
+  const huge = withFrame('base444.jpg', (b, sof) => { b.writeUInt16BE(65535, sof + 5); b.writeUInt16BE(65535, sof + 7); });
+  assert.throws(() => jpegBlockColours(huge), /4096/);
+  const wide = withFrame('base444.jpg', (b, sof) => b.writeUInt16BE(5000, sof + 7));
+  assert.throws(() => jpegBlockColours(wide), /4096/);
+  const empty = withFrame('base444.jpg', (b, sof) => b.writeUInt16BE(0, sof + 7));
+  assert.throws(() => jpegBlockColours(empty), /size/);
+  assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
+});
+
+test('image data that runs out long before the declared blocks gives an error, not made-up blocks', () => {
+  // 4000x4000 is under the size cap, but the data only holds 80x72 pixels
+  const t0 = Date.now();
+  const big = withFrame('base420.jpg', (b, sof) => { b.writeUInt16BE(4000, sof + 5); b.writeUInt16BE(4000, sof + 7); });
+  assert.throws(() => jpegBlockColours(big), /cut short/);
+  const prog = withFrame('prog420.jpg', () => {});
+  const sofP = prog.indexOf(Buffer.from([0xFF, 0xC2]));
+  prog.writeUInt16BE(4000, sofP + 5); prog.writeUInt16BE(4000, sofP + 7);
+  assert.throws(() => jpegBlockColours(prog), /cut short/);
+  assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
+});
+
+test('a sampling factor outside 1 to 4 is refused, not turned into NaN colours', () => {
+  for (const v of [0x00, 0x01, 0x10, 0x55, 0xFF]) {
+    const bad = withFrame('base444.jpg', (b, sof) => { b[sof + 11] = v; });
+    assert.throws(() => jpegBlockColours(bad), /sampling/, `sampling byte ${v.toString(16)}`);
+    assert.throws(() => themeFromJpeg(bad), /sampling/);
+  }
+});
+
+test('the cover theme never returns a colour that is not #RRGGBB', () => {
+  assert.throws(() => themeFromPalette([{ hex: '#NANNANNAN', share: 1 }]), /not #RRGGBB/);
+  assert.throws(() => themeFromPalette([{ hex: '#336699', share: 0.5 }, { hex: '#NaN', share: 0.5 }]), /not #RRGGBB/);
+});
+
+// The covers the audit found that broke a bar: the muted text, a blend of the
+// page and the fields, or the text on a ranking row.
+test('covers that used to break a contrast bar now meet every bar', () => {
+  for (const pal of [
+    [{ hex: '#DD2705', share: 1 }],
+    [{ hex: '#8A5F9D', share: 1 }],
+    [{ hex: '#806E63', share: 1 }],
+    [{ hex: '#E6189C', share: 0.5 }, { hex: '#00FF00', share: 0.2 }, { hex: '#AFFDB2', share: 0.15 }, { hex: '#AD5275', share: 0.15 }],
+    [{ hex: '#FF0000', share: 0.294 }, { hex: '#20AB05', share: 0.273 }, { hex: '#EACDA0', share: 0.231 }, { hex: '#808080', share: 0.202 }],
+    [{ hex: '#FF00FF', share: 0.326 }, { hex: '#FF00FF', share: 0.26 }, { hex: '#00FF00', share: 0.194 }, { hex: '#F88E65', share: 0.167 }, { hex: '#CB95D7', share: 0.053 }],
+    [{ hex: '#E60F61', share: 0.294 }, { hex: '#5C1A9E', share: 0.224 }, { hex: '#1BCEA5', share: 0.215 }, { hex: '#FADF46', share: 0.176 }, { hex: '#70F68A', share: 0.091 }],
+    [{ hex: '#FF0000', share: 0.366 }, { hex: '#052511', share: 0.358 }, { hex: '#AD5617', share: 0.109 }, { hex: '#9DF78F', share: 0.086 }, { hex: '#FF0000', share: 0.081 }]
+  ]) {
+    const t = themeFromPalette(pal);
+    assert.deepEqual(themeBarFailures(t), [], pal.map(p => p.hex).join(' '));
+  }
+});
+
+// Seeded random cover palettes, a quarter of the colours taken from pure and
+// mid-grey extremes, through themeFromPalette: every documented bar holds.
+test('every bar holds for 600 random cover palettes', () => {
+  let seed = 12345;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const extremes = ['#000000', '#FFFFFF', '#808080', '#777777', '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#00FFFF', '#FF00FF'];
+  const randHex = () => '#' + [0, 0, 0].map(() => Math.floor(rnd() * 256).toString(16).padStart(2, '0')).join('').toUpperCase();
+  const failed = [];
+  for (let i = 0; i < 600; i++) {
+    const k = 1 + Math.floor(rnd() * 6);
+    let sh = Array.from({ length: k }, () => rnd() + 0.01);
+    const s = sh.reduce((a, b) => a + b);
+    sh = sh.map(x => x / s).sort((a, b) => b - a);
+    const pal = sh.map(x => ({ hex: rnd() < 0.25 ? extremes[Math.floor(rnd() * 10)] : randHex(), share: x }));
+    const f = themeBarFailures(themeFromPalette(pal));
+    if (f.length) failed.push(`${pal.map(p => p.hex).join(' ')}: ${f[0]} (+${f.length - 1})`);
+  }
+  assert.deepEqual(failed, [], `${failed.length} of 600 palettes break a bar`);
 });

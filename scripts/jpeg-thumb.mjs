@@ -7,6 +7,12 @@
 // greyscale or YCbCr colour. Arithmetic coding and 12-bit files are refused.
 
 const ZIGZAG_LEN = 64;
+// Spotify covers are 640 pixels wide at most; a larger size is refused, so a
+// damaged header cannot make the reader build millions of blocks.
+export const MAX_SIDE = 4096;
+// Zero bits fed past the end of the image data before giving up. A good file
+// needs none; a few hundred blocks' worth allows for a slightly short file.
+const MAX_FILL_BITS = 8192;
 
 function buildHuffman(counts, symbols) {
   // Canonical Huffman: codes of each length are consecutive.
@@ -20,11 +26,16 @@ function buildHuffman(counts, symbols) {
 }
 
 class BitReader {
-  constructor(data, pos) { this.data = data; this.pos = pos; this.buf = 0; this.bits = 0; this.marker = null; }
+  constructor(data, pos) { this.data = data; this.pos = pos; this.buf = 0; this.bits = 0; this.marker = null; this.fill = 0; }
   bit() {
     if (this.bits === 0) {
       if (this.pos >= this.data.length) throw new Error('The JPEG file is cut short');
-      if (this.marker !== null) { this.buf = 0; this.bits = 8; }
+      if (this.marker !== null) {
+        // Past the end of the image data: feed zeros, but not for ever
+        this.fill += 8;
+        if (this.fill > MAX_FILL_BITS) throw new Error('The JPEG file is cut short: its image data ends long before the image does');
+        this.buf = 0; this.bits = 8;
+      }
       else {
         let b = this.data[this.pos];
         if (b === 0xFF) {
@@ -103,12 +114,18 @@ export function jpegBlockColours(bytes) {
       progressive = marker === 0xC2;
       const height = (data[seg + 1] << 8) | data[seg + 2];
       const width = (data[seg + 3] << 8) | data[seg + 4];
+      if (!width || !height) throw new Error('The JPEG does not give its size');
+      if (width > MAX_SIDE || height > MAX_SIDE) {
+        throw new Error(`The JPEG says it is ${width}x${height} pixels; covers over ${MAX_SIDE} pixels a side are not read`);
+      }
       const n = data[seg + 5];
       if (n !== 1 && n !== 3) throw new Error('Only greyscale or colour (YCbCr) JPEGs can be read, not CMYK');
       const comps = [];
       for (let i = 0; i < n; i++) {
         const p = seg + 6 + i * 3;
-        comps.push({ id: data[p], h: data[p + 1] >> 4, v: data[p + 1] & 15, tq: data[p + 2] });
+        const c = { id: data[p], h: data[p + 1] >> 4, v: data[p + 1] & 15, tq: data[p + 2] };
+        if (c.h < 1 || c.h > 4 || c.v < 1 || c.v > 4) throw new Error(`The JPEG has a bad sampling factor (${c.h}x${c.v}; 1 to 4 allowed)`);
+        comps.push(c);
       }
       const hmax = Math.max(...comps.map(c => c.h)), vmax = Math.max(...comps.map(c => c.v));
       const mcusX = Math.ceil(width / (8 * hmax)), mcusY = Math.ceil(height / (8 * vmax));

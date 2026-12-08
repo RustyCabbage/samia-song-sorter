@@ -71,3 +71,63 @@ for (const [name, Sorter] of Object.entries(SORTERS)) {
     }
   });
 }
+
+// Song names can hold "|" (as in "... | The Eras Tour"), so a pair key built
+// with "|" would make ("A|B", "C") and ("A", "B|C") the same pair (B12).
+test('names that hold "|" never share a pair key', async () => {
+  const songs = ['A', 'A|B', 'C', 'B|C'];
+  const perms = (arr) => arr.length <= 1 ? [arr] : arr.flatMap((x, i) => perms([...arr.slice(0, i), ...arr.slice(i + 1)]).map(p => [x, ...p]));
+  for (const [name, Sorter] of Object.entries(SORTERS)) {
+    for (const truth of perms(songs)) {
+      for (const items of [songs, [...songs].reverse(), shuffled(songs, truth.length + truth[0].length)]) {
+        for (const pick of [() => 0, (open) => open.length - 1]) {
+          const { ranking } = await runQueued(Sorter, items, truth, pick);
+          assert.deepEqual(ranking, truth, `${name}: items ${JSON.stringify(items)}`);
+        }
+      }
+    }
+  }
+  // The direct lookup on its own
+  const sorter = new SORTERS.MergeSorter();
+  sorter.addImportedDecision({ chosen: 'A|B', rejected: 'C' });
+  assert.equal(sorter.getKnownPreference('A', 'B|C').selectedLeft, null);
+  assert.equal(sorter.getKnownPreference('C', 'A|B').selectedLeft, false);
+});
+
+// After a resume, inferences from imports are not toasted while saved
+// answers are given back; the person's first answer ends that, so later
+// inferences are toasted again.
+for (const [name, Sorter] of Object.entries(SORTERS)) {
+  test(`${name}: "Inferred" toasts come back after the first answer of a resumed sort`, async () => {
+    const { default: notificationManager } = await import('../NotificationManager.js');
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    const n = 16;
+    const truth = Array.from({ length: n }, (_, i) => `song ${String(i).padStart(2, '0')}`);
+    const items = shuffled(truth, 5);
+    const rank = new Map(truth.map((s, i) => [s, i]));
+    // Imported: the bottom half as a chain, so later merges are inferred
+    const imports = [];
+    for (let i = n / 2; i + 1 < n; i++) imports.push([truth[i], truth[i + 1]]);
+    const saved = { order: items, imports, decisions: [], savedAt: 1000 };
+    const toasts = [];
+    const show = notificationManager.showNotification;
+    notificationManager.showNotification = (msg) => toasts.push(msg);
+    try {
+      const sorter = new Sorter();
+      let done = false;
+      sorter.startSorting([...items], false, saved).then(() => { done = true; });
+      await settle();
+      const caughtUp = toasts.length;
+      while (!done) {
+        const q = sorter.sortState.compareQueue[0];
+        assert.ok(q, 'stalled');
+        sorter.handleOption(rank.get(q.songA) < rank.get(q.songB), q.id);
+        await settle();
+      }
+      assert.equal(caughtUp, 0, 'toasts while catching up');
+      assert.ok(toasts.length > 0, 'no "Inferred" toast after the person answered');
+    } finally {
+      notificationManager.showNotification = show;
+    }
+  });
+}

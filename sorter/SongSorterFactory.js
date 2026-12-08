@@ -93,6 +93,13 @@ export class SongSorterFactory {
     }
   }
 
+  /**
+   * Answer the question on the two big buttons (one-question mode)
+   */
+  answerShown(selectedLeft) {
+    this.currentSorter?.answerShown(selectedLeft);
+  }
+
   getDecisionHistory() {
     return this.currentSorter ? this.currentSorter.getDecisionHistory() : [];
   }

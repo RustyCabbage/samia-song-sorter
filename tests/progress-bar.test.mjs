@@ -26,3 +26,17 @@ test('the page has the progress bar the sorter fills', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /<progress[^>]*id="progressBar"[^>]*max="100"/);
 });
+
+test('the percent is a number for a list of 0 or 1 songs', () => {
+  for (const SorterClass of Object.values(SORTERS)) {
+    for (const n of [0, 1]) {
+      const sorter = new SorterClass();
+      sorter.resetState();
+      Object.assign(sorter.sortState.comparisons, { completed: 0, bestCase: sorter.calculateBestCase(n), worstCase: sorter.calculateWorstCase(n) });
+      sorter.updateProgressDisplay();
+      assert.match(sorter.DOM.progress.textContent, /^Progress: \d+% sorted$/, `${SorterClass.name}, ${n} songs`);
+      assert.ok(Number.isFinite(sorter.DOM.progressBar.value), `${SorterClass.name}, ${n} songs: bar value`);
+      assert.doesNotMatch(sorter.DOM.comparison.textContent, /NaN/);
+    }
+  }
+});

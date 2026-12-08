@@ -113,3 +113,15 @@ test('ranking rows and the decision table keep the text at 4.5 on every theme', 
     }
   }
 });
+
+// Fields aim at 4.7, not just the 4.5 bar, so blends of fields that each just
+// pass still read. A field that has to move must land at 4.7 or more.
+test('a field that has to move is moved to contrast 4.7, not just 4.5', () => {
+  const theme = { backgroundColor: '#000000', textColor: '#ffffff', buttonColor: '#777777', buttonHoverColor: '#777777',
+    meshColors: ['#777777', '#7a7a7a', '#808080', '#777777'] };
+  for (const c of meshColors(theme)) {
+    const r = contrastRatio(c, '#ffffff');
+    assert.ok(r >= 4.7, `${c} on #ffffff is ${r.toFixed(2)}`);
+    assert.ok(r < 4.95, `${c} on #ffffff is ${r.toFixed(2)}: moved further than needed`);
+  }
+});

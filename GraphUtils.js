@@ -2,6 +2,20 @@
  * GRAPH UTILITY FUNCTIONS
  ******************************************/
 
+// Keys for decisions and pairs. The separator cannot appear in a song name
+// ("|" can, as in "... | The Eras Tour"), so two pairs never share a key.
+const SEPARATOR = '\u0000';
+
+/** The key of the decision "chosen > rejected" */
+export function decisionKey(chosen, rejected) {
+  return `${chosen}${SEPARATOR}${rejected}`;
+}
+
+/** The same key whichever way round the pair is given */
+export function pairKey(songA, songB) {
+  return songA < songB ? decisionKey(songA, songB) : decisionKey(songB, songA);
+}
+
 /**
  * Infer preferences based on transitivity (A > B and B > C implies A > C)
  * Uses optimized Floyd-Warshall algorithm with flat matrix representation
@@ -19,7 +33,7 @@ export function computeTransitiveClosure(history) {
   for (const {chosen, rejected} of history) {
     allNodes.add(chosen);
     allNodes.add(rejected);
-    directEdgeSet.add(`${chosen}|${rejected}`);
+    directEdgeSet.add(decisionKey(chosen, rejected));
   }
 
   const nodes = Array.from(allNodes);
@@ -64,7 +78,7 @@ export function computeTransitiveClosure(history) {
     for (let j = 0; j < nodeCount; j++) {
       if (matrix[iOffset + j]) {
         const rejected = nodes[j];
-        const edgeKey = `${chosen}|${rejected}`;
+        const edgeKey = decisionKey(chosen, rejected);
 
         if (!directEdgeSet.has(edgeKey)) {
           allPreferences.push({

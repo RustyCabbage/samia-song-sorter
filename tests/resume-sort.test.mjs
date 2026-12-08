@@ -212,3 +212,39 @@ test('blocked storage saves nothing and does not throw', () => {
   assert.doesNotThrow(() => clearSort(blocked, 'x'));
   assert.equal(canSave(memoryStorage()), true);
 });
+
+test('a save keeps the time of the last answer, not the time it was written', () => {
+  const storage = memoryStorage();
+  const songs = ['A', 'B'];
+  const snapshot = { order: songs, imports: [], decisions: [['A', 'B']], percent: 50, mergeInsertion: false };
+  saveSort(storage, 'x', { ...snapshot, lastAnswerAt: 500 }, 1000);
+  assert.equal(loadSort(storage, { id: 'x', songs }).savedAt, 500);
+  // With no answer time, the time it was written
+  saveSort(storage, 'x', snapshot, 1000);
+  assert.equal(loadSort(storage, { id: 'x', songs }).savedAt, 1000);
+});
+
+// The page shows the time and percent of a save, so a save whose time is
+// not a real date or whose percent is not 0 to 100 is dropped (B17)
+test('a save with a time outside the date range or a percent outside 0 to 100 is dropped', () => {
+  const songs = ['A', 'B', 'C'];
+  const good = { order: songs, imports: [], decisions: [['A', 'B']], percent: 33, mergeInsertion: true };
+  const storage = memoryStorage();
+  for (const [label, change] of Object.entries({
+    'savedAt 9e15': { lastAnswerAt: 9e15 },
+    'savedAt 1e300': { lastAnswerAt: 1e300 },
+    'savedAt -9e15': { lastAnswerAt: -9e15 },
+    'savedAt as text': { lastAnswerAt: '1000' },
+    'percent 1e9': { percent: 1e9 },
+    'percent 101': { percent: 101 },
+    'percent -1': { percent: -1 },
+  })) {
+    saveSort(storage, 'x', { ...good, ...change }, 1000);
+    assert.equal(loadSort(storage, { id: 'x', songs }), null, label);
+    assert.equal(storage.getItem('savedSort:x'), null, `${label}: not removed`);
+  }
+  for (const change of [{ percent: 0 }, { percent: 100 }, { lastAnswerAt: 8.64e15 }, { lastAnswerAt: 0 }]) {
+    saveSort(storage, 'x', { ...good, ...change }, 1000);
+    assert.ok(loadSort(storage, { id: 'x', songs }), JSON.stringify(change));
+  }
+});
