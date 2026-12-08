@@ -3,7 +3,7 @@ import {songListRepo} from './SongListFactory.js';
 import {songSorterFactory} from './sorter/SongSorterFactory.js';
 import notificationManager from './NotificationManager.js';
 import {faviconManager} from './FaviconManager.js';
-import {contrastRatio, meshColors, mutedTextColor, pageColor, tileColor, TILE_TINT} from './MeshColors.js';
+import {accentTextColor, contrastRatio, meshColors, mutedTextColor, pageColor, tileColor, TILE_TINT} from './MeshColors.js';
 import {canSave, clearSort, latestSavedListId, loadSort, saveSort} from './SavedSort.js';
 import {answerChain, answerModels, fewestToDrop, movedSongs} from './sorter/FixMistakes.js';
 
@@ -163,7 +163,13 @@ function applyTheme() {
       state.themeCache[songListId]['--muted-text-color'] = textColor;
       state.themeCache[songListId]['--tile-color'] = 'var(--line-color)';
     }
-    state.themeCache[songListId]['--accent-color'] = pickAccent(buttonColor, page, textColor);
+    const accent = pickAccent(buttonColor, page, textColor);
+    state.themeCache[songListId]['--accent-color'] = accent;
+    try {
+      state.themeCache[songListId]['--accent-text-color'] = accentTextColor(state.currentSongList._theme, accent);
+    } catch (e) {
+      state.themeCache[songListId]['--accent-text-color'] = textColor;
+    }
   }
 
   const root = document.documentElement.style;
@@ -467,16 +473,23 @@ function showInterface(type) {
 
 // Focus mode: every question that doesn't wait on another answer, up to this many
 const FOCUS_MODE_MAX = 10;
+// How long a row that just appeared or moved in focus mode ignores taps
+const FRESH_ROW_MS = 400;
+const freshTimers = new WeakMap();
 
 function renderOpenQuestions(shown, openCount) {
   if (!state.focusMode) return;
 
-  // Keep rows that are still open so the list doesn't jump; add new ones at the end
+  // Rows still open stay where they are. A new question takes the place of
+  // an answered row, so nothing moves under the pointer; any left over join
+  // at the end. A row that is new in its place, or had to move up because no
+  // question was left to fill a gap, ignores taps for a moment (FRESH_ROW_MS)
+  // so a fast second tap cannot answer a question nobody has read.
   const keep = new Set(shown.map(q => String(q.id)));
-  for (const row of [...DOM.pairList.children]) {
-    if (!keep.has(row.dataset.id)) row.remove();
-  }
-  const present = new Set([...DOM.pairList.children].map(row => row.dataset.id));
+  const before = [...DOM.pairList.children];
+  const slots = before.map(row => keep.has(row.dataset.id) ? row : null);
+  const present = new Set(slots.filter(Boolean).map(row => row.dataset.id));
+  const fresh = [];
   for (const q of shown) {
     if (present.has(String(q.id))) continue;
     const row = document.createElement('li');
@@ -486,12 +499,36 @@ function renderOpenQuestions(shown, openCount) {
     or.className = 'or';
     or.textContent = 'or';
     row.append(pairButton(q.songA, true), or, pairButton(q.songB, false));
-    DOM.pairList.append(row);
+    const gap = slots.indexOf(null);
+    if (gap >= 0) {
+      slots[gap] = row;
+      fresh.push(row);
+    } else {
+      slots.push(row);
+    }
+  }
+  // Gaps no question filled close up: every row after the first one moves
+  const firstGap = slots.indexOf(null);
+  const rows = slots.filter(Boolean);
+  if (firstGap >= 0) fresh.push(...rows.slice(firstGap));
+  for (const row of before) {
+    if (!rows.includes(row)) row.remove();
+  }
+  rows.forEach((row, i) => {
+    if (DOM.pairList.children[i] !== row) DOM.pairList.insertBefore(row, DOM.pairList.children[i] ?? null);
+  });
+  if (before.length > 0) {
+    for (const row of fresh) {
+      // A row that moves again starts its wait again
+      clearTimeout(freshTimers.get(row));
+      row.classList.add('fresh');
+      freshTimers.set(row, setTimeout(() => row.classList.remove('fresh'), FRESH_ROW_MS));
+    }
   }
 
   if (state.refocusRow !== null) {
-    const rows = [...DOM.pairList.children].filter(row => !row.classList.contains('answered'));
-    const next = rows[Math.min(state.refocusRow, rows.length - 1)];
+    const open = [...DOM.pairList.children].filter(row => !row.classList.contains('answered'));
+    const next = open[Math.min(state.refocusRow, open.length - 1)];
     next?.querySelector('.pair-button').focus();
     state.refocusRow = null;
   }

@@ -240,6 +240,33 @@ function mutedOn(cards, textColor) {
   return { colour: worst('#ffffff') > worst('#000000') ? '#ffffff' : '#000000', reads: false };
 }
 
+// The accent as a text colour, for the album name. The accent itself is only
+// held to contrast 3 with the page, which is enough for the progress bar but
+// not for words. It is mixed toward the text colour, as little as it takes,
+// until it reads at MIN_CONTRAST on every card colour. If no mix gets there,
+// the text colour is pushed lighter or darker, away from the cards, until it
+// does; failing that, black or white, whichever reads better.
+export function accentTextColor(theme, accent) {
+  const cards = cardColours(theme);
+  const text = rgbToHex(hexToRgb(theme.textColor));
+  const from = rgbToHex(hexToRgb(accent));
+  const reads = c => cards.every(card => contrastRatio(c, card) >= MIN_CONTRAST);
+  for (let share = 1; share > 0; share -= 0.02) {
+    const c = mixHex(from, text, share);
+    if (reads(c)) return c;
+  }
+  const [h, s, l0] = rgbToHsl(hexToRgb(text));
+  const dir = contrastRatio(text, '#ffffff') < contrastRatio(text, '#000000') ? 1 : -1;
+  for (let step = 1; step <= 100; step++) {
+    const l = l0 + dir * step * 0.01;
+    if (l < 0 || l > 1) break;
+    const c = rgbToHex(hslToRgb([h, s, l]));
+    if (reads(c)) return c;
+  }
+  const worst = c => Math.min(...cards.map(card => contrastRatio(c, card)));
+  return worst('#ffffff') > worst('#000000') ? '#ffffff' : '#000000';
+}
+
 // Background for the ranking rows and the decision table. A tint toward the
 // text colour would cut contrast, so it tints the other way: white under dark
 // text, black under light text, at TILE_TINT over the card.

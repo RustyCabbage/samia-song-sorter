@@ -125,3 +125,31 @@ test('a field that has to move is moved to contrast 4.7, not just 4.5', () => {
     assert.ok(r < 4.95, `${c} on #ffffff is ${r.toFixed(2)}: moved further than needed`);
   }
 });
+
+// The album name is text, so it needs 4.5, not the 3 the accent is held to.
+// The accent is picked as interface.js does: the button colour when it is 3
+// or more against the page, otherwise the text colour.
+test('the album name colour reads at 4.5 on every card colour of every theme', async () => {
+  const { accentTextColor, cardColours, pageColor } = await import('../MeshColors.js');
+  let moved = 0;
+  for (const [name, theme] of themes) {
+    const accent = contrastRatio(theme.buttonColor, pageColor(theme)) >= 3 ? theme.buttonColor : theme.textColor;
+    const colour = accentTextColor(theme, accent);
+    assert.match(colour, /^#[0-9a-f]{6}$/, `${name}: ${colour}`);
+    const worst = Math.min(...cardColours(theme).map(card => contrastRatio(colour, card)));
+    assert.ok(worst >= MIN_CONTRAST, `${name}: ${colour} is ${worst.toFixed(2)} on its worst card`);
+    if (colour.toLowerCase() !== accent.toLowerCase()) moved++;
+  }
+  // Some themes need the move (Bloodless is one), and most keep their accent
+  assert.ok(moved >= 1 && moved < themes.length / 2, `${moved} of ${themes.length} themes moved`);
+});
+
+test('an accent that already reads is kept, and the default in main.css matches Bloodless', async () => {
+  const { accentTextColor } = await import('../MeshColors.js');
+  const honey = data.samia.themes.honey;
+  assert.equal(accentTextColor(honey, honey.buttonColor), honey.buttonColor.toLowerCase());
+  const bloodless = data.samia.themes.bloodless;
+  const css = readFileSync(new URL('../styles/main.css', import.meta.url), 'utf8');
+  assert.match(css, new RegExp(`--accent-text-color: ${accentTextColor(bloodless, bloodless.buttonColor)};`));
+  assert.match(css, /\.list-name \{\s*color: var\(--accent-text-color\);/);
+});
