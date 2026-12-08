@@ -41,6 +41,8 @@ test('no two names of a sortable list differ only by case, and none starts or en
     const seen = new Map();
     for (const s of songListRepo.getList(id).songs) {
       assert.equal(s, s.trim(), `${id}: ${JSON.stringify(s)} has a space at an end`);
+      // A line is split at " > ", so a name holding it can be read two ways
+      assert.ok(!s.includes(' > '), `${id}: ${JSON.stringify(s)} holds " > "`);
       const lower = s.toLowerCase();
       assert.ok(!seen.has(lower) || seen.get(lower) === s, `${id}: "${seen.get(lower)}" and "${s}" differ only by case`);
       seen.set(lower, s);

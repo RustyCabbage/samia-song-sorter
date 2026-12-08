@@ -98,6 +98,9 @@ test("Spotify's colour picks become a full theme that meets every bar", () => {
   assert.equal(t.backgroundColor, '#323239');
   assert.equal(t.textColor, '#FFFFFF');
   assert.ok(contrastRatio(t.buttonColor, '#323239') >= 2, t.buttonColor);
+  // Pinned, so a change to how the picks are adjusted shows up here
+  assert.equal(t.buttonColor, '#5F5F67');
+  assert.equal(t.buttonHoverColor, '#4E4E54');
   assert.deepEqual(Object.keys(t).sort(), ['backgroundColor', 'buttonColor', 'buttonHoverColor', 'buttonTextColor', 'textColor']);
   assert.deepEqual(themeBarFailures(t), []);
   assert.equal(themeFromColors(null), null);

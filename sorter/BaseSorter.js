@@ -122,6 +122,9 @@ export default class BaseSorter {
     const order = [...redo.order];
     this.sortState.order = [...order];
     for (const d of redo.kept) {
+      // Answers the sorter worked out are not kept: after a drop they may
+      // no longer follow from the rest, and the redo works them out again
+      if (d.type === 'infer') continue;
       this.sortState.decisionHistory.push({
         comparison: d.comparison, chosen: d.chosen, rejected: d.rejected, elapsedTime: d.elapsedTime ?? null, type: d.type
       });

@@ -107,7 +107,7 @@ A sort in progress is saved in the browser after each answer and each import, on
 - Resuming starts the same sorter on the saved order, adds the imports first, then gives each saved answer again as its question comes up (`replay` in `BaseSorter.doComparison`, checked before inference). The shuffle and Ford-Johnson switches do not apply to a resumed sort (the box says so); focus mode does. "Inferred N comparisons" toasts are not shown again while a resume catches up, which ends at the person's first answer or import. The box counts imported decisions apart from the person's own answers.
 - "Stop here and finish later" on the sorting screen saves at once and goes back to the selection screen. Finishing a sort, or Start over, deletes the save.
 - A save is deleted when it no longer fits its list (a song added, removed or renamed), when it cannot be read, when its format version is not 1, when its time is not a valid date or when its percent is outside 0 to 100.
-- When the browser blocks storage, nothing is saved, the stop button is hidden and the sorting screen says refreshing will lose the answers. A save that fails part-way (storage full) switches the sorting screen to the same state, and "Stop here and finish later" then stays on the screen; the next save that works switches it back.
+- When the browser blocks storage, nothing is saved, the stop button is hidden and the sorting screen says refreshing will lose the answers. A save that fails part-way (storage full) switches the sorting screen to the same state (stop button hidden); if the save made by "Stop here and finish later" itself fails, the page stays on the sorting screen. The next save that works switches it back.
 
 ## Tests
 

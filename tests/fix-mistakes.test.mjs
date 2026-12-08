@@ -157,3 +157,24 @@ test('movedSongs counts places moved, up is positive', () => {
   const moved = movedSongs(['A', 'B', 'C', 'D'], ['A', 'C', 'D', 'B']);
   assert.deepEqual([...moved], [['C', 1], ['D', 1], ['B', -2]]);
 });
+
+// Worked-out answers are never kept in a redo: one that no longer follows
+// from the kept answers would settle its pair wrongly
+test('a redo leaves out kept entries the sorter worked out', async () => {
+  for (const Sorter of Object.values(SORTERS)) {
+    const sorter = new Sorter();
+    sorter.detached = true;
+    sorter.startRedo({
+      order: ['a', 'b', 'c'],
+      kept: [
+        { comparison: 1, chosen: 'a', rejected: 'b', type: 'decision' },
+        { comparison: 2, chosen: 'c', rejected: 'a', type: 'infer' }
+      ],
+      numberFrom: 2
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(sorter.getKnownPreference('a', 'b').selectedLeft, true);
+    assert.equal(sorter.getKnownPreference('c', 'a').selectedLeft, null);
+    assert.ok(sorter.getDecisionHistory().every(d => d.type !== 'infer' || d.comparison !== 2));
+  }
+});
