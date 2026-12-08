@@ -1,5 +1,6 @@
 import MergeSorter from './MergeSorter.js';
 import MergeInsertionSorter from './MergeInsertionSorter.js';
+import {countRedoQuestions} from './FixMistakes.js';
 
 /**
  * Factory class for creating sorting instances and managing the public API
@@ -37,6 +38,38 @@ export class SongSorterFactory {
    */
   async resumeSorting(saved, view = {}) {
     return await this.startSorting(saved.order, false, saved.mergeInsertion, view, saved);
+  }
+
+  /**
+   * Sort again with only the answers in `kept` (see FixMistakes.js), using
+   * the same sorter and song order as the sort that just ended. Not saved:
+   * a redo is short and starts from a finished ranking.
+   */
+  async redoSorting(kept, numberFrom, view = {}) {
+    const previous = this.currentSorter;
+    const order = previous.sortState.order;
+    const sorter = this.createSorter(previous instanceof MergeInsertionSorter);
+    sorter.showAll = Boolean(view.showAll);
+    if (view.maxShown) sorter.maxShown = view.maxShown;
+    sorter.onQueueChange = view.onQueueChange ?? null;
+    return await sorter.startRedo({order, kept, numberFrom});
+  }
+
+  /**
+   * {min, max} questions a redo with `kept` asks, answered from each model
+   * ranking. Runs on spare sorters, so the current one is untouched.
+   */
+  async estimateRedo(kept, models) {
+    const SorterClass = this.currentSorter.constructor;
+    return await countRedoQuestions(() => new SorterClass(), this.getOrder(), kept, models);
+  }
+
+  isMergeInsertion() {
+    return this.currentSorter instanceof MergeInsertionSorter;
+  }
+
+  getOrder() {
+    return this.currentSorter ? [...this.currentSorter.sortState.order] : [];
   }
 
   /**
