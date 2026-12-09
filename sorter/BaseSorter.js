@@ -180,7 +180,7 @@ export default class BaseSorter {
     // unless something was imported during it
     if (pref.type !== 'decision' && this.sortState.inferCount > 0 && !this.resuming &&
       (this.redoFrom === null || this.importedDuringRedo)) {
-      notificationManager.showNotification(`Inferred ${this.sortState.inferCount} comparisons from imported decisions`);
+      notificationManager.showNotification(`Inferred ${this.sortState.inferCount} comparisons from import`);
     }
 
     return {
@@ -306,7 +306,7 @@ export default class BaseSorter {
     // A list of 0 or 1 songs has no questions (bestCase 0)
     const {completed: done, bestCase: best} = this.sortState.comparisons;
     const progressPercentage = best > 0 ? Math.floor((done / best) * 100) : 0;
-    this.DOM.progress.textContent = `Progress: ${progressPercentage}% sorted`;
+    this.DOM.progress.textContent = `${progressPercentage}% sorted`;
     if (this.DOM.progressBar) this.DOM.progressBar.value = progressPercentage;
 
     const {completed, bestCase, worstCase} = this.sortState.comparisons;
