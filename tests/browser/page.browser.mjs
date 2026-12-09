@@ -583,3 +583,172 @@ test('answer numbers in the decision history stay on one line', async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// Backdrop.js draws the colour fields on a canvas in place of the CSS spans.
+// The canvas fields must sit where the CSS animation puts each span, at
+// phone and desktop width and at any time.
+test('the canvas backdrop follows the same paths as the CSS one', async () => {
+  for (const viewport of [PHONE, DESKTOP]) {
+    const context = await browser.newContext({ viewport });
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.waitForSelector('#listSelector option', { state: 'attached' });
+    const state = await page.evaluate(() => ({
+      canvas: Boolean(document.querySelector('.backdrop canvas')),
+      spansShown: [...document.querySelectorAll('.backdrop span')].filter(s => getComputedStyle(s).display !== 'none').length,
+    }));
+    assert.equal(state.canvas, true, 'no backdrop canvas');
+    assert.equal(state.spansShown, 0, 'CSS spans still drawn beside the canvas');
+    const gaps = await page.evaluate(async () => {
+      const { fieldsAt } = await import('./Backdrop.js');
+      const box = document.querySelector('.backdrop');
+      box.classList.remove('backdrop-canvas'); // show the spans to compare
+      const spans = [...box.querySelectorAll('span')].filter(s => getComputedStyle(s).display !== 'none');
+      const worst = [];
+      for (const t of [0, 7.3, 19, 41.5, 95, 230]) {
+        document.getAnimations().forEach(a => { a.pause(); a.currentTime = t * 1000; });
+        const fields = fieldsAt(t, innerWidth, innerHeight);
+        if (fields.length !== spans.length) return [`${fields.length} fields for ${spans.length} spans`];
+        spans.forEach((s, i) => {
+          const m = new DOMMatrix(getComputedStyle(s).transform);
+          const cx = s.offsetLeft + s.offsetWidth / 2 + m.e;
+          const cy = s.offsetTop + s.offsetHeight / 2 + m.f;
+          const r = s.offsetWidth / 2 * Math.hypot(m.a, m.b);
+          worst.push(Math.max(Math.abs(cx - fields[i].cx), Math.abs(cy - fields[i].cy), Math.abs(r - fields[i].r)));
+        });
+      }
+      return worst;
+    });
+    assert.ok(gaps.every(g => typeof g === 'number' && g < 1.5), `${viewport.width} wide: fields off by ${gaps.join(', ')} px`);
+    await context.close();
+  }
+});
+
+test('the canvas backdrop changes to the new list colour after a list change', async () => {
+  const context = await browser.newContext({ viewport: DESKTOP });
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  // A spot no colour field reaches (fields at rest under reduced motion)
+  const sample = () => page.evaluate(async () => {
+    const { fieldsAt } = await import('./Backdrop.js');
+    const c = document.querySelector('.backdrop canvas');
+    const fields = fieldsAt(0, innerWidth, innerHeight, false);
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        const cssX = (x + 0.5) * innerWidth / c.width, cssY = (y + 0.5) * innerHeight / c.height;
+        if (fields.every(f => Math.hypot(cssX - f.cx, cssY - f.cy) > 0.72 * f.r + 20)) {
+          const d = c.getContext('2d').getImageData(x, y, 1, 1).data;
+          return [d[0], d[1], d[2]];
+        }
+      }
+    }
+    return null;
+  });
+  const pageColour = () => page.evaluate(() => {
+    const x = document.createElement('canvas').getContext('2d');
+    x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--page-color').trim();
+    const h = x.fillStyle;
+    return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const first = await pageColour();
+  const artists = await page.$$eval('#artistSelector option', os => os.map(o => o.value));
+  let next = null;
+  for (const a of artists.slice(1)) {
+    await page.selectOption('#artistSelector', a);
+    next = await pageColour();
+    if (next.some((v, i) => Math.abs(v - first[i]) > 20)) break;
+  }
+  assert.ok(next.some((v, i) => Math.abs(v - first[i]) > 20), 'no artist has a different page colour to test with');
+  await page.waitForTimeout(1000);
+  const shown = await sample();
+  assert.ok(shown, 'no spot on the canvas is free of the colour fields');
+  // The front field's middle shows its own colour, solid
+  const field = await page.evaluate(async () => {
+    const { fieldsAt } = await import('./Backdrop.js');
+    const c = document.querySelector('.backdrop canvas');
+    const fields = fieldsAt(0, innerWidth, innerHeight, false);
+    const f = fields[fields.length - 1];
+    const x = c.getContext('2d');
+    const d = x.getImageData(Math.floor(f.cx * c.width / innerWidth), Math.floor(f.cy * c.height / innerHeight), 1, 1).data;
+    x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(`--mesh-${fields.length}`).trim();
+    const h = x.fillStyle;
+    return { shown: [d[0], d[1], d[2]], want: [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) };
+  });
+  assert.ok(field.shown.every((v, i) => Math.abs(v - field.want[i]) <= 3), `front field shows ${field.shown}, its colour is ${field.want}`);
+  assert.ok(shown.every((v, i) => Math.abs(v - next[i]) <= 3), `canvas shows ${shown}, page colour is ${next}`);
+  await context.close();
+});
+
+test('a list change in the middle of a fade carries on from the colour on screen', async () => {
+  const context = await browser.newContext({ viewport: DESKTOP });
+  const page = await context.newPage();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  // Change artist every 150 ms (mid-fade) and record the canvas corner every frame
+  const jumps = await page.evaluate(() => new Promise(resolve => {
+    const c = document.querySelector('.backdrop canvas');
+    const x = c.getContext('2d');
+    const sel = document.getElementById('artistSelector');
+    const seen = [];
+    let changes = 0;
+    const timer = setInterval(() => {
+      sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      if (++changes === 6) clearInterval(timer);
+    }, 150);
+    const t0 = performance.now();
+    const step = () => {
+      const d = x.getImageData(0, c.height - 1, 1, 1).data;
+      seen.push([d[0], d[1], d[2]]);
+      if (performance.now() - t0 < 1700) requestAnimationFrame(step);
+      else resolve(seen.slice(1).map((v, i) => Math.max(...v.map((n, k) => Math.abs(n - seen[i][k])))));
+    };
+    requestAnimationFrame(step);
+  }));
+  // A 0.6 s fade moves at most about a fifth of the way in one 16 ms frame
+  // at its fastest; a snap moves the whole way at once
+  assert.ok(Math.max(...jumps) <= 60, `largest one-frame change ${Math.max(...jumps)} of 255`);
+  await context.close();
+});
+
+test('the backdrop moves again after a dropdown choice, even while the dropdown keeps focus', async () => {
+  const context = await browser.newContext({ viewport: DESKTOP });
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  const pixels = () => page.evaluate(() => {
+    const c = document.querySelector('.backdrop canvas');
+    return Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data).join();
+  });
+  await page.focus('#listSelector');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'listSelector');
+  await page.waitForTimeout(800); // past any colour fade, so only the drift is left
+  const a = await pixels();
+  await page.waitForTimeout(800);
+  assert.notEqual(await pixels(), a, 'the backdrop stopped while the dropdown kept focus');
+  await context.close();
+});
+
+test('if the canvas fails to draw, it goes and the CSS backdrop shows', async () => {
+  const context = await browser.newContext({ viewport: DESKTOP });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => {
+    CanvasRenderingContext2D.prototype.createRadialGradient = () => { throw new Error('no gradients'); };
+  });
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  const state = await page.evaluate(() => ({
+    canvas: Boolean(document.querySelector('.backdrop canvas')),
+    spansShown: [...document.querySelectorAll('.backdrop span')].filter(s => getComputedStyle(s).display !== 'none').length,
+  }));
+  assert.equal(state.canvas, false, 'the broken canvas is still there');
+  assert.ok(state.spansShown >= 3, `${state.spansShown} CSS fields shown`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
