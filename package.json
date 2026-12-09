@@ -7,6 +7,7 @@
     "check": "node scripts/check.mjs",
     "test": "node --test tests/*.test.mjs",
     "add": "node scripts/add-list.mjs",
+    "add:page": "node scripts/add-server.mjs --open",
     "test:page": "node --test tests/browser/page.browser.mjs"
   },
   "engines": {

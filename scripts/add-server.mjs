@@ -1,0 +1,230 @@
+#!/usr/bin/env node
+// The local add page: a small web server on this computer that does what
+// `npm run add` does, from a page with a paste box. Start it with
+// add-list.bat (Windows, double-click) or `npm run add:page`, then open
+// http://localhost:8017/add. It also serves this folder's copy of the site, so
+// a new list can be tried at once. It listens on this computer only and is
+// never part of the live site (GitHub Pages serves files, not this server).
+//
+//   node scripts/add-server.mjs [--port 8017] [--open]
+
+import { createServer } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { readFileSync, realpathSync } from 'node:fs';
+import { extname, join, resolve, sep } from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  parseSpotifyLink, fetchEmbedHtml, fetchCover, parseEmbedHtml, coverTheme, buildSongList,
+  cleanName, makeKey, addFromSource
+} from './add-list.mjs';
+
+const DEFAULT_ROOT = fileURLToPath(new URL('..', import.meta.url));
+const PAGE = fileURLToPath(new URL('add-page.html', import.meta.url));
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon'
+};
+const MAX_BODY = 64 * 1024;
+
+// Reads a link: the Spotify page, then the cover. Throws with a message fit
+// to show on the page.
+export async function readLink(text, { fetchHtml = fetchEmbedHtml, fetchImage = fetchCover } = {}) {
+  const link = parseSpotifyLink(text);
+  if (!link) throw new Error('That is not a Spotify album, playlist or artist link.');
+  if (link.type === 'track') throw new Error('Spotify track links only show one song. Use an album or playlist link.');
+  let html;
+  try { html = await fetchHtml(link); }
+  catch (e) { throw new Error(`Could not reach Spotify (${e.message}). Check the internet connection and try again.`); }
+  const source = parseEmbedHtml(html);
+  let imageBytes = null, fetchNote = '';
+  if (source.image) {
+    try { imageBytes = await fetchImage(source.image); }
+    catch (e) { fetchNote = `Could not fetch the cover (${e.message}). `; }
+  }
+  const covered = coverTheme(source, imageBytes, link);
+  return { link, source, theme: covered.theme, themeNote: fetchNote + covered.note };
+}
+
+// What the page shows after Look up: the list as it would be added, and what
+// the site already holds for this artist and key.
+async function describe({ link, source, theme, themeNote }, root) {
+  const { formatArtistName } = await import(pathToFileURL(join(DEFAULT_ROOT, 'SongListFactory.js')).href);
+  const data = JSON.parse(readFileSync(join(root, 'artist_data.json'), 'utf8'));
+  const artist = cleanName(source.artist);
+  const want = artist.toLowerCase();
+  const artistKey = artist ? Object.keys(data).find(k => k.toLowerCase() === want || formatArtistName(k).toLowerCase() === want || k.toLowerCase() === makeKey(artist)) : undefined;
+  let key = link.type === 'artist' ? null : makeKey(source.name);
+  // Keys are shared by every artist on the site: suggest one that is free
+  const usedBy = key && Object.keys(data).find(k => k !== artistKey && Object.hasOwn(data[k].songs ?? {}, key));
+  if (usedBy) key = `${key}_${artistKey || makeKey(artist) || 'list'}`;
+  const { songs, repeats } = buildSongList(source.tracks);
+  const ms = new Map(source.tracks.map(t => [cleanName(t.title), t.ms]));
+  return {
+    type: link.type,
+    name: cleanName(source.name),
+    artist,
+    // Spotify names "A, B" for a shared album: the page asks which one
+    artistUnclear: link.type === 'album' && artist.includes(', '),
+    artistKnown: Boolean(artistKey),
+    key,
+    keyTaken: Boolean(artistKey && key && Object.hasOwn(data[artistKey].songs ?? {}, key)),
+    keyUsedBy: usedBy ? formatArtistName(usedBy) : null,
+    songs: songs.map(title => ({ title, ms: ms.get(title) ?? null })),
+    repeats,
+    cutShort: source.type === 'playlist' && source.tracks.length >= 100,
+    theme,
+    themeNote,
+    artists: Object.keys(data).map(k => formatArtistName(k))
+  };
+}
+
+// The add script's messages name its command-line options; the page has
+// fields for them instead.
+export function forPage(message) {
+  return message
+    .replace(/Use --replace to overwrite it, or --key to pick another key\./, 'Tick "Overwrite" under More options, or change the key there.')
+    .replace(/Pick another key with --key, such as --key (\S+?)\./, 'Change the key under More options, for example to $1.')
+    .replace(/Pick another key with --key\./, 'Change the key under More options.')
+    .replace(/,? for example --key \w+/, '')
+    .replace(/Name it with --key; lists:/, 'Set the key under More options to one of:')
+    .replace(/ with --artist "Name"/, ' in the Artist box')
+    .replace(/Give the list a name with --name "Name"\./, 'Type a name for the list.');
+}
+
+// The server. fetchHtml and fetchImage are swapped out in tests.
+export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage } = {}) {
+  const looked = new Map(); // "album/<id>" -> readLink result, so Add needs no second fetch
+
+  async function lookup(text) {
+    const r = await readLink(text, { fetchHtml, fetchImage });
+    looked.set(`${r.link.type}/${r.link.id}`, r);
+    return r;
+  }
+
+  async function handleApi(path, body) {
+    if (typeof body?.link !== 'string') throw new Error('No link given.');
+    if (path === '/api/lookup') return describe(await lookup(body.link), root);
+    if (path === '/api/add') {
+      const link = parseSpotifyLink(body.link);
+      const read = (link && looked.get(`${link.type}/${link.id}`)) || await lookup(body.link);
+      const str = v => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+      const opts = {
+        artist: str(body.artist),
+        name: str(body.name),
+        key: str(body.key),
+        skip: Array.isArray(body.skip) ? body.skip.filter(s => typeof s === 'string') : [],
+        replace: body.replace === true,
+        themeOnly: body.themeOnly === true
+      };
+      const result = await addFromSource({ ...read, opts, root });
+      // The next Look up of this link reads Spotify again
+      looked.delete(`${read.link.type}/${read.link.id}`);
+      return result;
+    }
+    return null;
+  }
+
+  return createServer(async (req, res) => {
+    const send = (status, type, body) => {
+      res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      res.end(body);
+    };
+    const json = (status, obj) => send(status, 'application/json; charset=utf-8', JSON.stringify(obj));
+    try {
+      // Only this computer, by name: a web page elsewhere that points its own
+      // name at 127.0.0.1 is turned away here.
+      const port = req.socket.localPort;
+      const host = req.headers.host ?? '';
+      if (host !== `localhost:${port}` && host !== `127.0.0.1:${port}`) return send(403, 'text/plain', 'Open this page as localhost.');
+      const path = decodeURIComponent(new URL(req.url, `http://${host}`).pathname);
+
+      if (path.startsWith('/api/')) {
+        // Other sites can't send JSON here without asking first, and this
+        // server never says yes, so only this page can add a list.
+        if (req.method !== 'POST') return json(405, { error: 'Use POST.' });
+        if (!(req.headers['content-type'] ?? '').startsWith('application/json')) return json(415, { error: 'Send JSON.' });
+        const origin = req.headers.origin;
+        if (origin && origin !== `http://${host}`) return json(403, { error: 'Only the add page can do this.' });
+        let size = 0;
+        const chunks = [];
+        for await (const c of req) {
+          size += c.length;
+          if (size > MAX_BODY) return json(413, { error: 'Too much data.' });
+          chunks.push(c);
+        }
+        let body;
+        try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+        catch { return json(400, { error: 'That was not JSON.' }); }
+        try {
+          const out = await handleApi(path, body);
+          return out ? json(200, out) : json(404, { error: 'No such action.' });
+        } catch (e) {
+          return json(400, { error: forPage(e.message) });
+        }
+      }
+
+      if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Use GET.');
+      if (path === '/add' || path === '/add/') return send(200, TYPES['.html'], await readFile(PAGE));
+      // The site itself, from this folder. No hidden files (.git, .env).
+      const rel = path === '/' ? 'index.html' : path.slice(1);
+      if (rel.split('/').some(part => part.startsWith('.') || part === 'node_modules')) return send(404, 'text/plain', 'Not found');
+      const file = resolve(root, rel);
+      if (!file.startsWith(resolve(root) + sep)) return send(404, 'text/plain', 'Not found');
+      const st = await stat(file).catch(() => null);
+      if (!st?.isFile()) return send(404, 'text/plain', 'Not found');
+      return send(200, TYPES[extname(file)] || 'application/octet-stream', await readFile(file));
+    } catch (e) {
+      if (!res.headersSent) send(500, 'text/plain', String(e.message));
+    }
+  });
+}
+
+// Tries the port, then the next few, in case one is in use.
+async function listen(server, port) {
+  for (let p = port; p < port + 10; p++) {
+    const ok = await new Promise(done => {
+      server.once('error', () => done(false));
+      server.listen(p, '127.0.0.1', () => done(true));
+    });
+    if (ok) return p;
+  }
+  throw new Error(`Ports ${port} to ${port + 9} are all in use.`);
+}
+
+function openBrowser(url) {
+  const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
+    : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+}
+
+async function run(argv) {
+  const at = argv.indexOf('--port');
+  const port = at >= 0 ? Number(argv[at + 1]) : 8017;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('--port needs a number.');
+  const server = createAddServer();
+  const used = await listen(server, port);
+  const url = `http://localhost:${used}/add`;
+  console.log(`Add page: ${url}`);
+  console.log('Leave this window open while you use it. Close it (or press Ctrl+C) to stop.');
+  if (argv.includes('--open')) openBrowser(url);
+}
+
+// Run only when started directly. Real paths, compared without case on
+// Windows, as in add-list.mjs.
+function isMain() {
+  if (!process.argv[1]) return false;
+  try {
+    const norm = p => {
+      const r = realpathSync(p);
+      return process.platform === 'win32' ? r.toLowerCase() : r;
+    };
+    return norm(fileURLToPath(import.meta.url)) === norm(resolve(process.argv[1]));
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) {
+  run(process.argv.slice(2)).catch(e => { console.error(`Error: ${e.message}`); process.exit(1); });
+}

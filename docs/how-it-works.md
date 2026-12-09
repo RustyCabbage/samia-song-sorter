@@ -20,6 +20,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | `sorter/FixMistakes.js` | Fixing mistakes after a sort: the answers behind a pair, the fewest answers to drop, and the redo question estimate |
 | `GraphUtils.js` | The shared pair keys the sorter uses for known answers, and transitive closure and reduction over decisions, used for clean exports and imports |
 | `scripts/add-list.mjs` | Adds an album or playlist to `artist_data.json` from a Spotify link or a tracklist, and sets themes from Spotify images (`npm run add`) |
+| `scripts/add-server.mjs`, `scripts/add-page.html`, `add-list.bat` | The local add page: the same adding from a page with a paste box, on this computer only (see Adding lists) |
 | `scripts/cover-theme.mjs`, `scripts/jpeg-thumb.mjs` | Turn a cover JPEG into a theme (see Themes below). The JPEG reader is written for this repo so there is no image dependency |
 | `ImportExportManager.js` | The copy and import controls and the import dialog |
 | `SavedSort.js` | Keeps a sort in progress in `localStorage` (see Saved sorts below). No DOM, so tests run it in Node |
@@ -40,6 +41,14 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 - A new list gets its theme from its cover (see Themes). `--replace` replaces the theme too; `--theme-only` redoes only the theme of an existing list (`--key` names it when the key is not made from the album name). An artist link (`npm run add -- "<artist link>"`) sets the artist's theme from their photo and changes no songs. `--image` reads a saved JPEG instead of fetching the cover.
 - Artists with a hand-built discography list need the new songs added to it by hand; the script says so.
 - Embed pages show at most 100 songs of a playlist. If Spotify changes the page, or the page is cut off, the script stops with an error and `--file` still works.
+
+### The local add page
+
+`add-list.bat` (double-click on Windows) or `npm run add:page` starts `scripts/add-server.mjs` and opens `http://localhost:8017/add` (the next free port up to 8026 if that one is taken). The page does what `npm run add` does: Look up reads the link and shows the list in its cover colours, with the artist, the list name and the key to change and a box per song (songs under a minute start unticked). Add writes the files through the same code as the command (`addFromSource` in `scripts/add-list.mjs`), using the tracklist and cover read at Look up. "Only redo the colours" shows when the key is already taken and does what `--theme-only` does; an artist link sets the artist colours. When a list's key is already used by another artist, Look up suggests `<key>_<artist key>`. Error messages that name command-line options are reworded for the page.
+
+The same server serves this folder's copy of the site, so "Open it in the sorter" opens `/?list=<key>`. The site itself reads `?list=` on load and starts on that list (an unknown key is ignored), which works on the live site too.
+
+The server listens on 127.0.0.1 only and answers only requests whose Host is `localhost` or `127.0.0.1` on its port. The two actions (`/api/lookup`, `/api/add`) take JSON by POST only and refuse another Origin, so a web page elsewhere cannot add a list. Hidden files and files outside the folder are not served. The page is in the repo, so GitHub Pages serves a copy of it, but there it only says how to start it locally. `tests/add-server.test.mjs` and the browser test drive the server with Spotify's replies taken from `tests/fixtures`.
 
 ## Themes
 
@@ -126,6 +135,8 @@ A sort in progress is saved in the browser after each answer and each import, on
 - storage that fills up part-way: the sorting screen switches to the cannot-save note and back;
 - a keyboard-only run: answers keep the focus, Tab reaches the copy and import buttons, the dialog holds Tab and Escape gives the focus back;
 - a reload part-way through, Resume ranking (with Start Ranking hidden), and the right ranking at the end.
+- a link with `?list=` opens on that list;
+- the local add page at phone and desktop width on a copy of the repo: a bad link shows its error, Look up, unticking, Add, then "Open it in the sorter" shows the new list.
 
 Playwright (pinned in `package.json`) is the only development dependency; the site still loads nothing from it. CI installs it with `npm ci` and `npx playwright install --with-deps chromium`. On a machine without Playwright or its Chromium, `npm run check` prints `skip` for this step and says which is missing; in CI that is a failure. The check also looks for Playwright on `NODE_PATH` and beside Node, where a cloud session has it. The test picks the first list of 8 to 14 songs, so no list is named in it. `npm run test:page` runs this file alone.
 

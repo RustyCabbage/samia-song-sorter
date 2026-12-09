@@ -411,15 +411,22 @@ export async function main(argv, log = console.log) {
     catch (e) { fetchNote = `Could not fetch the cover (${e.message}). `; }
   }
   const covered = coverTheme(source, imageBytes, link);
-  const theme = covered.theme;
-  const themeNote = fetchNote + covered.note;
+  await addFromSource({ source, link, theme: covered.theme, themeNote: fetchNote + covered.note, opts, root, log });
+  return 0;
+}
 
+// Everything after reading the input: checks the names, builds the song list,
+// prints what it found and writes the files (unless opts.dryRun). Used by the
+// command line and by the local add page (scripts/add-server.mjs). Returns
+// what was done; throws with a message fit to show as it is.
+export async function addFromSource({ source, link, theme, themeNote, opts, root = DEFAULT_ROOT, log = () => {} }) {
   // Name formatting comes from this repo's own factory. Importing the --root copy
   // here would cache its artist_data.json before the write.
   const { formatArtistName, formatAlbumName } = await import(pathToFileURL(join(DEFAULT_ROOT, 'SongListFactory.js')).href);
   const dataPath = join(root, 'artist_data.json');
 
   if (link?.type === 'artist' || opts.themeOnly) {
+    if (!link) throw new Error('--theme-only needs a Spotify link.');
     const forArtist = link.type === 'artist';
     const artistName = (opts.artist || source.artist || '').trim();
     if (!artistName) throw new Error('Say which artist this is for with --artist "Name".');
@@ -429,14 +436,15 @@ export async function main(argv, log = console.log) {
       ? `${artistName}: colours from the artist photo, used by the discography list and lists without a cover.`
       : `${artistName}, ${key}: colours from the cover.`);
     log(themeNote);
+    const result = { kind: forArtist ? 'artist-theme' : 'list-theme', artist: artistName, artistKey: plan.artistKey, key, theme, notes: [themeNote], written: false };
     if (opts.dryRun) {
       log(JSON.stringify(theme, null, 2));
       log('Dry run: nothing written.');
-      return 0;
+      return result;
     }
     writeFileSync(dataPath, plan.dataText);
     log('Written. Run `npm run check`, then look at it with `python3 -m http.server`.');
-    return 0;
+    return { ...result, written: true };
   }
 
   const artist = checkName(cleanName(opts.artist || source.artist), 'The artist name');
@@ -447,7 +455,7 @@ export async function main(argv, log = console.log) {
   if (!artist) throw new Error('Say which artist this list goes under with --artist "Name".');
   if (!name) throw new Error('Give the list a name with --name "Name".');
 
-  const { songs, repeats, skipped, unmatched } = buildSongList(source.tracks, opts.skip);
+  const { songs, repeats, skipped, unmatched } = buildSongList(source.tracks, opts.skip || []);
   if (songs.length < 2) throw new Error(`Only ${songs.length} song(s) found; a list needs at least 2.`);
 
   const factoryPath = join(root, 'SongListFactory.js');
@@ -461,23 +469,28 @@ export async function main(argv, log = console.log) {
   log(`${name} by ${artist}: ${songs.length} songs (key ${plan.artistKey}.${plan.key})`);
   const byTitle = new Map(source.tracks.map(t => [cleanName(t.title), t.ms]));
   songs.forEach((s, i) => log(`  ${String(i + 1).padStart(2)}. ${s}${byTitle.get(s) != null ? `  ${fmtTime(byTitle.get(s))}` : ''}`));
+  const notes = [];
   const short = songs.filter(s => byTitle.get(s) != null && byTitle.get(s) < 60000);
   if (short.length) log(`Under a minute: ${short.map(s => `"${s}"`).join(', ')}. Leave out with --skip if these are intros or interludes.`);
   if (skipped.length) log(`Left out: ${skipped.join(', ')}`);
-  if (unmatched.length) log(`No song matched --skip ${unmatched.map(s => `"${s}"`).join(', ')}`);
-  if (repeats.length) log(`Left out repeats: ${repeats.join(', ')}`);
-  if (source.type === 'playlist' && source.tracks.length >= 100) log('Spotify only shows the first 100 songs of a playlist, so the list may be cut short.');
+  if (unmatched.length) { const n = `No song matched --skip ${unmatched.map(s => `"${s}"`).join(', ')}`; log(n); notes.push(n); }
+  if (repeats.length) { const n = `Left out repeats: ${repeats.join(', ')}`; log(n); notes.push(n); }
+  if (source.type === 'playlist' && source.tracks.length >= 100) {
+    const n = 'Spotify only shows the first 100 songs of a playlist, so the list may be cut short.';
+    log(n); notes.push(n);
+  }
   log(themeNote);
   for (const n of plan.notes) log(n);
+  const result = { kind: 'list', artist, name, artistKey: plan.artistKey, key: plan.key, songs, skipped, theme, notes: [...notes, themeNote, ...plan.notes], written: false };
 
   if (opts.dryRun) {
     log('Dry run: nothing written.');
-    return 0;
+    return result;
   }
   writeFileSync(dataPath, plan.dataText);
   writeFileSync(factoryPath, plan.factoryText);
   log('Written. Run `npm run check`, then look at it with `python3 -m http.server`.');
-  return 0;
+  return { ...result, written: true };
 }
 
 // Run only when started directly, not when a test imports this file. Real

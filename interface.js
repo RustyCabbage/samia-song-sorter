@@ -1039,6 +1039,17 @@ function initializeApp() {
     state.currentSongList = list;
   }
 
+  // A link that names a list (index.html?list=honey, as the local add page
+  // opens) starts on that list
+  const askedId = new URLSearchParams(window.location.search).get('list');
+  const asked = askedId && songListRepo.getAllLists().some(l => l.id === askedId) ? songListRepo.getList(askedId) : null;
+  if (asked) {
+    DOM.artistSelector.value = asked.artist;
+    state.currentArtist = asked.artist;
+    DOM.listSelector.value = asked.id;
+    state.currentSongList = asked;
+  }
+
   showSaveState(savingWorks);
 
   setupEventListeners();

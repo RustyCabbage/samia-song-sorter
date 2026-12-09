@@ -253,6 +253,31 @@ test('a sort left part-way comes back after a reload and ends in the right ranki
   await context.close();
 });
 
+test('a link with ?list= opens on that list; an unknown list is ignored', async () => {
+  const context = await browser.newContext({ viewport: PHONE });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  // The last list of the last artist, so it is not the one shown anyway
+  const want = await page.evaluate(async () => {
+    const { songListRepo } = await import('./SongListFactory.js');
+    const artist = songListRepo.getAllArtists().at(-1);
+    return { artist, id: songListRepo.getListsByArtist(artist).at(-1).id, first: songListRepo.getAllArtists()[0] };
+  });
+  assert.notEqual(want.artist, want.first);
+  await page.goto(`${url}?list=${encodeURIComponent(want.id)}`);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  assert.equal(await page.locator('#artistSelector').inputValue(), want.artist);
+  assert.equal(await page.locator('#listSelector').inputValue(), want.id);
+  await page.goto(`${url}?list=no_such_list`);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  assert.equal(await page.locator('#artistSelector').inputValue(), want.first);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 // The two big buttons still show the answered question until the next frame;
 // a second click then must not answer a question that was never shown
 test('one-question mode: two clicks in the same frame answer one question', async () => {
@@ -562,3 +587,67 @@ test('answer numbers in the decision history stay on one line', async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// The local add page (scripts/add-server.mjs) on a copy of this folder, with
+// Spotify's replies taken from tests/fixtures.
+for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
+  test(`add page: look up, untick, add, then open the new list in the sorter (${name})`, async () => {
+    const { createAddServer } = await import('../../scripts/add-server.mjs');
+    const { cpSync, mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const dir = mkdtempSync(join(tmpdir(), 'add-page-'));
+    cpSync(ROOT, dir, { recursive: true, filter: src => !/[\\/](\.git|node_modules|tests|reports)$/.test(src) });
+    const fixture = readFileSync(join(ROOT, 'tests/fixtures/spotify-embed-album.html'), 'utf8')
+      .replace(/"subtitle":"Samia"/g, '"subtitle":"Phoebe Bridgers"');
+    const addServer = createAddServer({ root: dir, fetchHtml: async () => fixture, fetchImage: async () => { throw new Error('offline'); } });
+    await new Promise(r => addServer.listen(0, '127.0.0.1', r));
+    const base = `http://localhost:${addServer.address().port}`;
+    const context = await browser.newContext({ viewport });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    try {
+      await page.goto(`${base}/add`);
+      await page.fill('#link', 'https://open.spotify.com/track/37mwvUCrctINwVYeayXa7h');
+      await page.click('#lookupButton');
+      await page.waitForSelector('#errorBox:not([hidden])');
+      assert.match(await page.locator('#errorText').textContent(), /track links only show one song/);
+
+      await page.fill('#link', 'https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h');
+      await page.press('#link', 'Enter');
+      await page.waitForSelector('#preview:not([hidden])');
+      assert.equal(await page.locator('#errorBox').isHidden(), true);
+      assert.equal(await page.locator('#listTitle').textContent(), 'Bloodless');
+      assert.equal(await page.locator('#artist').inputValue(), 'Phoebe Bridgers');
+      assert.equal(await page.locator('#songs li').count(), 13);
+      // The 15-second intro starts unticked
+      assert.equal(await page.locator('#songs li').first().locator('input').isChecked(), false);
+      assert.equal(await page.locator('#addButton').textContent(), 'Add 12 songs');
+      await page.locator('#songs li').nth(1).locator('label').click();
+      assert.equal(await page.locator('#addButton').textContent(), 'Add 11 songs');
+      await page.fill('#name', 'Bloodless (Phoebe)');
+      assert.equal(await sideScroll(page), 0, 'add page scrolls sideways');
+      await page.screenshot({ path: join(tmpdir(), `add-page-preview-${name}.png`), fullPage: true });
+
+      await page.click('#addButton');
+      await page.waitForSelector('#done:not([hidden])');
+      assert.equal(await page.locator('#doneTitle').textContent(), 'Added Bloodless (Phoebe) by Phoebe Bridgers, 11 songs.');
+      await page.screenshot({ path: join(tmpdir(), `add-page-done-${name}.png`), fullPage: true });
+      const data = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8'));
+      // Samia has "bloodless" already, so the page picked a free key
+      assert.equal(data.phoebe_bridgers.songs.bloodless_phoebe_bridgers.length, 11);
+
+      const [sorter] = await Promise.all([context.waitForEvent('page'), page.click('#openSorter')]);
+      sorter.on('pageerror', e => errors.push(e.message));
+      await sorter.waitForSelector('#listSelector option', { state: 'attached' });
+      assert.equal(await sorter.locator('#artistSelector').inputValue(), 'Phoebe Bridgers');
+      assert.equal(await sorter.locator('#listSelector').inputValue(), 'bloodless_phoebe_bridgers');
+      assert.equal(await sorter.locator('#listSelector option:checked').textContent(), 'Bloodless (Phoebe)');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+      addServer.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
