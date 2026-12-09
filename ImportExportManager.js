@@ -29,7 +29,7 @@ export class DecisionExporter {
       notificationManager.showNotification(successMessage, true);
     } catch (err) {
       console.error('Failed to copy text:', err);
-      notificationManager.showNotification("Copy failed. Please try again.", false);
+      notificationManager.showNotification("Copy failed. Try again.", false);
     }
   }
 
@@ -38,7 +38,7 @@ export class DecisionExporter {
     const names = DOM.resultList.querySelectorAll('.rank-song .name');
     const songs = Array.from(names, (el, i) => `${i + 1}. ${el.textContent}`);
     const textToCopy = `My ${currentSongList.name} Song Ranking:\n\n${songs.join('\n')}`;
-    this.copyToClipboard(textToCopy, "Ranking copied to clipboard!");
+    this.copyToClipboard(textToCopy, "Ranking copied.");
   }
 
   exportDecisions(currentSongList, isPartial) {
@@ -48,7 +48,7 @@ export class DecisionExporter {
       : `My ${currentSongList.name} Decision History`;
     const textToCopy = `${historyTitle}:\n\n${decisionsText.join('\n')}`;
 
-    const successMessage = `${decisionsText.length} ${isPartial ? 'Preferences' : 'History entries'} copied to clipboard!`;
+    const successMessage = `${decisionsText.length} ${isPartial ? 'preferences' : 'entries'} copied.`;
     this.copyToClipboard(textToCopy, successMessage);
   }
 }

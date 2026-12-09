@@ -323,8 +323,8 @@ function saveNow() {
 // stop and finish later only when they are
 function showSaveState(works) {
   DOM.saveNote.textContent = works
-    ? 'Each answer is saved in this browser, so you can close the tab and come back.'
-    : "This browser isn't letting the page save, so refreshing will lose your answers.";
+    ? 'Saved in this browser. Safe to close the tab.'
+    : "Can't save in this browser. Refreshing loses your answers.";
   DOM.leaveButton.hidden = !works;
 }
 
@@ -355,11 +355,11 @@ function updateResumeBox() {
   const name = document.createElement('i');
   name.textContent = list.name;
   DOM.resumeDetail.replaceChildren(name,
-    `: ${answerText} so far, about ${saved.percent}% done. Last answer ${savedTimeFormat.format(new Date(saved.savedAt))}. ` +
-    'It keeps the song order and sort type it started with.');
-  DOM.startOverButton.textContent = imported > 0 || answers !== 1
-    ? `Start over (clears ${imported > 0 ? 'all of those' : `those ${answers} answers`})`
-    : 'Start over (clears that answer)';
+    `: ${answerText}, about ${saved.percent}% done. Last answer ${savedTimeFormat.format(new Date(saved.savedAt))}. ` +
+    'Keeps its song order and sort type.');
+  DOM.startOverButton.textContent = imported > 0
+    ? 'Start over (clears all)'
+    : `Start over (clears ${plural(answers, 'answer')})`;
 }
 
 function resumeSort() {
@@ -537,10 +537,10 @@ function renderOpenQuestions(shown, openCount) {
   const waiting = openCount - shown.length;
   let note;
   if (shown.length === 1) {
-    note = waiting > 0 ? `1 question shown. ${waiting} more waiting.` : 'Your answer here decides the next question.';
+    note = waiting > 0 ? `${waiting} more waiting.` : 'Next question depends on this one.';
   } else {
-    note = `These ${shown.length} don't depend on each other. Answer in any order.`;
-    if (waiting > 0) note += ` ${waiting} more ${waiting === 1 ? 'is' : 'are'} waiting.`;
+    note = 'Any order.';
+    if (waiting > 0) note += ` ${waiting} more waiting.`;
   }
   DOM.batchNote.textContent = note;
 }
@@ -571,7 +571,7 @@ function answerFromList(e) {
 
 function startSortingProcess(saved = null) {
   if (!state.currentSongList) {
-    alert('Please select an artist and song list first.');
+    alert('Pick an artist and list first.');
     return;
   }
   const listId = state.currentSongList.id;
@@ -643,6 +643,8 @@ function showRanking(ranking) {
   updateRedoBar();
   showInterface("results");
 }
+
+const capitalize = (text) => text[0].toUpperCase() + text.slice(1);
 
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -764,7 +766,7 @@ function whyPanel(above, below) {
   intro.className = 'muted';
   intro.textContent = chain.length === 1
     ? `You ${chain[0].type === 'import' ? 'imported' : 'picked'} ${above} over ${below}:`
-    : `You never compared these two. ${above} ranks higher because of ${plural(chain.length, 'answer')}:`;
+    : `Never compared directly. Follows from ${plural(chain.length, 'answer')}:`;
 
   const list = document.createElement('ul');
   list.className = 'chain';
@@ -788,15 +790,15 @@ function whyPanel(above, below) {
   const othersNote = document.createElement('p');
   othersNote.className = 'muted';
   othersNote.hidden = !others;
-  othersNote.textContent = `Other answers also put ${above} above ${below}, so redoing these alone may not move it. ` +
-    'Choosing between the two below drops every answer needed.';
+  othersNote.textContent = `Other answers also put ${above} above ${below}, so this redo may not move it. ` +
+    'Picking below drops all that is needed.';
 
   const actions = document.createElement('div');
   actions.className = 'actions';
   const redoButton = document.createElement('button');
   redoButton.type = 'button';
   redoButton.className = 'button small-button why-redo';
-  redoButton.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'answer')}` : 'Tick an answer to redo it';
+  redoButton.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'answer')}` : 'Tick answers to redo';
   redoButton.disabled = fix.marked.size === 0;
   const cancel = document.createElement('button');
   cancel.type = 'button';
@@ -809,7 +811,7 @@ function whyPanel(above, below) {
 
   const or = document.createElement('p');
   or.className = 'muted';
-  or.textContent = 'Not sure which answer was wrong? Choose between the two:';
+  or.textContent = 'Not sure which? Pick again:';
   const pair = document.createElement('div');
   pair.className = 'pair-row';
   const pickButton = (song) => {
@@ -867,7 +869,7 @@ function updateWhyPanel() {
   if (!panel) return;
   const button = panel.querySelector('.why-redo');
   button.disabled = fix.marked.size === 0;
-  button.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'answer')}` : 'Tick an answer to redo it';
+  button.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'answer')}` : 'Tick answers to redo';
   // Picking now drops the ticked answers too, so its count changes
   estimateChoice(fix.target, fix.moving, panel.querySelector('.pick-cost'));
 }
@@ -922,12 +924,12 @@ async function updateRedoBar() {
   }
   DOM.redoCount.textContent = `${plural(marked.length, 'answer')} marked wrong`;
   const token = ++fix.estimate;
-  DOM.redoCost.textContent = 'Working out how many questions...';
+  DOM.redoCost.textContent = 'Counting questions...';
   const result = await estimate(marked);
   if (token !== fix.estimate) return;
   const text = result.max === 0
-    ? 'Your other answers already settle these, so no questions are needed.'
-    : `Redo asks ${questionsText(result)}.`;
+    ? 'No questions needed.'
+    : `${capitalize(questionsText(result))}.`;
   DOM.redoCost.textContent = text;
   const cost = DOM.resultList.querySelector('.redo-cost');
   if (cost) cost.textContent = `Drops ${marked.map(nameOf).join(', ')}. ${text}`;
@@ -940,9 +942,9 @@ async function estimateChoice(above, below, target) {
   const added = {comparison: lastNumber() + 1, chosen: below, rejected: above, type: 'decision'};
   const result = await estimate(all, [added]);
   if (!target.isConnected || target.dataset.token !== token) return;
-  const dropped = all.length === 1 ? `answer ${nameOf(all[0])}` : `${all.length} answers (${all.map(nameOf).join(', ')})`;
+  const dropped = all.map(nameOf).join(', ');
   target.textContent = `Picking ${below} drops ${dropped}` +
-    (result.max === 0 ? '. No other questions are needed.' : `, then asks ${questionsText(result)}.`);
+    (result.max === 0 ? '. No other questions.' : `, then ${questionsText(result)}.`);
 }
 
 // "Choose between the two": the person now prefers `below`. Drop the fewest
@@ -977,7 +979,7 @@ function redo(drop, added = null) {
   DOM.pairList.replaceChildren();
   DOM.leaveButton.hidden = true;
   const saveNote = DOM.saveNote.textContent;
-  DOM.saveNote.textContent = 'Fixing answers is not saved, so finish before closing the tab.';
+  DOM.saveNote.textContent = "Fixes aren't saved. Finish before closing the tab.";
   const view = {showAll: state.listView, maxShown: LIST_VIEW_MAX, onQueueChange: renderOpenQuestions};
   songSorterFactory.redoSorting(kept, numberFrom, view).then(ranking => {
     DOM.leaveButton.hidden = !savingWorks;
