@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a list</title>
+<!-- The local add page. scripts/add-server.mjs serves it at /add; opened any
+     other way (or on the live site) it says how to start it. -->
+<style>
+:root {
+  --bg: #292929; --text: #EEEEEE; --btn: #949A9B; --btn-text: #050505;
+  --card: color-mix(in srgb, var(--text) 8%, var(--bg));
+  --muted: color-mix(in srgb, var(--text) 68%, var(--bg));
+  --line: color-mix(in srgb, var(--text) 14%, transparent);
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Georgia, 'Times New Roman', serif; background: var(--bg); color: var(--text); transition: background-color .5s, color .5s; }
+main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 1.6em; margin: .2em 0; }
+.sub { color: var(--muted); margin: 0 0 1.2em; font-size: .95em; }
+.card { background: var(--card); border-radius: 14px; padding: 16px; margin: 14px 0; }
+.card[hidden], [hidden] { display: none !important; }
+label, .label { display: block; font-size: .85em; color: var(--muted); margin: .6em 0 .25em; }
+input[type=text] { width: 100%; padding: .65em .8em; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); background: var(--bg); color: var(--text); font: inherit; min-width: 0; }
+input::placeholder { color: var(--muted); opacity: 1; }
+input[type=checkbox] { width: 1.15em; height: 1.15em; accent-color: var(--btn); flex: none; }
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; }
+button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; padding: .65em 1.3em; background: var(--btn); color: var(--btn-text); cursor: pointer; }
+button.ghost { background: transparent; color: var(--text); border: 1px solid color-mix(in srgb, var(--text) 40%, transparent); }
+button:disabled { opacity: .5; cursor: default; }
+.head { display: flex; gap: 14px; align-items: center; }
+.swatches { display: flex; gap: 4px; flex: none; }
+.swatches span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #0004; }
+.head h2 { margin: 0; font-size: 1.25em; overflow-wrap: anywhere; }
+.head p { margin: 2px 0 0; color: var(--muted); font-size: .9em; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+@media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }
+ol { list-style: none; padding: 0; margin: .4em 0 0; }
+li label { display: flex; align-items: center; gap: 10px; padding: .45em .2em; margin: 0; border-top: 1px solid var(--line); color: var(--text); font-size: 1em; cursor: pointer; }
+li .n { width: 1.6em; color: var(--muted); text-align: right; font-size: .85em; flex: none; }
+li .t { flex: 1; overflow-wrap: anywhere; }
+li .d { color: var(--muted); font-size: .85em; flex: none; }
+li.off .t { text-decoration: line-through; color: var(--muted); }
+.tag { font-size: .72em; padding: .15em .5em; border-radius: 999px; background: color-mix(in srgb, var(--text) 18%, transparent); flex: none; white-space: nowrap; }
+.note { font-size: .88em; color: var(--muted); margin: .5em 0; }
+.notes { padding-left: 1.2em; margin: .5em 0; font-size: .88em; color: var(--muted); }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+details summary { cursor: pointer; color: var(--muted); font-size: .9em; margin-top: .8em; }
+.check { display: flex; gap: 8px; align-items: center; color: var(--text); font-size: .95em; }
+.done { border: 1px solid color-mix(in srgb, var(--text) 35%, transparent); }
+.done h2 { margin: 0 0 .3em; font-size: 1.15em; }
+.error { border: 1px solid #E0787C; }
+.error p { margin: 0; }
+.step { font-size: .75em; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 -4px; }
+a.button { display: inline-flex; align-items: center; line-height: normal; font-size: 1em; text-decoration: none; font-weight: 700; border-radius: 999px; padding: .65em 1.3em; background: var(--btn); color: var(--btn-text); }
+code { font-size: .95em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Add a list</h1>
+  <p class="sub">Paste a Spotify album, playlist or artist link. This page runs on your computer only; close the black window to stop it.</p>
+
+  <div class="card" id="offline" hidden>
+    <p>This page only works on your own computer. In the repo folder, double-click <code>add-list.bat</code> (or run <code>npm run add:page</code>), and it opens here.</p>
+  </div>
+
+  <form class="card" id="lookupForm">
+    <label for="link">Spotify link</label>
+    <div class="row">
+      <input id="link" type="text" autocomplete="off" spellcheck="false" placeholder="https://open.spotify.com/album/...">
+      <button id="lookupButton" type="submit">Look up</button>
+    </div>
+  </form>
+
+  <div class="card error" id="errorBox" role="alert" hidden><p id="errorText"></p></div>
+
+  <p class="step" id="checkStep" hidden>Check it</p>
+  <form class="card" id="preview" hidden>
+    <div class="head">
+      <div class="swatches" id="swatches"></div>
+      <div><h2 id="listTitle"></h2><p id="listMeta"></p></div>
+    </div>
+    <div id="listFields">
+      <div class="grid">
+        <div><label for="artist">Artist</label><input id="artist" type="text" list="knownArtists" autocomplete="off"></div>
+        <div><label for="name">Name on the site</label><input id="name" type="text" autocomplete="off"></div>
+      </div>
+      <datalist id="knownArtists"></datalist>
+      <p class="note" id="artistNote" hidden></p>
+      <span class="label" id="songsLabel" style="margin-top:1em">Songs (untick to leave one out)</span>
+      <ol id="songs" aria-labelledby="songsLabel"></ol>
+      <ul class="notes" id="lookupNotes"></ul>
+      <details id="more">
+        <summary>More options</summary>
+        <label for="key">Key in artist_data.json</label>
+        <input id="key" type="text" autocomplete="off" spellcheck="false">
+        <label class="check"><input id="replace" type="checkbox"> Overwrite the list if this key already exists</label>
+        <p class="note" id="keyNote" hidden></p>
+      </details>
+    </div>
+    <p class="note" id="artistPhotoNote" hidden>Artist links only set the artist's colours. These are used by the discography list and by lists without a cover.</p>
+    <div class="actions">
+      <button id="addButton" type="submit">Add</button>
+      <button id="themeButton" type="button" class="ghost">Only redo the colours</button>
+    </div>
+  </form>
+
+  <p class="step" id="doneStep" hidden>Done</p>
+  <div class="card done" id="done" hidden>
+    <h2 id="doneTitle"></h2>
+    <p class="note" id="doneSaved"></p>
+    <ul class="notes" id="doneNotes"></ul>
+    <div class="actions">
+      <a class="button" id="openSorter" target="_blank" rel="noopener">Open it in the sorter</a>
+      <button id="againButton" type="button" class="ghost">Add another</button>
+    </div>
+    <p class="note">The live site changes once you commit and push these files (or ask Claude to).</p>
+  </div>
+</main>
+<script type="module">
+// The site's own colour rules, so text reads on the page, cards and boxes
+import { pageColor, cardColours, mutedTextColor } from '../MeshColors.js';
+
+const $ = id => document.getElementById(id);
+const DEFAULT_THEME = { backgroundColor: '#292929', textColor: '#EEEEEE', buttonColor: '#949A9B', buttonTextColor: '#050505' };
+let found = null; // the last Look up answer
+let linkText = '';
+
+const local = ['localhost', '127.0.0.1'].includes(location.hostname) && location.protocol === 'http:';
+if (!local) {
+  $('offline').hidden = false;
+  $('lookupForm').hidden = true;
+}
+
+// The colours the page uses for a theme: the page and muted text as the
+// sorter makes them, and the card as the sorter's card over the plain page.
+function colours(theme) {
+  const out = { bg: theme.backgroundColor, text: theme.textColor, btn: theme.buttonColor, btnText: theme.buttonTextColor };
+  try {
+    out.bg = pageColor(theme);
+    out.card = cardColours(theme)[0];
+    out.muted = mutedTextColor(theme);
+  } catch {
+    // A theme without its mesh colours: no card tint, muted text as text
+    out.card = out.bg;
+    out.muted = out.text;
+  }
+  return out;
+}
+window.addPageColours = colours; // for the browser test
+
+function setTheme(t) {
+  const c = colours(t || DEFAULT_THEME);
+  const s = document.documentElement.style;
+  s.setProperty('--bg', c.bg);
+  s.setProperty('--card', c.card);
+  s.setProperty('--muted', c.muted);
+  s.setProperty('--text', c.text);
+  s.setProperty('--btn', c.btn);
+  s.setProperty('--btn-text', c.btnText);
+}
+setTheme(null);
+
+const fmtTime = ms => {
+  if (ms == null) return '';
+  const sec = Math.round(ms / 1000);
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+};
+
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  e.append(...kids);
+  return e;
+}
+
+async function api(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  let out;
+  try { out = await res.json(); } catch { throw new Error(`The add server answered ${res.status}. Is the black window still open?`); }
+  if (!res.ok) throw new Error(out.error || `The add server answered ${res.status}.`);
+  return out;
+}
+
+function showError(message) {
+  $('errorText').textContent = message;
+  $('errorBox').hidden = !message;
+}
+
+function busy(button, text) {
+  const old = button.textContent;
+  button.disabled = true;
+  button.textContent = text;
+  return () => { button.disabled = false; button.textContent = old; };
+}
+
+const ticked = () => [...$('songs').querySelectorAll('input')].filter(i => i.checked).length;
+function updateAddButton() {
+  if (!found) return;
+  if (found.type === 'artist') {
+    $('addButton').textContent = 'Set the artist colours';
+    $('addButton').disabled = !found.theme;
+    return;
+  }
+  const n = ticked();
+  $('addButton').textContent = `Add ${n} song${n === 1 ? '' : 's'}`;
+  $('addButton').disabled = n < 2;
+}
+
+function showPreview(r) {
+  found = r;
+  setTheme(r.theme);
+  $('swatches').replaceChildren(...(r.theme
+    ? [...new Set([r.theme.backgroundColor, r.theme.textColor, r.theme.buttonColor, ...(r.theme.meshColors || [])])].slice(0, 5).map(c => el('span', { style: `background:${c}`, title: c }))
+    : []));
+  $('listTitle').textContent = r.name || 'No name';
+  const kind = { album: 'album', playlist: 'playlist', artist: 'artist photo' }[r.type];
+  $('listMeta').textContent = [r.type === 'artist' ? null : r.artist, kind, r.type === 'artist' ? null : `${r.songs.length} songs`, r.themeNote].filter(Boolean).join(' · ');
+
+  const isArtist = r.type === 'artist';
+  $('listFields').hidden = isArtist;
+  $('artistPhotoNote').hidden = !isArtist;
+  // A list key can only be checked against Spotify's artist; playlists have none
+  $('themeButton').hidden = isArtist || !(r.keyTaken || r.type === 'playlist' || r.artistUnclear);
+
+  $('artist').value = r.artistUnclear ? '' : r.artist;
+  $('name').value = r.name;
+  // Left empty, the key is made from the name (and artist) at Add, as the command does
+  $('key').value = '';
+  $('key').placeholder = r.key ? `${r.key} (made from the name)` : '';
+  $('replace').checked = false;
+  $('knownArtists').replaceChildren(...r.artists.map(a => el('option', { value: a })));
+  const artistNote = r.artistUnclear ? `Spotify lists this album under "${r.artist}". Type which artist it goes under.`
+    : r.type === 'playlist' ? 'Playlists have no artist on Spotify. Type which artist this list goes under.'
+    : r.artistKnown ? '' : `${r.artist} is not on the site yet; adding this list adds them.`;
+  $('artistNote').textContent = artistNote;
+  $('artistNote').hidden = !artistNote;
+  $('keyNote').textContent = r.keyTaken ? `${r.artist} already has a list with the key "${r.key}". Tick overwrite to replace it, or change the key.`
+    : r.keyUsedBy ? `${r.keyUsedBy} already has a list called that, so this one gets the key "${r.key}".` : '';
+  $('keyNote').hidden = !$('keyNote').textContent;
+  $('more').open = r.keyTaken;
+
+  $('songs').replaceChildren(...r.songs.map((s, i) => {
+    const short = s.ms != null && s.ms < 60000;
+    const box = el('input', { type: 'checkbox', checked: !short, value: s.title });
+    const li = el('li', { className: short ? 'off' : '' },
+      el('label', {}, box, el('span', { className: 'n', textContent: i + 1 }), el('span', { className: 't', textContent: s.title }),
+        ...(short ? [el('span', { className: 'tag', textContent: 'under a minute' })] : []),
+        el('span', { className: 'd', textContent: fmtTime(s.ms) })));
+    box.addEventListener('change', () => { li.classList.toggle('off', !box.checked); updateAddButton(); });
+    return li;
+  }));
+  const notes = [];
+  if (r.repeats.length) notes.push(`Left out repeats: ${r.repeats.join(', ')}.`);
+  if (r.cutShort) notes.push('Spotify only shows the first 100 songs of a playlist, so the list may be cut short.');
+  $('lookupNotes').replaceChildren(...notes.map(n => el('li', { textContent: n })));
+  updateAddButton();
+
+  $('checkStep').hidden = false;
+  $('preview').hidden = false;
+  $('done').hidden = true;
+  $('doneStep').hidden = true;
+}
+
+$('lookupForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  linkText = $('link').value.trim();
+  if (!linkText) return;
+  showError('');
+  const done = busy($('lookupButton'), 'Looking up...');
+  try {
+    showPreview(await api('/api/lookup', { link: linkText }));
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    done();
+  }
+});
+
+async function add(themeOnly) {
+  showError('');
+  const skip = [...$('songs').querySelectorAll('input')].filter(i => !i.checked).map(i => i.value);
+  const button = themeOnly ? $('themeButton') : $('addButton');
+  const done = busy(button, themeOnly ? 'Saving...' : 'Adding...');
+  let r;
+  try {
+    r = await api('/api/add', {
+      link: linkText,
+      artist: $('artist').value,
+      name: $('name').value,
+      key: $('key').value,
+      skip,
+      replace: $('replace').checked,
+      themeOnly
+    });
+  } catch (err) {
+    showError(err.message);
+    done();
+    return;
+  }
+  done();
+  $('doneTitle').textContent = r.kind === 'list' ? `Added ${r.name} by ${r.artist}, ${r.songs.length} songs.`
+    : r.kind === 'list-theme' ? `New colours for ${r.key} (${r.artist}).`
+    : `New colours for ${r.artist}.`;
+  $('doneSaved').textContent = r.kind === 'list' ? 'Saved to artist_data.json and SongListFactory.js in this folder.' : 'Saved to artist_data.json in this folder.';
+  $('doneNotes').replaceChildren(...r.notes.filter(n => n && !/^Set the |^Colours taken from the cover\.$/.test(n)).map(n => el('li', { textContent: n })));
+  $('openSorter').href = r.key ? `/?list=${encodeURIComponent(r.key)}` : '/';
+  $('preview').hidden = true;
+  $('checkStep').hidden = true;
+  $('doneStep').hidden = false;
+  $('done').hidden = false;
+  $('done').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+$('preview').addEventListener('submit', e => { e.preventDefault(); add(found?.type === 'artist'); });
+$('themeButton').addEventListener('click', () => add(true));
+$('againButton').addEventListener('click', () => {
+  found = null;
+  $('done').hidden = true;
+  $('doneStep').hidden = true;
+  $('link').value = '';
+  setTheme(null);
+  $('link').focus();
+});
+</script>
+</body>
+</html>
