@@ -133,7 +133,7 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
         await answer(page, truth, 6);
         assert.equal(await sideScroll(page), 0, 'sorting screen scrolls sideways');
         const percent = await page.locator('#progress').textContent();
-        assert.match(percent, /^Progress: \d+% sorted$/);
+        assert.match(percent, /^\d+% sorted$/);
         assert.equal(Number(await page.locator('#progressBar').getAttribute('value')), Number(percent.match(/\d+/)[0]));
         await answer(page, truth);
         assert.deepEqual(await ranking(page), truth);
@@ -242,7 +242,7 @@ test('a sort left part-way comes back after a reload and ends in the right ranki
   await page.reload();
   await page.waitForSelector('#resumeBox:not([hidden])');
   assert.equal(await page.locator('#listSelector').inputValue(), listId);
-  assert.equal(await page.locator('#startButton').isHidden(), true, 'Start Ranking shows beside the resume box');
+  assert.equal(await page.locator('#startButton').isHidden(), true, 'Start shows beside the resume box');
   await page.click('#resumeButton');
   await page.waitForFunction(() => /^[1-9]\d* done/.test(document.getElementById('comparison').textContent));
   await answer(page, truth);
@@ -285,7 +285,7 @@ test('the sorting screen says when saving stops working, and when it works again
   const note = () => page.locator('#saveNote').textContent();
   await page.click('#startButton');
   await answer(page, truth, 2);
-  assert.match(await note(), /^Each answer is saved/);
+  assert.match(await note(), /^Saved in this browser/);
   assert.equal(await page.locator('#leaveButton').isHidden(), false);
 
   await page.evaluate(() => {
@@ -297,12 +297,12 @@ test('the sorting screen says when saving stops working, and when it works again
     };
   });
   await answer(page, truth, 1);
-  await page.waitForFunction(() => document.getElementById('saveNote').textContent.startsWith("This browser isn't letting the page save"));
+  await page.waitForFunction(() => document.getElementById('saveNote').textContent.startsWith("Can't save in this browser"));
   assert.equal(await page.locator('#leaveButton').isHidden(), true);
 
   await page.evaluate(() => { window.__storageFull = false; });
   await answer(page, truth, 1);
-  await page.waitForFunction(() => document.getElementById('saveNote').textContent.startsWith('Each answer is saved'));
+  await page.waitForFunction(() => document.getElementById('saveNote').textContent.startsWith('Saved in this browser'));
   assert.equal(await page.locator('#leaveButton').isHidden(), false);
   const saved = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('savedSort:')).map(k => JSON.parse(localStorage.getItem(k)).decisions.length));
   assert.deepEqual(saved, [4]);
@@ -371,7 +371,7 @@ test('ticking wrong answers in the history and redoing gives the true order', as
   for (const [, i] of wrong) await page.locator('#decisionHistoryBody tr').nth(i).locator('.wrong-tick').check();
   await page.waitForSelector('#redoBar:not([hidden])');
   assert.match(await page.locator('#redoCount').textContent(), new RegExp(`^${wrong.length} answers? marked wrong`));
-  await page.waitForFunction(() => /^(Redo asks|Your other)/.test(document.getElementById('redoCost').textContent));
+  await page.waitForFunction(() => /^(About \d|No questions)/.test(document.getElementById('redoCost').textContent));
   await page.click('#redoButton');
   await answer(page, truth);
   assert.deepEqual(await ranking(page), truth);
