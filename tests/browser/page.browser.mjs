@@ -639,9 +639,95 @@ test('the canvas backdrop changes to the new list colour after a list change', a
     next = await pageColour();
     if (next.some((v, i) => Math.abs(v - first[i]) > 20)) break;
   }
+  assert.ok(next.some((v, i) => Math.abs(v - first[i]) > 20), 'no artist has a different page colour to test with');
   await page.waitForTimeout(1000);
   const shown = await sample();
   assert.ok(shown, 'no spot on the canvas is free of the colour fields');
+  // The front field's middle shows its own colour, solid
+  const field = await page.evaluate(async () => {
+    const { fieldsAt } = await import('./Backdrop.js');
+    const c = document.querySelector('.backdrop canvas');
+    const fields = fieldsAt(0, innerWidth, innerHeight, false);
+    const f = fields[fields.length - 1];
+    const x = c.getContext('2d');
+    const d = x.getImageData(Math.floor(f.cx * c.width / innerWidth), Math.floor(f.cy * c.height / innerHeight), 1, 1).data;
+    x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(`--mesh-${fields.length}`).trim();
+    const h = x.fillStyle;
+    return { shown: [d[0], d[1], d[2]], want: [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) };
+  });
+  assert.ok(field.shown.every((v, i) => Math.abs(v - field.want[i]) <= 3), `front field shows ${field.shown}, its colour is ${field.want}`);
   assert.ok(shown.every((v, i) => Math.abs(v - next[i]) <= 3), `canvas shows ${shown}, page colour is ${next}`);
+  await context.close();
+});
+
+test('a list change in the middle of a fade carries on from the colour on screen', async () => {
+  const context = await browser.newContext({ viewport: DESKTOP });
+  const page = await context.newPage();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  // Change artist every 150 ms (mid-fade) and record the canvas corner every frame
+  const jumps = await page.evaluate(() => new Promise(resolve => {
+    const c = document.querySelector('.backdrop canvas');
+    const x = c.getContext('2d');
+    const sel = document.getElementById('artistSelector');
+    const seen = [];
+    let changes = 0;
+    const timer = setInterval(() => {
+      sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      if (++changes === 6) clearInterval(timer);
+    }, 150);
+    const t0 = performance.now();
+    const step = () => {
+      const d = x.getImageData(0, c.height - 1, 1, 1).data;
+      seen.push([d[0], d[1], d[2]]);
+      if (performance.now() - t0 < 1700) requestAnimationFrame(step);
+      else resolve(seen.slice(1).map((v, i) => Math.max(...v.map((n, k) => Math.abs(n - seen[i][k])))));
+    };
+    requestAnimationFrame(step);
+  }));
+  // A 0.6 s fade moves at most about a fifth of the way in one 16 ms frame
+  // at its fastest; a snap moves the whole way at once
+  assert.ok(Math.max(...jumps) <= 60, `largest one-frame change ${Math.max(...jumps)} of 255`);
+  await context.close();
+});
+
+test('the backdrop moves again after a dropdown choice, even while the dropdown keeps focus', async () => {
+  const context = await browser.newContext({ viewport: DESKTOP });
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  const pixels = () => page.evaluate(() => {
+    const c = document.querySelector('.backdrop canvas');
+    return Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data).join();
+  });
+  await page.focus('#listSelector');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'listSelector');
+  await page.waitForTimeout(800); // past any colour fade, so only the drift is left
+  const a = await pixels();
+  await page.waitForTimeout(800);
+  assert.notEqual(await pixels(), a, 'the backdrop stopped while the dropdown kept focus');
+  await context.close();
+});
+
+test('if the canvas fails to draw, it goes and the CSS backdrop shows', async () => {
+  const context = await browser.newContext({ viewport: DESKTOP });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => {
+    CanvasRenderingContext2D.prototype.createRadialGradient = () => { throw new Error('no gradients'); };
+  });
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  const state = await page.evaluate(() => ({
+    canvas: Boolean(document.querySelector('.backdrop canvas')),
+    spansShown: [...document.querySelectorAll('.backdrop span')].filter(s => getComputedStyle(s).display !== 'none').length,
+  }));
+  assert.equal(state.canvas, false, 'the broken canvas is still there');
+  assert.ok(state.spansShown >= 3, `${state.spansShown} CSS fields shown`);
+  assert.deepEqual(errors, []);
   await context.close();
 });

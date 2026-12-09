@@ -106,6 +106,8 @@ export function startBackdrop(root = document) {
   const start = 0; // the CSS animations count from page start too
   let colours = null; // {page, fields: [..4]}, each [r, g, b]
   let fadeFrom = null;
+  let shown = null; // the colours last drawn, mid-fade or not
+  let stopped = false;
   let themed = false;
   let fadeStart = 0;
   let frame = 0;
@@ -139,6 +141,7 @@ export function startBackdrop(root = document) {
         c = {page: mix(fadeFrom.page, colours.page, e), fields: colours.fields.map((f, i) => mix(fadeFrom.fields[i], f, e))};
       }
     }
+    shown = c;
     const t = (clock(now) - start) / 1000;
     ctx.setTransform(canvas.width / innerWidth, 0, 0, canvas.height / innerHeight, 0, 0);
     ctx.fillStyle = rgba(c.page, 1);
@@ -156,7 +159,25 @@ export function startBackdrop(root = document) {
 
   // Draw, then sleep until the next of FPS frames a second; a theme fade
   // draws every frame until it ends
-  function tick(now) {
+  // Any error: take the canvas away so the CSS spans show and move again
+  function giveUp() {
+    stopped = true;
+    canvas.remove();
+    box.classList.remove('backdrop-canvas');
+  }
+
+  function safely(fn) {
+    return (...args) => {
+      if (stopped) return;
+      try {
+        fn(...args);
+      } catch (e) {
+        giveUp();
+      }
+    };
+  }
+
+  const tick = safely(now => {
     frame = 0;
     const fading = draw(now);
     const moving = !reduced.matches && pausedAt === null;
@@ -164,50 +185,62 @@ export function startBackdrop(root = document) {
     else if (moving) frame = setTimeout(() => {
       frame = requestAnimationFrame(tick);
     }, 1000 / FPS);
-  }
+  });
 
   function wake() {
     if (!frame) frame = requestAnimationFrame(tick);
   }
 
-  function themeChanged() {
+  const themeChanged = safely(() => {
     const next = readColours();
     if (colours && JSON.stringify(next) === JSON.stringify(colours)) return;
     // The first theme is set as the page opens: show it at once
     if (colours && themed) {
-      fadeFrom = colours;
+      // From what is on screen, so a change mid-fade does not jump
+      fadeFrom = shown ?? colours;
       fadeStart = performance.now();
     }
     colours = next;
     themed = true;
     wake();
-  }
+  });
 
-  size();
-  colours = readColours();
-  draw(performance.now());
+  try {
+    size();
+    colours = readColours();
+    draw(performance.now());
+  } catch (e) {
+    giveUp();
+    return null;
+  }
   wake();
 
   // interface.js sets the theme as inline custom properties on <html>
   new MutationObserver(themeChanged).observe(document.documentElement, {attributes: true, attributeFilter: ['style']});
-  addEventListener('resize', () => {
+  addEventListener('resize', safely(() => {
     size();
     draw(performance.now());
     wake();
-  });
+  }));
   reduced.addEventListener?.('change', wake);
   // Hold still while a list is being picked, so the dropdown opens without
-  // the browser also redrawing the backdrop
-  document.addEventListener('focusin', e => {
+  // the browser also redrawing the backdrop. A choice (change) or leaving
+  // the dropdown starts the drift again, so a dropdown that keeps focus after
+  // a pick does not freeze it.
+  const hold = e => {
     if (e.target instanceof HTMLSelectElement && pausedAt === null) pausedAt = performance.now();
-  });
-  document.addEventListener('focusout', e => {
+  };
+  const resume = e => {
     if (e.target instanceof HTMLSelectElement && pausedAt !== null) {
       pausedFor += performance.now() - pausedAt;
       pausedAt = null;
       wake();
     }
-  });
+  };
+  document.addEventListener('pointerdown', hold);
+  document.addEventListener('keydown', hold);
+  document.addEventListener('change', resume);
+  document.addEventListener('focusout', resume);
   return {canvas, draw};
 }
 
@@ -216,6 +249,7 @@ if (typeof document !== 'undefined') {
     startBackdrop();
   } catch (e) {
     // The CSS spans are still there and still move
+    document.querySelector('.backdrop canvas')?.remove();
     document.querySelector('.backdrop')?.classList.remove('backdrop-canvas');
   }
 }
