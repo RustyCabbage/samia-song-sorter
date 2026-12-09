@@ -34,7 +34,7 @@ test('the percent is a number for a list of 0 or 1 songs', () => {
       sorter.resetState();
       Object.assign(sorter.sortState.comparisons, { completed: 0, bestCase: sorter.calculateBestCase(n), worstCase: sorter.calculateWorstCase(n) });
       sorter.updateProgressDisplay();
-      assert.match(sorter.DOM.progress.textContent, /^Progress: \d+% sorted$/, `${SorterClass.name}, ${n} songs`);
+      assert.match(sorter.DOM.progress.textContent, /^\d+% sorted$/, `${SorterClass.name}, ${n} songs`);
       assert.ok(Number.isFinite(sorter.DOM.progressBar.value), `${SorterClass.name}, ${n} songs: bar value`);
       assert.doesNotMatch(sorter.DOM.comparison.textContent, /NaN/);
     }

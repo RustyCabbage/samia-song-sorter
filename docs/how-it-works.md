@@ -69,7 +69,7 @@ Each theme stores the image it came from in `cover` (`album/<id>`, `playlist/<id
 The results page lets a person drop answers they now think were wrong and sort again, as many times as they like. Logic is in `sorter/FixMistakes.js`; the page side is the `fix` section of `interface.js`, styled by `styles/fix-mistakes.css`.
 
 - Each ranked song is a button. Tapping one, then a song above it, opens a panel under it: "Why Y is above X", with the shortest run of the person's answers that puts Y over X (`answerChain`), each with a Wrong tick. When other answers also put Y over X, the panel says ticking these alone may not move it.
-- "Choose between the two" in the panel: picking X drops the fewest answers that put Y over X (a minimum cut by max flow, `fewestToDrop`), records X > Y as a new answer, and sorts again. Picking Y closes the panel.
+- "Pick again" in the panel: picking X drops the fewest answers that put Y over X (a minimum cut by max flow, `fewestToDrop`), records X > Y as a new answer, and sorts again. Picking Y closes the panel.
 - The decision history has a Wrong column. Any ticked answer, in the table or the panel, shows the redo bar, which counts the ticks and says about how many questions a redo asks.
 - A redo starts the same sorter on the same song order (`BaseSorter.startRedo`) with every answer not dropped given back as it was, so only what they no longer settle is asked. New answers are numbered after the last one. Dropped answers are never flipped, since a flipped answer can contradict the rest.
 - The question estimate runs the redo on spare sorters (`countRedoQuestions`), answering from a few likely rankings: the current one, and for each dropped answer (up to 4) the loser moved just above the winner or the winner just below the loser, and one with every dropped answer's loser moved above its winner at once. It gives the range as "about a to b"; it is not a bound.
@@ -106,9 +106,9 @@ The results page lets a person drop answers they now think were wrong and sort a
 
 A sort in progress is saved in the browser after each answer and each import, one save per list, under `savedSort:<list id>` in `localStorage`. A save holds the song order the sort started with, which sorter it uses, the imported decisions, the person's own answers, the percent shown and the time of the last answer or import (giving back saved answers on resume does not move it). Answers the sorter worked out are not saved, since a resumed sort works them out again.
 
-- When the chosen list has a save, the selection screen shows "You have a sort in progress" with Resume ranking and Start over in place of Start Ranking. On load the page opens on the list saved most recently.
+- When the chosen list has a save, the selection screen shows "Sort in progress" with Resume and Start over in place of Start. On load the page opens on the list saved most recently.
 - Resuming starts the same sorter on the saved order, adds the imports first, then gives each saved answer again as its question comes up (`replay` in `BaseSorter.doComparison`, checked before inference). The shuffle and Ford-Johnson switches do not apply to a resumed sort (the box says so); focus mode does. "Inferred N comparisons" toasts are not shown again while a resume catches up, which ends at the person's first answer or import. The box counts imported decisions apart from the person's own answers.
-- "Stop here and finish later" on the sorting screen saves at once and goes back to the selection screen. Finishing a sort, or Start over, deletes the save.
+- "Finish later" on the sorting screen saves at once and goes back to the selection screen. Finishing a sort, or Start over, deletes the save.
 - A save is deleted when it no longer fits its list (a song added, removed or renamed), when it cannot be read, when its format version is not 1, when its time is not a valid date or when its percent is outside 0 to 100.
 - When the browser blocks storage, nothing is saved, the stop button is hidden and the sorting screen says refreshing will lose the answers. A save that fails part-way (storage full) switches the sorting screen to the same state (stop button hidden); if the save made by "Stop here and finish later" itself fails, the page stays on the sorting screen. The next save that works switches it back.
 
@@ -125,7 +125,7 @@ A sort in progress is saved in the browser after each answer and each import, on
 - in one-question mode, two clicks in the same frame answer one question;
 - storage that fills up part-way: the sorting screen switches to the cannot-save note and back;
 - a keyboard-only run: answers keep the focus, Tab reaches the copy and import buttons, the dialog holds Tab and Escape gives the focus back;
-- a reload part-way through, Resume ranking (with Start Ranking hidden), and the right ranking at the end.
+- a reload part-way through, Resume (with Start hidden), and the right ranking at the end.
 
 Playwright (pinned in `package.json`) is the only development dependency; the site still loads nothing from it. CI installs it with `npm ci` and `npx playwright install --with-deps chromium`. On a machine without Playwright or its Chromium, `npm run check` prints `skip` for this step and says which is missing; in CI that is a failure. The check also looks for Playwright on `NODE_PATH` and beside Node, where a cloud session has it. The test picks the first list of 8 to 14 songs, so no list is named in it. `npm run test:page` runs this file alone.
 
