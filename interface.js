@@ -79,7 +79,8 @@ const state = (() => {
     currentArtist: null,
     shouldShuffle: false,
     shouldMergeInsert: false,
-    focusMode: true,
+    // Several open questions as rows; focus mode (the toggle) shows one at a time
+    listView: true,
     useCleanPrefs: false,
     themeCache: {},
     currentThemeId: null,
@@ -431,7 +432,7 @@ const eventHandlers = {
     },
     shuffleToggle: (e) => state.shouldShuffle = e.target.checked,
     mergeTypeToggle: (e) => state.shouldMergeInsert = e.target.checked,
-    focusModeToggle: (e) => state.focusMode = e.target.checked,
+    focusModeToggle: (e) => state.listView = !e.target.checked,
     sansFontToggle: (e) => setSansFont(e.target.checked),
     cleanPrefsToggle: (e) => state.useCleanPrefs = e.target.checked,
     resultsCleanPrefsToggle: (e) => state.useCleanPrefs = e.target.checked
@@ -471,14 +472,14 @@ function showInterface(type) {
   updateTitles(type);
 }
 
-// Focus mode: every question that doesn't wait on another answer, up to this many
-const FOCUS_MODE_MAX = 10;
-// How long a row that just appeared or moved in focus mode ignores taps
+// List view: every question that doesn't wait on another answer, up to this many
+const LIST_VIEW_MAX = 10;
+// How long a row that just appeared or moved in the list ignores taps
 const FRESH_ROW_MS = 400;
 const freshTimers = new WeakMap();
 
 function renderOpenQuestions(shown, openCount) {
-  if (!state.focusMode) return;
+  if (!state.listView) return;
 
   // Rows still open stay where they are. A new question takes the place of
   // an answered row, so nothing moves under the pointer; any left over join
@@ -579,12 +580,12 @@ function startSortingProcess(saved = null) {
 
   showInterface("sorting");
   document.getElementById("progressBar").value = 0;
-  DOM.choices.hidden = state.focusMode;
-  DOM.pairList.hidden = !state.focusMode;
-  DOM.batchNote.hidden = !state.focusMode;
+  DOM.choices.hidden = state.listView;
+  DOM.pairList.hidden = !state.listView;
+  DOM.batchNote.hidden = !state.listView;
   DOM.pairList.replaceChildren();
   const view = {
-    showAll: state.focusMode, maxShown: FOCUS_MODE_MAX, onQueueChange: renderOpenQuestions, onSaveNeeded: scheduleSave
+    showAll: state.listView, maxShown: LIST_VIEW_MAX, onQueueChange: renderOpenQuestions, onSaveNeeded: scheduleSave
   };
   const sorting = saved
     ? songSorterFactory.resumeSorting(saved, view)
@@ -972,14 +973,14 @@ function redo(drop, added = null) {
 
   showInterface("sorting");
   document.getElementById("progressBar").value = 0;
-  DOM.choices.hidden = state.focusMode;
-  DOM.pairList.hidden = !state.focusMode;
-  DOM.batchNote.hidden = !state.focusMode;
+  DOM.choices.hidden = state.listView;
+  DOM.pairList.hidden = !state.listView;
+  DOM.batchNote.hidden = !state.listView;
   DOM.pairList.replaceChildren();
   DOM.leaveButton.hidden = true;
   const saveNote = DOM.saveNote.textContent;
   DOM.saveNote.textContent = "Fixes aren't saved. Finish before closing the tab.";
-  const view = {showAll: state.focusMode, maxShown: FOCUS_MODE_MAX, onQueueChange: renderOpenQuestions};
+  const view = {showAll: state.listView, maxShown: LIST_VIEW_MAX, onQueueChange: renderOpenQuestions};
   songSorterFactory.redoSorting(kept, numberFrom, view).then(ranking => {
     DOM.leaveButton.hidden = !savingWorks;
     DOM.saveNote.textContent = saveNote;
@@ -1011,7 +1012,7 @@ function resetInterface() {
 function initializeApp() {
   state.shouldShuffle = DOM.shuffleToggle.checked;
   state.shouldMergeInsert = DOM.mergeTypeToggle.checked;
-  state.focusMode = DOM.focusModeToggle.checked;
+  state.listView = !DOM.focusModeToggle.checked;
   DOM.sansFontToggle.checked = document.documentElement.classList.contains('sans-font');
   state.useCleanPrefs = DOM.cleanPrefsToggle.checked;
 

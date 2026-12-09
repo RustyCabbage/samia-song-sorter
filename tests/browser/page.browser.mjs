@@ -45,7 +45,7 @@ after(async () => {
 });
 
 /** A fresh page on the chosen list, with errors collected and the clipboard captured */
-async function open(viewport, { focusMode = true, mergeInsertion = true } = {}) {
+async function open(viewport, { listView = true, mergeInsertion = true } = {}) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const errors = [];
@@ -72,7 +72,8 @@ async function open(viewport, { focusMode = true, mergeInsertion = true } = {}) 
   assert.ok(list, 'no list of 8 to 14 songs to test with');
   await page.selectOption('#artistSelector', list.artist);
   await page.selectOption('#listSelector', list.id);
-  if (!focusMode) await page.locator('#focusModeToggle').evaluate(el => el.click());
+  // Focus mode shows one question at a time; it starts off
+  if (!listView) await page.locator('#focusModeToggle').evaluate(el => el.click());
   if (!mergeInsertion) await page.locator('#mergeTypeToggle').evaluate(el => el.click());
   const songs = list.songs;
   return { page, context, errors, songs, listId: list.id };
@@ -121,11 +122,11 @@ async function answer(page, truth, limit = Infinity) {
 }
 
 for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
-  for (const focusMode of [true, false]) {
+  for (const listView of [true, false]) {
     for (const mergeInsertion of [true, false]) {
-      const label = `${name}, ${focusMode ? 'focus mode' : 'one question'}, ${mergeInsertion ? 'Ford-Johnson' : 'merge sort'}`;
+      const label = `${name}, ${listView ? 'list view' : 'focus mode'}, ${mergeInsertion ? 'Ford-Johnson' : 'merge sort'}`;
       test(`a full sort by clicks ends in the right ranking (${label})`, async () => {
-        const { page, context, errors, songs } = await open(viewport, { focusMode, mergeInsertion });
+        const { page, context, errors, songs } = await open(viewport, { listView, mergeInsertion });
         // A true order that is neither the list order nor its reverse
         const truth = [...songs].sort((a, b) => a.length - b.length || a.localeCompare(b));
         assert.equal(await sideScroll(page), 0, 'selection screen scrolls sideways');
@@ -220,8 +221,8 @@ test('the keyboard alone can answer, reach every control and use the import dial
   await context.close();
 });
 
-test('one-question mode keeps keyboard focus on the button that was pressed', async () => {
-  const { page, context, errors } = await open(PHONE, { focusMode: false });
+test('focus mode keeps keyboard focus on the button that was pressed', async () => {
+  const { page, context, errors } = await open(PHONE, { listView: false });
   await page.click('#startButton');
   await page.waitForFunction(() => document.getElementById('btnA').textContent !== '');
   await page.focus('#btnB');
@@ -255,8 +256,8 @@ test('a sort left part-way comes back after a reload and ends in the right ranki
 
 // The two big buttons still show the answered question until the next frame;
 // a second click then must not answer a question that was never shown
-test('one-question mode: two clicks in the same frame answer one question', async () => {
-  const { page, context, errors } = await open(PHONE, { focusMode: false });
+test('focus mode: two clicks in the same frame answer one question', async () => {
+  const { page, context, errors } = await open(PHONE, { listView: false });
   await page.click('#startButton');
   await page.waitForFunction(() => document.getElementById('btnA').textContent !== '');
   const shown = await page.evaluate(() => ['btnA', 'btnB'].map(id => document.getElementById(id).textContent));
@@ -381,9 +382,29 @@ test('ticking wrong answers in the history and redoing gives the true order', as
   await context.close();
 });
 
-// Focus mode: a new question takes the place of the answered row, so the
+// Focus mode means one question at a time; the list of open questions is
+// the default (owner, 2026-12-09)
+test('focus mode shows one question; off by default, the page lists several', async () => {
+  const { page, context, errors } = await open(PHONE);
+  assert.equal(await page.locator('#focusModeToggle').isChecked(), false);
+  assert.match(await page.locator('#focusModeLabel').textContent(), /^\s*Focus mode\s*$/);
+  await page.click('#startButton');
+  await page.waitForFunction(() => document.querySelectorAll('.pair-row').length > 1);
+  assert.equal(await page.locator('#choices').isHidden(), true);
+  await context.close();
+  const focused = await open(PHONE, { listView: false });
+  assert.equal(await focused.page.locator('#focusModeToggle').isChecked(), true);
+  await focused.page.click('#startButton');
+  await focused.page.waitForSelector('#choices', { state: 'visible' });
+  assert.equal(await focused.page.locator('#pairList').isHidden(), true);
+  assert.equal(await focused.page.locator('.pair-row:visible').count(), 0);
+  assert.deepEqual([...errors, ...focused.errors], []);
+  await focused.context.close();
+});
+
+// List view: a new question takes the place of the answered row, so the
 // rows under the pointer do not change, and it ignores taps for a moment
-test('focus mode: a new question takes the answered row\'s place and waits before it can be tapped', async () => {
+test('list view: a new question takes the answered row\'s place and waits before it can be tapped', async () => {
   const { page, context, errors } = await open(PHONE);
   // A long list, so questions are waiting behind the 10 shown
   const long = await page.evaluate(async () => {
@@ -430,7 +451,7 @@ test('focus mode: a new question takes the answered row\'s place and waits befor
 
 // When no question is waiting, the rows under an answered one move up. Each
 // move starts the wait again: an earlier move's timer must not unlock a row early.
-test('focus mode: rows that move up twice wait from their last move', async () => {
+test('list view: rows that move up twice wait from their last move', async () => {
   const { page, context, errors } = await open(PHONE);
   await page.click('#startButton');
   await page.waitForFunction(() => document.querySelectorAll('.pair-row').length >= 5);
