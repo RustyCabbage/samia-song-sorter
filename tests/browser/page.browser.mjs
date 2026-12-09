@@ -221,7 +221,7 @@ test('the keyboard alone can answer, reach every control and use the import dial
   await context.close();
 });
 
-test('one-question mode keeps keyboard focus on the button that was pressed', async () => {
+test('focus mode keeps keyboard focus on the button that was pressed', async () => {
   const { page, context, errors } = await open(PHONE, { listView: false });
   await page.click('#startButton');
   await page.waitForFunction(() => document.getElementById('btnA').textContent !== '');
@@ -256,7 +256,7 @@ test('a sort left part-way comes back after a reload and ends in the right ranki
 
 // The two big buttons still show the answered question until the next frame;
 // a second click then must not answer a question that was never shown
-test('one-question mode: two clicks in the same frame answer one question', async () => {
+test('focus mode: two clicks in the same frame answer one question', async () => {
   const { page, context, errors } = await open(PHONE, { listView: false });
   await page.click('#startButton');
   await page.waitForFunction(() => document.getElementById('btnA').textContent !== '');

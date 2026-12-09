@@ -122,7 +122,7 @@ A sort in progress is saved in the browser after each answer and each import, on
 
 - a full sort by clicks at phone (390) and desktop (1280) width, in the list view and focus mode, with both sorters: the ranking shown is exact, the progress bar matches the percent, nothing scrolls sideways and the console stays free of errors;
 - copy history and copy ranking, then an import through the dialog that answers every question of a new sort, with only the imported decisions in the history table;
-- in one-question mode, two clicks in the same frame answer one question;
+- in focus mode, two clicks in the same frame answer one question;
 - storage that fills up part-way: the sorting screen switches to the cannot-save note and back;
 - a keyboard-only run: answers keep the focus, Tab reaches the copy and import buttons, the dialog holds Tab and Escape gives the focus back;
 - a reload part-way through, Resume ranking (with Start Ranking hidden), and the right ranking at the end.
