@@ -48,16 +48,33 @@ export async function readLink(text, { fetchHtml = fetchEmbedHtml, fetchImage = 
 
 // What the page shows after Look up: the list as it would be added, and what
 // the site already holds for this artist and key.
-async function describe({ link, source, theme, themeNote }, root) {
-  const { formatArtistName } = await import(pathToFileURL(join(DEFAULT_ROOT, 'SongListFactory.js')).href);
-  const data = JSON.parse(readFileSync(join(root, 'artist_data.json'), 'utf8'));
-  const artist = cleanName(source.artist);
+const loadFormat = async () => (await import(pathToFileURL(join(DEFAULT_ROOT, 'SongListFactory.js')).href)).formatArtistName;
+const loadData = root => JSON.parse(readFileSync(join(root, 'artist_data.json'), 'utf8'));
+
+function findArtist(data, artist, formatArtistName) {
   const want = artist.toLowerCase();
-  const artistKey = artist ? Object.keys(data).find(k => k.toLowerCase() === want || formatArtistName(k).toLowerCase() === want || k.toLowerCase() === makeKey(artist)) : undefined;
-  let key = link.type === 'artist' ? null : makeKey(source.name);
-  // Keys are shared by every artist on the site: suggest one that is free
-  const usedBy = key && Object.keys(data).find(k => k !== artistKey && Object.hasOwn(data[k].songs ?? {}, key));
-  if (usedBy) key = `${key}_${artistKey || makeKey(artist) || 'list'}`;
+  return artist ? Object.keys(data).find(k => k.toLowerCase() === want || formatArtistName(k).toLowerCase() === want || k.toLowerCase() === makeKey(artist)) : undefined;
+}
+
+// The key for a list when none is typed: made from the name, as the command
+// does. Keys are shared by every artist on the site, so when another artist
+// already has it (and this one does not) the artist key is added to it.
+// Returns { key, usedBy }.
+function freeKey(data, artist, name, formatArtistName) {
+  const base = makeKey(name);
+  const artistKey = findArtist(data, artist, formatArtistName);
+  if (!base || (artistKey && Object.hasOwn(data[artistKey].songs ?? {}, base))) return { key: base, usedBy: null };
+  const usedBy = Object.keys(data).find(k => k !== artistKey && Object.hasOwn(data[k].songs ?? {}, base));
+  const suffix = artistKey || makeKey(artist);
+  return usedBy && suffix ? { key: `${base}_${suffix}`, usedBy } : { key: base, usedBy: null };
+}
+
+async function describe({ link, source, theme, themeNote }, root) {
+  const formatArtistName = await loadFormat();
+  const data = loadData(root);
+  const artist = cleanName(source.artist);
+  const artistKey = findArtist(data, artist, formatArtistName);
+  const { key, usedBy } = link.type === 'artist' ? { key: null, usedBy: null } : freeKey(data, artist, source.name, formatArtistName);
   const { songs, repeats } = buildSongList(source.tracks);
   const ms = new Map(source.tracks.map(t => [cleanName(t.title), t.ms]));
   return {
@@ -89,7 +106,9 @@ export function forPage(message) {
     .replace(/,? for example --key \w+/, '')
     .replace(/Name it with --key; lists:/, 'Set the key under More options to one of:')
     .replace(/ with --artist "Name"/, ' in the Artist box')
-    .replace(/Give the list a name with --name "Name"\./, 'Type a name for the list.');
+    .replace(/Give the list a name with --name "Name"\./, 'Type a name for the list.')
+    .replace(/;? ?[Tt]ry --file instead\./, '. A pasted tracklist still works with the command: npm run add -- --file tracks.txt')
+    .replace(/\.\. A pasted/, '. A pasted');
 }
 
 // The server. fetchHtml and fetchImage are swapped out in tests.
@@ -117,6 +136,11 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage } =
         replace: body.replace === true,
         themeOnly: body.themeOnly === true
       };
+      if (!opts.key && read.link.type !== 'artist') {
+        const artist = cleanName(opts.artist || read.source.artist);
+        const name = cleanName(opts.name || read.source.name);
+        if (artist && name) opts.key = freeKey(loadData(root), artist, name, await loadFormat()).key || undefined;
+      }
       const result = await addFromSource({ ...read, opts, root });
       // The next Look up of this link reads Spotify again
       looked.delete(`${read.link.type}/${read.link.id}`);
@@ -168,7 +192,8 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage } =
       if (path === '/add' || path === '/add/') return send(200, TYPES['.html'], await readFile(PAGE));
       // The site itself, from this folder. No hidden files (.git, .env).
       const rel = path === '/' ? 'index.html' : path.slice(1);
-      if (rel.split('/').some(part => part.startsWith('.') || part === 'node_modules')) return send(404, 'text/plain', 'Not found');
+      // Both slashes: on Windows a decoded %5C is a path separator too
+      if (rel.split(/[\\/]/).some(part => part.startsWith('.') || part === 'node_modules')) return send(404, 'text/plain', 'Not found');
       const file = resolve(root, rel);
       if (!file.startsWith(resolve(root) + sep)) return send(404, 'text/plain', 'Not found');
       const st = await stat(file).catch(() => null);
@@ -184,8 +209,9 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage } =
 async function listen(server, port) {
   for (let p = port; p < port + 10; p++) {
     const ok = await new Promise(done => {
-      server.once('error', () => done(false));
-      server.listen(p, '127.0.0.1', () => done(true));
+      const failed = () => done(false);
+      server.once('error', failed);
+      server.listen(p, '127.0.0.1', () => { server.off('error', failed); done(true); });
     });
     if (ok) return p;
   }
@@ -195,7 +221,7 @@ async function listen(server, port) {
 function openBrowser(url) {
   const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
     : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
-  spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+  spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true }).on('error', () => {}).unref();
 }
 
 async function run(argv) {

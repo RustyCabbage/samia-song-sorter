@@ -21,7 +21,8 @@ h1 { font-size: 1.6em; margin: .2em 0; }
 .card { background: var(--card); border-radius: 14px; padding: 16px; margin: 14px 0; }
 .card[hidden], [hidden] { display: none !important; }
 label, .label { display: block; font-size: .85em; color: var(--muted); margin: .6em 0 .25em; }
-input[type=text] { width: 100%; padding: .65em .8em; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); background: color-mix(in srgb, var(--bg) 70%, black); color: var(--text); font: inherit; min-width: 0; }
+input[type=text] { width: 100%; padding: .65em .8em; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); background: var(--bg); color: var(--text); font: inherit; min-width: 0; }
+input::placeholder { color: var(--muted); opacity: 1; }
 input[type=checkbox] { width: 1.15em; height: 1.15em; accent-color: var(--btn); flex: none; }
 .row { display: flex; gap: 8px; }
 .row input { flex: 1; }
@@ -118,7 +119,10 @@ code { font-size: .95em; }
     <p class="note">The live site changes once you commit and push these files (or ask Claude to).</p>
   </div>
 </main>
-<script>
+<script type="module">
+// The site's own colour rules, so text reads on the page, cards and boxes
+import { pageColor, cardColours, mutedTextColor } from '../MeshColors.js';
+
 const $ = id => document.getElementById(id);
 const DEFAULT_THEME = { backgroundColor: '#292929', textColor: '#EEEEEE', buttonColor: '#949A9B', buttonTextColor: '#050505' };
 let found = null; // the last Look up answer
@@ -130,14 +134,34 @@ if (!local) {
   $('lookupForm').hidden = true;
 }
 
-function setTheme(t) {
-  const theme = t || DEFAULT_THEME;
-  const s = document.documentElement.style;
-  s.setProperty('--bg', theme.backgroundColor);
-  s.setProperty('--text', theme.textColor);
-  s.setProperty('--btn', theme.buttonColor);
-  s.setProperty('--btn-text', theme.buttonTextColor);
+// The colours the page uses for a theme: the page and muted text as the
+// sorter makes them, and the card as the sorter's card over the plain page.
+function colours(theme) {
+  const out = { bg: theme.backgroundColor, text: theme.textColor, btn: theme.buttonColor, btnText: theme.buttonTextColor };
+  try {
+    out.bg = pageColor(theme);
+    out.card = cardColours(theme)[0];
+    out.muted = mutedTextColor(theme);
+  } catch {
+    // A theme without its mesh colours: no card tint, muted text as text
+    out.card = out.bg;
+    out.muted = out.text;
+  }
+  return out;
 }
+window.addPageColours = colours; // for the browser test
+
+function setTheme(t) {
+  const c = colours(t || DEFAULT_THEME);
+  const s = document.documentElement.style;
+  s.setProperty('--bg', c.bg);
+  s.setProperty('--card', c.card);
+  s.setProperty('--muted', c.muted);
+  s.setProperty('--text', c.text);
+  s.setProperty('--btn', c.btn);
+  s.setProperty('--btn-text', c.btnText);
+}
+setTheme(null);
 
 const fmtTime = ms => {
   if (ms == null) return '';
@@ -198,11 +222,14 @@ function showPreview(r) {
   const isArtist = r.type === 'artist';
   $('listFields').hidden = isArtist;
   $('artistPhotoNote').hidden = !isArtist;
-  $('themeButton').hidden = isArtist || !r.keyTaken;
+  // A list key can only be checked against Spotify's artist; playlists have none
+  $('themeButton').hidden = isArtist || !(r.keyTaken || r.type === 'playlist' || r.artistUnclear);
 
   $('artist').value = r.artistUnclear ? '' : r.artist;
   $('name').value = r.name;
-  $('key').value = r.key || '';
+  // Left empty, the key is made from the name (and artist) at Add, as the command does
+  $('key').value = '';
+  $('key').placeholder = r.key ? `${r.key} (made from the name)` : '';
   $('replace').checked = false;
   $('knownArtists').replaceChildren(...r.artists.map(a => el('option', { value: a })));
   const artistNote = r.artistUnclear ? `Spotify lists this album under "${r.artist}". Type which artist it goes under.`

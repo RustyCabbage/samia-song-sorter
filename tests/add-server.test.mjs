@@ -7,7 +7,7 @@ import { readFileSync, mkdtempSync, copyFileSync, rmSync, writeFileSync } from '
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createAddServer } from '../scripts/add-server.mjs';
+import { createAddServer, forPage } from '../scripts/add-server.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FIX = name => join(ROOT, 'tests', 'fixtures', name);
@@ -33,7 +33,10 @@ before(async () => {
     fetchHtml: async link => {
       fetches.push(`${link.type}/${link.id}`);
       if (link.id === 'B'.repeat(22)) throw new Error('getaddrinfo ENOTFOUND open.spotify.com');
-      if (link.type === 'playlist') return readFileSync(FIX('spotify-embed-playlist.html'), 'utf8');
+      if (link.type === 'playlist') {
+        return readFileSync(FIX('spotify-embed-playlist.html'), 'utf8')
+          .replace('"trackList":', `"visualIdentity":{"image":[{"url":"${COVER}","maxWidth":300}]},"trackList":`);
+      }
       return albumHtml;
     },
     fetchImage: async url => {
@@ -159,4 +162,38 @@ test('it serves the add page and the site, but no hidden files or files outside 
   assert.equal((await call('/%2e%2e/%2e%2e/etc/passwd')).status, 404);
   assert.equal((await call('/..%2f..%2fetc%2fpasswd')).status, 404);
   assert.equal((await call('/nope.js')).status, 404);
+  // A decoded %5C is a path separator on Windows, so hidden files stay hidden
+  assert.equal((await call('/a%5c..%5c.env')).status, 404);
+  assert.equal((await call('/x%5c..%5cnode_modules%5cx')).status, 404);
+  // An absolute path is caught by the outside-the-folder check alone
+  assert.equal((await call('/%2fetc%2fpasswd')).status, 404);
+
+});
+
+test('a playlist with no typed key gets one made from the typed name and artist, like the command', async () => {
+  const plink = `https://open.spotify.com/playlist/${'P'.repeat(22)}`;
+  const look = await post('/api/lookup', { link: plink });
+  assert.equal(look.status, 200, look.text);
+  assert.equal(look.json.artist, '');
+  // Samia already has "bloodless": the new list's key gets the artist added
+  const r = await post('/api/add', { link: plink, artist: 'Lorde', name: 'Bloodless', key: '' });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.artistKey, 'lorde');
+  assert.equal(r.json.key, 'bloodless_lorde');
+  // A changed name changes the key, as --name does
+  const named = await post('/api/add', { link: plink, artist: 'Lorde', name: 'Live Set Test' });
+  assert.equal(named.json.key, 'live_set_test');
+  // Redoing the colours finds the list under its own key again
+  const redo = await post('/api/add', { link: plink, artist: 'Lorde', name: 'Bloodless', themeOnly: true });
+  assert.equal(redo.status, 200, redo.text);
+  assert.equal(redo.json.key, 'bloodless_lorde');
+});
+
+test('messages that name command-line options are reworded for the page', () => {
+  assert.equal(forPage('No tracklist found in the Spotify page. Spotify may have changed the page; try --file instead.'),
+    'No tracklist found in the Spotify page. Spotify may have changed the page. A pasted tracklist still works with the command: npm run add -- --file tracks.txt');
+  assert.equal(forPage('The Spotify page has no tracklist. Try --file instead.'),
+    'The Spotify page has no tracklist. A pasted tracklist still works with the command: npm run add -- --file tracks.txt');
+  assert.match(forPage('Say which artist this list goes under with --artist "Name".'), /in the Artist box\.$/);
+  assert.doesNotMatch(forPage('samia already has a list "x". Use --replace to overwrite it, or --key to pick another key.'), /--/);
 });

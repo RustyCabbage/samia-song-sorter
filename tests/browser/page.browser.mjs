@@ -608,6 +608,26 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     page.on('pageerror', e => errors.push(e.message));
     try {
       await page.goto(`${base}/add`);
+      // Every theme on the site reads on the add page: text and muted text on
+      // the page and the cards, the text in the boxes, and button text
+      const unreadable = await page.evaluate(async () => {
+        const { contrastRatio } = await import('/MeshColors.js');
+        const data = await (await fetch('/artist_data.json')).json();
+        const out = [];
+        for (const [artist, a] of Object.entries(data)) {
+          for (const [key, t] of [['(artist)', a.theme], ...Object.entries(a.themes ?? {})]) {
+            if (!t) continue;
+            const c = window.addPageColours(t);
+            for (const [what, fg, bg] of [['text on page', c.text, c.bg], ['text on card', c.text, c.card], ['muted on card', c.muted, c.card],
+              ['muted on page', c.muted, c.bg], ['button text', c.btnText, c.btn]]) {
+              const r = contrastRatio(fg, bg);
+              if (r < 4.5) out.push(`${artist} ${key}: ${what} ${r.toFixed(2)}`);
+            }
+          }
+        }
+        return out;
+      });
+      assert.deepEqual(unreadable, []);
       await page.fill('#link', 'https://open.spotify.com/track/37mwvUCrctINwVYeayXa7h');
       await page.click('#lookupButton');
       await page.waitForSelector('#errorBox:not([hidden])');
@@ -634,14 +654,14 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       assert.equal(await page.locator('#doneTitle').textContent(), 'Added Bloodless (Phoebe) by Phoebe Bridgers, 11 songs.');
       await page.screenshot({ path: join(tmpdir(), `add-page-done-${name}.png`), fullPage: true });
       const data = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8'));
-      // Samia has "bloodless" already, so the page picked a free key
-      assert.equal(data.phoebe_bridgers.songs.bloodless_phoebe_bridgers.length, 11);
+      // The key comes from the name typed, as with --name
+      assert.equal(data.phoebe_bridgers.songs.bloodless_phoebe.length, 11);
 
       const [sorter] = await Promise.all([context.waitForEvent('page'), page.click('#openSorter')]);
       sorter.on('pageerror', e => errors.push(e.message));
       await sorter.waitForSelector('#listSelector option', { state: 'attached' });
       assert.equal(await sorter.locator('#artistSelector').inputValue(), 'Phoebe Bridgers');
-      assert.equal(await sorter.locator('#listSelector').inputValue(), 'bloodless_phoebe_bridgers');
+      assert.equal(await sorter.locator('#listSelector').inputValue(), 'bloodless_phoebe');
       assert.equal(await sorter.locator('#listSelector option:checked').textContent(), 'Bloodless (Phoebe)');
       assert.deepEqual(errors, []);
     } finally {
