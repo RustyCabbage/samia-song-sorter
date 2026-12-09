@@ -45,7 +45,7 @@ after(async () => {
 });
 
 /** A fresh page on the chosen list, with errors collected and the clipboard captured */
-async function open(viewport, { focusMode = true, mergeInsertion = true } = {}) {
+async function open(viewport, { listView = true, mergeInsertion = true } = {}) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const errors = [];
@@ -72,7 +72,8 @@ async function open(viewport, { focusMode = true, mergeInsertion = true } = {}) 
   assert.ok(list, 'no list of 8 to 14 songs to test with');
   await page.selectOption('#artistSelector', list.artist);
   await page.selectOption('#listSelector', list.id);
-  if (!focusMode) await page.locator('#focusModeToggle').evaluate(el => el.click());
+  // Focus mode shows one question at a time; it starts off
+  if (!listView) await page.locator('#focusModeToggle').evaluate(el => el.click());
   if (!mergeInsertion) await page.locator('#mergeTypeToggle').evaluate(el => el.click());
   const songs = list.songs;
   return { page, context, errors, songs, listId: list.id };
@@ -121,11 +122,11 @@ async function answer(page, truth, limit = Infinity) {
 }
 
 for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
-  for (const focusMode of [true, false]) {
+  for (const listView of [true, false]) {
     for (const mergeInsertion of [true, false]) {
-      const label = `${name}, ${focusMode ? 'focus mode' : 'one question'}, ${mergeInsertion ? 'Ford-Johnson' : 'merge sort'}`;
+      const label = `${name}, ${listView ? 'list view' : 'focus mode'}, ${mergeInsertion ? 'Ford-Johnson' : 'merge sort'}`;
       test(`a full sort by clicks ends in the right ranking (${label})`, async () => {
-        const { page, context, errors, songs } = await open(viewport, { focusMode, mergeInsertion });
+        const { page, context, errors, songs } = await open(viewport, { listView, mergeInsertion });
         // A true order that is neither the list order nor its reverse
         const truth = [...songs].sort((a, b) => a.length - b.length || a.localeCompare(b));
         assert.equal(await sideScroll(page), 0, 'selection screen scrolls sideways');
@@ -220,8 +221,8 @@ test('the keyboard alone can answer, reach every control and use the import dial
   await context.close();
 });
 
-test('one-question mode keeps keyboard focus on the button that was pressed', async () => {
-  const { page, context, errors } = await open(PHONE, { focusMode: false });
+test('focus mode keeps keyboard focus on the button that was pressed', async () => {
+  const { page, context, errors } = await open(PHONE, { listView: false });
   await page.click('#startButton');
   await page.waitForFunction(() => document.getElementById('btnA').textContent !== '');
   await page.focus('#btnB');
@@ -280,8 +281,8 @@ test('a link with ?list= opens on that list; an unknown list is ignored', async 
 
 // The two big buttons still show the answered question until the next frame;
 // a second click then must not answer a question that was never shown
-test('one-question mode: two clicks in the same frame answer one question', async () => {
-  const { page, context, errors } = await open(PHONE, { focusMode: false });
+test('focus mode: two clicks in the same frame answer one question', async () => {
+  const { page, context, errors } = await open(PHONE, { listView: false });
   await page.click('#startButton');
   await page.waitForFunction(() => document.getElementById('btnA').textContent !== '');
   const shown = await page.evaluate(() => ['btnA', 'btnB'].map(id => document.getElementById(id).textContent));
@@ -406,9 +407,29 @@ test('ticking wrong answers in the history and redoing gives the true order', as
   await context.close();
 });
 
-// Focus mode: a new question takes the place of the answered row, so the
+// Focus mode means one question at a time; the list of open questions is
+// the default (owner, 2026-12-09)
+test('focus mode shows one question; off by default, the page lists several', async () => {
+  const { page, context, errors } = await open(PHONE);
+  assert.equal(await page.locator('#focusModeToggle').isChecked(), false);
+  assert.match(await page.locator('#focusModeLabel').textContent(), /^\s*Focus mode\s*$/);
+  await page.click('#startButton');
+  await page.waitForFunction(() => document.querySelectorAll('.pair-row').length > 1);
+  assert.equal(await page.locator('#choices').isHidden(), true);
+  await context.close();
+  const focused = await open(PHONE, { listView: false });
+  assert.equal(await focused.page.locator('#focusModeToggle').isChecked(), true);
+  await focused.page.click('#startButton');
+  await focused.page.waitForSelector('#choices', { state: 'visible' });
+  assert.equal(await focused.page.locator('#pairList').isHidden(), true);
+  assert.equal(await focused.page.locator('.pair-row:visible').count(), 0);
+  assert.deepEqual([...errors, ...focused.errors], []);
+  await focused.context.close();
+});
+
+// List view: a new question takes the place of the answered row, so the
 // rows under the pointer do not change, and it ignores taps for a moment
-test('focus mode: a new question takes the answered row\'s place and waits before it can be tapped', async () => {
+test('list view: a new question takes the answered row\'s place and waits before it can be tapped', async () => {
   const { page, context, errors } = await open(PHONE);
   // A long list, so questions are waiting behind the 10 shown
   const long = await page.evaluate(async () => {
@@ -455,7 +476,7 @@ test('focus mode: a new question takes the answered row\'s place and waits befor
 
 // When no question is waiting, the rows under an answered one move up. Each
 // move starts the wait again: an earlier move's timer must not unlock a row early.
-test('focus mode: rows that move up twice wait from their last move', async () => {
+test('list view: rows that move up twice wait from their last move', async () => {
   const { page, context, errors } = await open(PHONE);
   await page.click('#startButton');
   await page.waitForFunction(() => document.querySelectorAll('.pair-row').length >= 5);
@@ -671,3 +692,172 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     }
   });
 }
+
+// Backdrop.js draws the colour fields on a canvas in place of the CSS spans.
+// The canvas fields must sit where the CSS animation puts each span, at
+// phone and desktop width and at any time.
+test('the canvas backdrop follows the same paths as the CSS one', async () => {
+  for (const viewport of [PHONE, DESKTOP]) {
+    const context = await browser.newContext({ viewport });
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.waitForSelector('#listSelector option', { state: 'attached' });
+    const state = await page.evaluate(() => ({
+      canvas: Boolean(document.querySelector('.backdrop canvas')),
+      spansShown: [...document.querySelectorAll('.backdrop span')].filter(s => getComputedStyle(s).display !== 'none').length,
+    }));
+    assert.equal(state.canvas, true, 'no backdrop canvas');
+    assert.equal(state.spansShown, 0, 'CSS spans still drawn beside the canvas');
+    const gaps = await page.evaluate(async () => {
+      const { fieldsAt } = await import('./Backdrop.js');
+      const box = document.querySelector('.backdrop');
+      box.classList.remove('backdrop-canvas'); // show the spans to compare
+      const spans = [...box.querySelectorAll('span')].filter(s => getComputedStyle(s).display !== 'none');
+      const worst = [];
+      for (const t of [0, 7.3, 19, 41.5, 95, 230]) {
+        document.getAnimations().forEach(a => { a.pause(); a.currentTime = t * 1000; });
+        const fields = fieldsAt(t, innerWidth, innerHeight);
+        if (fields.length !== spans.length) return [`${fields.length} fields for ${spans.length} spans`];
+        spans.forEach((s, i) => {
+          const m = new DOMMatrix(getComputedStyle(s).transform);
+          const cx = s.offsetLeft + s.offsetWidth / 2 + m.e;
+          const cy = s.offsetTop + s.offsetHeight / 2 + m.f;
+          const r = s.offsetWidth / 2 * Math.hypot(m.a, m.b);
+          worst.push(Math.max(Math.abs(cx - fields[i].cx), Math.abs(cy - fields[i].cy), Math.abs(r - fields[i].r)));
+        });
+      }
+      return worst;
+    });
+    assert.ok(gaps.every(g => typeof g === 'number' && g < 1.5), `${viewport.width} wide: fields off by ${gaps.join(', ')} px`);
+    await context.close();
+  }
+});
+
+test('the canvas backdrop changes to the new list colour after a list change', async () => {
+  const context = await browser.newContext({ viewport: DESKTOP });
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  // A spot no colour field reaches (fields at rest under reduced motion)
+  const sample = () => page.evaluate(async () => {
+    const { fieldsAt } = await import('./Backdrop.js');
+    const c = document.querySelector('.backdrop canvas');
+    const fields = fieldsAt(0, innerWidth, innerHeight, false);
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        const cssX = (x + 0.5) * innerWidth / c.width, cssY = (y + 0.5) * innerHeight / c.height;
+        if (fields.every(f => Math.hypot(cssX - f.cx, cssY - f.cy) > 0.72 * f.r + 20)) {
+          const d = c.getContext('2d').getImageData(x, y, 1, 1).data;
+          return [d[0], d[1], d[2]];
+        }
+      }
+    }
+    return null;
+  });
+  const pageColour = () => page.evaluate(() => {
+    const x = document.createElement('canvas').getContext('2d');
+    x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--page-color').trim();
+    const h = x.fillStyle;
+    return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const first = await pageColour();
+  const artists = await page.$$eval('#artistSelector option', os => os.map(o => o.value));
+  let next = null;
+  for (const a of artists.slice(1)) {
+    await page.selectOption('#artistSelector', a);
+    next = await pageColour();
+    if (next.some((v, i) => Math.abs(v - first[i]) > 20)) break;
+  }
+  assert.ok(next.some((v, i) => Math.abs(v - first[i]) > 20), 'no artist has a different page colour to test with');
+  await page.waitForTimeout(1000);
+  const shown = await sample();
+  assert.ok(shown, 'no spot on the canvas is free of the colour fields');
+  // The front field's middle shows its own colour, solid
+  const field = await page.evaluate(async () => {
+    const { fieldsAt } = await import('./Backdrop.js');
+    const c = document.querySelector('.backdrop canvas');
+    const fields = fieldsAt(0, innerWidth, innerHeight, false);
+    const f = fields[fields.length - 1];
+    const x = c.getContext('2d');
+    const d = x.getImageData(Math.floor(f.cx * c.width / innerWidth), Math.floor(f.cy * c.height / innerHeight), 1, 1).data;
+    x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(`--mesh-${fields.length}`).trim();
+    const h = x.fillStyle;
+    return { shown: [d[0], d[1], d[2]], want: [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) };
+  });
+  assert.ok(field.shown.every((v, i) => Math.abs(v - field.want[i]) <= 3), `front field shows ${field.shown}, its colour is ${field.want}`);
+  assert.ok(shown.every((v, i) => Math.abs(v - next[i]) <= 3), `canvas shows ${shown}, page colour is ${next}`);
+  await context.close();
+});
+
+test('a list change in the middle of a fade carries on from the colour on screen', async () => {
+  const context = await browser.newContext({ viewport: DESKTOP });
+  const page = await context.newPage();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  // Change artist every 150 ms (mid-fade) and record the canvas corner every frame
+  const jumps = await page.evaluate(() => new Promise(resolve => {
+    const c = document.querySelector('.backdrop canvas');
+    const x = c.getContext('2d');
+    const sel = document.getElementById('artistSelector');
+    const seen = [];
+    let changes = 0;
+    const timer = setInterval(() => {
+      sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      if (++changes === 6) clearInterval(timer);
+    }, 150);
+    const t0 = performance.now();
+    const step = () => {
+      const d = x.getImageData(0, c.height - 1, 1, 1).data;
+      seen.push([d[0], d[1], d[2]]);
+      if (performance.now() - t0 < 1700) requestAnimationFrame(step);
+      else resolve(seen.slice(1).map((v, i) => Math.max(...v.map((n, k) => Math.abs(n - seen[i][k])))));
+    };
+    requestAnimationFrame(step);
+  }));
+  // A 0.6 s fade moves at most about a fifth of the way in one 16 ms frame
+  // at its fastest; a snap moves the whole way at once
+  assert.ok(Math.max(...jumps) <= 60, `largest one-frame change ${Math.max(...jumps)} of 255`);
+  await context.close();
+});
+
+test('the backdrop moves again after a dropdown choice, even while the dropdown keeps focus', async () => {
+  const context = await browser.newContext({ viewport: DESKTOP });
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  const pixels = () => page.evaluate(() => {
+    const c = document.querySelector('.backdrop canvas');
+    return Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data).join();
+  });
+  await page.focus('#listSelector');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'listSelector');
+  await page.waitForTimeout(800); // past any colour fade, so only the drift is left
+  const a = await pixels();
+  await page.waitForTimeout(800);
+  assert.notEqual(await pixels(), a, 'the backdrop stopped while the dropdown kept focus');
+  await context.close();
+});
+
+test('if the canvas fails to draw, it goes and the CSS backdrop shows', async () => {
+  const context = await browser.newContext({ viewport: DESKTOP });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => {
+    CanvasRenderingContext2D.prototype.createRadialGradient = () => { throw new Error('no gradients'); };
+  });
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  const state = await page.evaluate(() => ({
+    canvas: Boolean(document.querySelector('.backdrop canvas')),
+    spansShown: [...document.querySelectorAll('.backdrop span')].filter(s => getComputedStyle(s).display !== 'none').length,
+  }));
+  assert.equal(state.canvas, false, 'the broken canvas is still there');
+  assert.ok(state.spansShown >= 3, `${state.spansShown} CSS fields shown`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -47,6 +47,16 @@ body.centered-container { background-color: transparent; }
 .backdrop span:nth-child(3) { background: radial-gradient(closest-side, color-mix(in srgb, var(--mesh-3) var(--mesh-strength), var(--page-color)) 30%, transparent 72%); top: 20vh; right: -45vmax; animation-duration: 54s; animation-delay: -30s; }
 .backdrop span:nth-child(4) { background: radial-gradient(closest-side, color-mix(in srgb, var(--mesh-4) var(--mesh-strength), var(--page-color)) 30%, transparent 72%); bottom: -30vmax; left: -40vmax; animation-duration: 42s; animation-delay: -20s; }
 
+/* Backdrop.js draws the same fields on one small canvas, which costs the
+   browser far less per second; the spans are the fallback if it does not run */
+.backdrop canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.backdrop-canvas span { display: none; }
+
 /* Grain: SVG noise tiled over the colour, fixed so it does not swim */
 .backdrop::after {
   content: "";
