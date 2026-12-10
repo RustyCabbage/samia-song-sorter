@@ -1,8 +1,8 @@
-// Editing lists that are already on the site, for the local add page
+// Editing lists already on the site, for the local add page
 // (scripts/add-server.mjs): an album or playlist list's songs, name and
-// colours; deleting one; and the hand-built discography lists in
-// SongListFactory.js (editing them, or starting one). Every function here
-// takes the two file texts and returns new ones; nothing is written here.
+// colours; deleting one; and editing or starting the hand-built discography
+// lists in SongListFactory.js. Every function takes the two file texts and
+// returns new ones; nothing is written here.
 //
 // A discography list is an array in SongListFactory.js of whole albums
 // (`...samia.songs.honey`) and single songs typed in quotes, passed to
@@ -119,7 +119,7 @@ export function readDiscography(factory, artistKey) {
   const call = artistCall(factory, artistKey);
   if (!call || !/\bdiscography\s*:/.test(call.text)) return null;
   const v = call.text.match(/discography:\s*\{\s*songs:\s*([A-Za-z_$][\w$]*)\s*\}/);
-  if (!v) return { name: `${artistKey} discography`, error: 'This discography is set up in a way this page cannot edit (not "discography: { songs: <name> }"). Change it by hand.' };
+  if (!v) return { name: `${artistKey} discography`, error: 'This page cannot edit this discography (it is not "discography: { songs: <name> }"). Edit it by hand.' };
   const name = v[1];
   const decl = factory.match(new RegExp(`^  const ${escapeRe(name)} = \\[\\n([\\s\\S]*?)\\n  \\];\\n`, 'm'));
   if (!decl) return { name, error: `Could not find the array ${name} in SongListFactory.js.` };
@@ -129,16 +129,15 @@ export function readDiscography(factory, artistKey) {
   const consts = [...factory.matchAll(new RegExp(`^  const ([A-Za-z_$][\\w$]*) = ARTIST_DATA(?:\\.${escapeRe(artistKey)}|\\[['"]${escapeRe(artistKey)}['"]\\]);`, 'gm'))].map(a => a[1]);
   aliases.push(...consts);
   const items = [];
-  // Entries, split at commas outside strings
   // Comments would be lost when the array is written back
   const parts = splitEntries(decl[1]);
-  if (!parts) return { name, error: `The list ${name} in SongListFactory.js has comments in it, which saving here would drop. Change it by hand.` };
+  if (!parts) return { name, error: `The list ${name} in SongListFactory.js has comments in it, which saving here would drop. Edit it by hand.` };
   for (const raw of parts.map(p => p.trim()).filter(Boolean)) {
     const song = stringValue(raw);
     if (song !== null) { items.push({ song }); continue; }
     const spread = raw.match(/^\.\.\.\s*(.+?)\.songs(?:\.([A-Za-z_$][\w$]*)|\[\s*(['"])(.*?)\3\s*\])$/);
     if (spread && aliases.includes(spread[1].replace(/\s/g, ''))) { items.push({ album: spread[2] ?? spread[4] }); continue; }
-    return { name, error: `The list ${name} in SongListFactory.js holds "${raw}", which this page cannot edit. Change it by hand.` };
+    return { name, error: `The list ${name} in SongListFactory.js holds "${raw}", which this page cannot edit. Edit it by hand.` };
   }
   return { name, start: decl.index, end: decl.index + decl[0].length, items, alias: consts[0] ?? null };
 }
@@ -164,7 +163,7 @@ export function defaultTheme(dataText, factoryText) {
   return m ? JSON.parse(dataText)[m[1]]?.themes?.[m[2]] ?? null : null;
 }
 
-// Every artist on the site with its lists and discography, for Edit a list
+// Every artist on the site with its lists and discography, for Edit a List
 export function listsForPage(dataText, factoryText) {
   const data = JSON.parse(dataText);
   const factory = factoryText.replace(/\r\n/g, '\n');
@@ -186,7 +185,7 @@ export function listsForPage(dataText, factoryText) {
     }));
     const disco = readDiscography(factory, artistKey);
     const name = displayNameIn(call.text) || defaultArtistName(artistKey);
-    // What "Start a discography" begins with: the shown albums in data
+    // What "Start a Discography" begins with: the shown albums in data
     // order, leaving out one that repeats a song from an earlier one
     let start = null;
     if (!disco) {
@@ -214,7 +213,7 @@ export function listsForPage(dataText, factoryText) {
 function checkSongs(songs, what) {
   if (!Array.isArray(songs) || songs.some(s => typeof s !== 'string')) throw new Error('No songs given.');
   const clean = songs.map(s => checkName(cleanName(s)));
-  if (clean.some(s => !s)) throw new Error('A song has no name. Type one, or remove the song.');
+  if (clean.some(s => !s)) throw new Error('A song has no name. Type one or remove the song.');
   const seen = new Map();
   const repeats = [];
   for (const s of clean) {
@@ -227,7 +226,7 @@ function checkSongs(songs, what) {
 }
 
 // The five colours from the page, and the backdrop colours and cover link
-// too when the page sends them (after "Redo colours from the cover")
+// too when the page sends them (after "Redo Colours from the Cover")
 function checkTheme(theme, old) {
   const t = { ...(old ?? {}) };
   for (const k of ['backgroundColor', 'textColor', 'buttonColor', 'buttonHoverColor', 'buttonTextColor']) t[k] = String(theme?.[k] ?? '').toUpperCase();
@@ -259,16 +258,16 @@ export function planEdit(dataText, factoryText, { artistKey, key, name, songs, r
   const { data, factory: f0, out } = texts(dataText, factoryText);
   let factory = f0;
   const a = data[artistKey];
-  if (!a || !has(a.songs, key)) throw new Error(`There is no list "${key}" for ${artistKey}.`);
+  if (!a || !has(a.songs, key)) throw new Error(`No list "${key}" for ${artistKey}.`);
   const notes = [];
   const files = new Set();
   const listName = albumName(factory, key);
   const disco = readDiscography(factory, artistKey);
 
   if (remove) {
-    if (disco?.items?.some(i => i.album === key)) throw new Error(`The ${listName} songs are in the discography list. Take the album out of the discography first.`);
+    if (disco?.items?.some(i => i.album === key)) throw new Error(`${listName} is in the discography list. Take it out of the discography first.`);
     if (namedInCode(factory, key)) throw new Error(`SongListFactory.js uses ${listName} in its code (a discography or the site's default colours), so it can't be deleted here.`);
-    if (Object.keys(a.songs).length === 1) throw new Error(`${listName} is the only list for this artist, so it can't be deleted here.`);
+    if (Object.keys(a.songs).length === 1) throw new Error(`${listName} is the only list for this artist, so it can't be deleted.`);
     delete a.songs[key];
     if (has(a.themes, key)) delete a.themes[key];
     files.add('artist_data.json');
@@ -306,11 +305,11 @@ export function planEdit(dataText, factoryText, { artistKey, key, name, songs, r
         notes.push(`Renamed ${hit} song${hit === 1 ? '' : 's'} in the discography list too.`);
       }
     } else if (renamed.length && disco?.error) {
-      notes.push('The discography list could not be read, so rename these songs there by hand if they are in it.');
+      notes.push('Could not read the discography list; rename these songs there by hand if they are in it.');
     }
     const typedInDisco = new Set((disco?.items ?? []).filter(i => i.song !== undefined).map(i => i.song));
     const stillThere = removed.filter(s => typedInDisco.has(s));
-    if (stillThere.length) notes.push(`Still in the discography list: ${stillThere.join(', ')}. Remove them there too if they should go.`);
+    if (stillThere.length) notes.push(`Still in the discography list: ${stillThere.join(', ')}. Remove them there too if needed.`);
   }
 
   const newName = cleanName(name ?? listName);
@@ -318,7 +317,7 @@ export function planEdit(dataText, factoryText, { artistKey, key, name, songs, r
   checkName(newName, 'The list name');
   if (newName !== listName) {
     const others = sharedWith(data, artistKey, key);
-    if (others.length) throw new Error(`The name of "${key}" is shared with ${others.map(defaultArtistName).join(', ')}'s list of that key, so it can't be renamed here. Change it by hand in SongListFactory.js.`);
+    if (others.length) throw new Error(`The name of "${key}" is shared with ${others.map(defaultArtistName).join(', ')}'s list of that key, so it can't be renamed here. Edit it by hand in SongListFactory.js.`);
     factory = setAlbumName(factory, key, newName);
     changes.push(`named "${newName}"`);
   }
@@ -341,7 +340,7 @@ export function planEdit(dataText, factoryText, { artistKey, key, name, songs, r
   if (after?.items) {
     const all = after.items.flatMap(i => i.album !== undefined ? a.songs[i.album] ?? [] : [i.song]);
     try { checkSongs(all, 'The discography'); }
-    catch (e) { throw new Error(`${e.message.replace(/\. Each name can be in a list once\.$/, '')}. Change the song here or in the discography so each name is in it once.`); }
+    catch (e) { throw new Error(`${e.message.replace(/\. Each name can be in a list once\.$/, '')}. Change the song here or in the discography so each name appears once.`); }
   }
   return {
     ...out(data, factory),
@@ -362,12 +361,12 @@ export function planDiscography(dataText, factoryText, { artistKey, items, theme
   let factory = f0;
   const a = data[artistKey];
   const call = artistCall(factory, artistKey);
-  if (!a || !call) throw new Error(`There is no artist "${artistKey}" on the site.`);
+  if (!a || !call) throw new Error(`No artist "${artistKey}" on the site.`);
   const name = `${displayNameIn(call.text) || defaultArtistName(artistKey)} Discography`;
-  if (!Array.isArray(items) || !items.length) throw new Error('The discography has nothing in it.');
+  if (!Array.isArray(items) || !items.length) throw new Error('The discography is empty.');
   const clean = items.map(i => {
     if (typeof i?.album === 'string') {
-      if (!has(a.songs, i.album)) throw new Error(`There is no list "${i.album}" for this artist.`);
+      if (!has(a.songs, i.album)) throw new Error(`No list "${i.album}" for this artist.`);
       return { album: i.album };
     }
     if (typeof i?.song === 'string') return { song: checkName(cleanName(i.song)) };

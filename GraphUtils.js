@@ -17,8 +17,8 @@ export function pairKey(songA, songB) {
 }
 
 /**
- * Infer preferences based on transitivity (A > B and B > C implies A > C)
- * Uses optimized Floyd-Warshall algorithm with flat matrix representation
+ * Infers preferences by transitivity (A > B and B > C gives A > C), with
+ * Floyd-Warshall on a flat matrix.
  * @param {Array} history - Decision history array to work with
  * @returns {Array} - List of direct decisions and transitive preferences
  */
@@ -46,14 +46,13 @@ export function computeTransitiveClosure(history) {
 
   const matrix = new Uint8Array(nodeCount * nodeCount);
 
-  // Initialize matrix with direct edges
   for (const {chosen, rejected} of history) {
     const i = nodeToIndex.get(chosen);
     const j = nodeToIndex.get(rejected);
     matrix[i * nodeCount + j] = 1;
   }
 
-  // Floyd-Warshall for transitive closure with early termination optimization
+  // Stops early once a pass adds nothing.
   for (let k = 0; k < nodeCount; k++) {
     const kOffset = k * nodeCount;
     for (let i = 0; i < nodeCount; i++) {
@@ -70,7 +69,6 @@ export function computeTransitiveClosure(history) {
 
   const allPreferences = [...history];
 
-  // Extract transitive preferences
   for (let i = 0; i < nodeCount; i++) {
     const iOffset = i * nodeCount;
     const chosen = nodes[i];
@@ -97,7 +95,7 @@ export function computeTransitiveClosure(history) {
 
 
 /**
- * Compute the transitive reduction of the comparison graph
+ * Transitive reduction of the comparison graph
  * @param {Array} history - Decision history array to work with
  * @param {boolean} isTransitiveClosure - Whether the input is a transitive closure
  * @returns {Array} - Minimal set of comparisons that preserve the same ordering
@@ -123,7 +121,6 @@ export function computeTransitiveReduction(history, isTransitiveClosure = false)
     directGraph.get(chosen).add(rejected);
   }
 
-  // Build transitive closure graph
   for (const {chosen, rejected} of transitiveClosure) {
     if (!transitiveClosureGraph.has(chosen)) {
       transitiveClosureGraph.set(chosen, new Set());
@@ -141,13 +138,11 @@ export function computeTransitiveReduction(history, isTransitiveClosure = false)
     }
   }
 
-  // Create reduction graph by removing redundant edges
   const reductionGraph = new Map();
   for (const node of nodes) {
     reductionGraph.set(node, new Set(directGraph.get(node)));
   }
 
-  // Remove edges that can be inferred transitively
   for (const i of nodes) {
 
     const transitiveSet = transitiveClosureGraph.get(i);
@@ -155,7 +150,6 @@ export function computeTransitiveReduction(history, isTransitiveClosure = false)
     const directEdges = Array.from(reductionSet);
 
     for (const j of directEdges) {
-      // Check if there's an indirect path i -> k -> j
       let hasIndirectPath = false;
 
       for (const k of nodes) {
@@ -188,7 +182,7 @@ export function computeTransitiveReduction(history, isTransitiveClosure = false)
 }
 
 /**
- * Topologically sort the preferences returned by the transitive reduction
+ * Topological sort of the reduction's preferences
  * @param {Array} preferences - List of preferences
  * @returns {Array} - Topologically sorted list of preferences
  */
@@ -199,7 +193,6 @@ export function topologicalSortPreferences(preferences) {
   const inDegree = new Map();
   const allNodes = new Set();
 
-  // Single pass initialization
   for (const {chosen, rejected} of preferences) {
     allNodes.add(chosen);
     allNodes.add(rejected);
@@ -209,19 +202,16 @@ export function topologicalSortPreferences(preferences) {
     }
     graph.get(chosen).add(rejected);
 
-    // Initialize in-degrees
     if (!inDegree.has(chosen)) inDegree.set(chosen, 0);
     if (!inDegree.has(rejected)) inDegree.set(rejected, 0);
   }
 
-  // Calculate in-degrees
   for (const edges of graph.values()) {
     for (const target of edges) {
       inDegree.set(target, inDegree.get(target) + 1);
     }
   }
 
-  // Collect zero in-degree nodes
   const queue = Array.from(allNodes).filter(node => inDegree.get(node) === 0);
   const sortedItems = [];
 
@@ -245,11 +235,9 @@ export function topologicalSortPreferences(preferences) {
     console.warn("Warning: Preference graph contains cycles!");
   }
 
-  // Create position lookup for efficient sorting
   const positionMap = new Map();
   sortedItems.forEach((item, index) => positionMap.set(item, index));
 
-  // Sort preferences using position map
   const sortedPreferences = [...preferences];
   sortedPreferences.sort((a, b) => {
     const posA_chosen = positionMap.get(a.chosen);

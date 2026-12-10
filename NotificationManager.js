@@ -1,6 +1,6 @@
 /**
- * Centralized notification management system
- * Handles all UI notifications without circular dependencies
+ * The toast banner (#copyStatus). A module of its own so the sorters can
+ * show toasts without importing interface.js.
  */
 export class NotificationManager {
   constructor() {
@@ -8,15 +8,12 @@ export class NotificationManager {
     this.copyStatus = null;
   }
 
-  /**
-   * Initialize with DOM element
-   */
   initialize(copyStatusElement) {
     this.copyStatus = copyStatusElement;
   }
 
   /**
-   * Show notification with various options
+   * A sticky toast is not replaced by a non-sticky one until it hides
    */
   showNotification(message, isSuccess = true, timeoutDuration = 3000, isSticky = false) {
     if (!this.copyStatus) {
@@ -49,6 +46,5 @@ export class NotificationManager {
   }
 }
 
-// Create and export singleton instance
 export const notificationManager = new NotificationManager();
 export default notificationManager;

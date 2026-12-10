@@ -3,8 +3,8 @@
 ## Threads
 
 - One thread per feature or fix, each with its own branch and PR. Only a direct follow-up to an open PR goes to that PR's thread. Independent asks run in parallel.
-- A thread whose feature already carries several PRs is retired: follow-ups go to a fresh thread with a short brief (what exists, PR numbers, the ask).
-- Several small tweaks to one area sent close together go to one thread as one PR.
+- A thread whose feature already has several PRs is retired: follow-ups go to a fresh thread with a short brief (what exists, PR numbers, the ask).
+- Small tweaks to one area sent close together go to one thread as one PR.
 - Brief every thread with `docs/templates/THREAD_BRIEF.md`.
 
 ## Models
@@ -19,7 +19,7 @@ A model the owner names wins.
 
 ## Independent review
 
-Before merge, run `docs/templates/REVIEW.md` with a fresh read-only agent that did not do the work, never Haiku and never weaker than the author's model.
+Before merge, run `docs/templates/REVIEW.md` with a fresh read-only agent that did not do the work. Never Haiku, never weaker than the author's model.
 
 | Change | Reviewer |
 |---|---|

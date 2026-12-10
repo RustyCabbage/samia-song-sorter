@@ -8,9 +8,6 @@ export default class MergeSorter extends BaseSorter {
     super();
   }
 
-  /**
-   * Main sort implementation for merge sort
-   */
   async sort(songs) {
     if (songs.length <= 1) return [...songs];
     const root = this.buildMergeTree(songs.map(song => SongStream.of(song)));
@@ -71,7 +68,7 @@ export default class MergeSorter extends BaseSorter {
   }
 
   /**
-   * Merge two sorted streams into `out` with user input
+   * Merge two sorted streams into `out`, asking what is not known
    */
   async merge(left, right, out) {
     let leftIndex = 0;
@@ -102,7 +99,8 @@ export default class MergeSorter extends BaseSorter {
   }
 
   /**
-   * Update the best and the worst case estimates based on user selection for merge sort
+   * Narrow the best and worst case after an answer. The arguments count the
+   * songs left in each list after the two just compared.
    */
   updateMergeSortEstimates(selectedLeft, leftIndexFromRight, rightIndexFromRight) {
     if (leftIndexFromRight === rightIndexFromRight) {

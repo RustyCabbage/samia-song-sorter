@@ -113,7 +113,7 @@ test('Add writes the list with the songs left unticked left out, then the site s
   assert.equal(again.json.artistKnown, true);
   const refused = await post('/api/add', { link, artist: 'Phoebe Bridgers', name: 'Bloodless (test)', key: 'bloodless_pb' });
   assert.equal(refused.status, 400);
-  assert.match(refused.json.error, /already has a list "bloodless_pb"\. Tick "Overwrite" under More options/);
+  assert.match(refused.json.error, /already has a list "bloodless_pb"\. Tick "Overwrite" under More Options/);
   const replaced = await post('/api/add', { link, artist: 'Phoebe Bridgers', name: 'Bloodless (test)', key: 'bloodless_pb', replace: true });
   assert.equal(replaced.status, 200, replaced.text);
   assert.equal(replaced.json.songs.length, 13);
@@ -134,7 +134,7 @@ test('Only redo the colours changes the theme and not the songs', async () => {
 });
 
 test('bad links and a failed fetch come back as plain messages', async () => {
-  assert.match((await post('/api/lookup', { link: 'https://music.apple.com/x' })).json.error, /not a Spotify/);
+  assert.match((await post('/api/lookup', { link: 'https://music.apple.com/x' })).json.error, /Not a Spotify/);
   assert.match((await post('/api/lookup', { link: `https://open.spotify.com/track/${ALBUM_ID}` })).json.error, /track links only show one song/);
   const down = await post('/api/lookup', { link: `https://open.spotify.com/album/${'B'.repeat(22)}` });
   assert.equal(down.status, 400);
@@ -190,10 +190,10 @@ test('a playlist with no typed key gets one made from the typed name and artist,
 });
 
 test('messages that name command-line options are reworded for the page', () => {
-  assert.equal(forPage('No tracklist found in the Spotify page. Spotify may have changed the page; try --file instead.'),
-    'No tracklist found in the Spotify page. Spotify may have changed the page. A pasted tracklist still works with the command: npm run add -- --file tracks.txt');
+  assert.equal(forPage('No tracklist found on the Spotify page. Spotify may have changed it; try --file instead.'),
+    'No tracklist found on the Spotify page. Spotify may have changed it. For a pasted tracklist, run: npm run add -- --file tracks.txt');
   assert.equal(forPage('The Spotify page has no tracklist. Try --file instead.'),
-    'The Spotify page has no tracklist. A pasted tracklist still works with the command: npm run add -- --file tracks.txt');
+    'The Spotify page has no tracklist. For a pasted tracklist, run: npm run add -- --file tracks.txt');
   assert.match(forPage('Say which artist this list goes under with --artist "Name".'), /in the Artist box\.$/);
   assert.doesNotMatch(forPage('samia already has a list "x". Use --replace to overwrite it, or --key to pick another key.'), /--/);
 });
@@ -240,7 +240,7 @@ test('Edit a list: the lists come from the files, and edits are written and chec
   assert.deepEqual(r.json.commitFiles, []);
   const bad = await post('/api/edit', { artistKey: '__proto__', key: 'toString', songs: ['a', 'b'] });
   assert.equal(bad.status, 400);
-  assert.match(bad.json.error, /There is no list/);
+  assert.match(bad.json.error, /No list/);
   const twice = await post('/api/discography', { artistKey: 'lorde', items: [{ album: 'virgin' }, { song: songs[0] }] });
   assert.match(twice.json.error, /has a song twice/);
   // Other sites still can't drive it

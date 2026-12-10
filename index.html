@@ -19,7 +19,7 @@
 
   <link rel="modulepreload" href="interface.js">
   <script>
-    // Apply the saved font choice before the page paints
+    // Before first paint, so the font does not switch on load
     try {
       if (localStorage.getItem('fontStyle') === 'sans') document.documentElement.classList.add('sans-font');
     } catch (e) {}
@@ -36,15 +36,15 @@
 <section id="selectionInterface" aria-live="polite">
   <label class="field-label" for="artistSelector">Artist</label>
   <div class="select-container">
-    <select id="artistSelector" class="button song-list-select" name="artistList" aria-label="Artist selection">
-      <!-- Options will be populated by JavaScript -->
+    <select id="artistSelector" class="button song-list-select" name="artistList" aria-label="Artist">
+      <!-- Filled by interface.js -->
     </select>
   </div>
 
   <label class="field-label" for="listSelector">Song list</label>
   <div class="select-container">
-    <select id="listSelector" class="button song-list-select" name="songList" aria-label="Song list selection">
-      <!-- Options will be populated by JavaScript -->
+    <select id="listSelector" class="button song-list-select" name="songList" aria-label="Song list">
+      <!-- Filled by interface.js -->
     </select>
     <div id="songCount" class="song-count" aria-live="polite"></div>
   </div>
@@ -54,7 +54,7 @@
     <p class="resume-title">Sort in progress</p>
     <p id="resumeDetail" class="resume-detail"></p>
     <button id="resumeButton" class="button action-button scale-hover">Resume</button>
-    <button type="button" id="startOverButton" class="copy-text start-over">Start over</button>
+    <button type="button" id="startOverButton" class="copy-text start-over">Start Over</button>
   </div>
 
   <div class="slider-container">
@@ -112,9 +112,9 @@
   </div>
   <p id="saveNote" class="save-note">Refreshing loses progress.</p>
   <div class="sorting-actions">
-    <button type="button" id="leaveButton" class="leave-button" hidden>Finish later</button>
-    <button type="button" id="copyDecisionsButton" class="copy-text">Copy preferences</button>
-    <button type="button" id="importDecisionsButton" class="copy-text">Import preferences</button>
+    <button type="button" id="leaveButton" class="leave-button" hidden>Finish Later</button>
+    <button type="button" id="copyDecisionsButton" class="copy-text">Copy Preferences</button>
+    <button type="button" id="importDecisionsButton" class="copy-text">Import Preferences</button>
   </div>
   <div class="slider-container">
     <div class="toggle-row">
@@ -141,10 +141,10 @@
       <button type="button" id="cancelMove" class="link-button">Cancel</button>
     </div>
     <ol id="resultList">
-      <!-- Song rankings will be populated here by JavaScript -->
+      <!-- Filled by interface.js -->
     </ol>
     <p class="fix-hint">Wrong spot? Tap a song, then the song it goes above.</p>
-    <button type="button" id="copyButton" class="copy-text">Copy ranking</button>
+    <button type="button" id="copyButton" class="copy-text">Copy Ranking</button>
   </div>
   <div class="history-container">
     <h2>Decision History</h2>
@@ -160,7 +160,7 @@
         </tr>
         </thead>
         <tbody id="decisionHistoryBody">
-        <!-- Decision history rows will be populated here by JavaScript -->
+        <!-- Filled by interface.js -->
         </tbody>
       </table>
     </div>
@@ -168,7 +168,7 @@
       <span class="redo-text"><b id="redoCount"></b><small id="redoCost"></small></span>
       <button type="button" id="redoButton" class="redo-button">Redo</button>
     </div>
-    <button type="button" id="copyHistoryButton" class="copy-text">Copy history</button>
+    <button type="button" id="copyHistoryButton" class="copy-text">Copy History</button>
   </div>
   <div class="slider-container">
     <div class="toggle-row">
@@ -198,7 +198,7 @@
     </div>
     <div class="modal-body">
       <div>One per line: "#. Song A > Song B"</div>
-      <textarea id="importTextarea" class="import-textarea" aria-label="Decisions to import" placeholder="Paste decisions here"></textarea>
+      <textarea id="importTextarea" class="import-textarea" aria-label="Decisions to import" placeholder="Paste decisions"></textarea>
     </div>
     <div class="modal-footer">
       <button id="cancelImport" class="button small-button">Cancel</button>
