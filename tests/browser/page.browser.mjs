@@ -809,9 +809,13 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       await page.click('#undoColour');
       assert.equal(await btn(), oldButton);
       assert.equal(await page.locator('#undoColour').isHidden(), true);
-      // Pick again, so the add below saves a picked colour
+      // Ctrl+Z in a text box is the box's own
       await page.locator(`#shadeDots .dot[title="${picked}"]`).click();
+      await page.focus('#name');
+      await page.keyboard.press('Control+z');
       assert.equal(await btn(), picked);
+      assert.equal(await page.locator('#undoColour').isVisible(), true);
+      await page.fill('#name', 'Bloodless (Phoebe)');
       assert.equal(await sideScroll(page), 0, 'add page scrolls sideways');
       await page.screenshot({ path: join(tmpdir(), `add-page-picker-${name}.png`), fullPage: true });
       await page.screenshot({ path: join(tmpdir(), `add-page-preview-${name}.png`), fullPage: true });
@@ -819,6 +823,10 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       await page.click('#addButton');
       await page.waitForSelector('#done:not([hidden])');
       assert.equal(await page.locator('#doneTitle').textContent(), 'Added Bloodless (Phoebe) by Phoebe Bridgers, 11 songs.');
+      // After Add the colour steps are gone: Ctrl+Z does not bring an old colour back
+      await page.locator('body').click({ position: { x: 2, y: 2 } });
+      await page.keyboard.press('Control+z');
+      assert.equal(await btn(), picked);
       await page.screenshot({ path: join(tmpdir(), `add-page-done-${name}.png`), fullPage: true });
       const data = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8'));
       // The key comes from the name typed, as with --name
