@@ -698,6 +698,7 @@ $('againButton').addEventListener('click', () => {
 
 let mode = 'add';
 let artists = []; // from /api/lists
+let siteDefault = DEFAULT_THEME; // the site's default colours, from /api/lists
 let edit = null; // { artist, kind: 'list' | 'disco' | 'start', list, rows, start, originalName }
 let deleteArmed = false;
 
@@ -719,7 +720,11 @@ $('tabEdit').addEventListener('click', () => setMode('edit'));
 
 async function loadLists(keep = true) {
   const was = keep ? { artist: $('editArtist').value, list: $('editList').value } : {};
-  try { artists = (await api('/api/lists', {})).artists; }
+  try {
+    const r = await api('/api/lists', {});
+    artists = r.artists;
+    siteDefault = r.defaultTheme ?? DEFAULT_THEME;
+  }
   catch (err) { showError(err.message); return; }
   $('editArtist').replaceChildren(...artists.map(a => el('option', { value: a.key, textContent: a.name })));
   if (artists.some(a => a.key === was.artist)) $('editArtist').value = was.artist;
@@ -748,7 +753,7 @@ function showEdit() {
   const choice = $('editList').value;
   if (!a || !choice) return;
   deleteArmed = false;
-  const artistTheme = a.theme ?? DEFAULT_THEME;
+  const artistTheme = a.theme ?? siteDefault;
   const albumRow = key => {
     const l = a.lists.find(x => x.key === key);
     return { album: key, label: l?.name ?? key, count: l?.songs.length ?? 0, gone: false };
@@ -760,7 +765,7 @@ function showEdit() {
     edit = { artist: a, kind: 'disco', rows: (a.discography.items ?? []).map(i => i.album !== undefined ? albumRow(i.album) : songRow(i.song)), theme: artistTheme };
   } else {
     // Albums left out because they repeat songs start crossed out
-    const left = (a.start?.leftOut ?? []).map(n => a.lists.find(l => l.name === n)?.key).filter(Boolean);
+    const left = (a.start?.leftOut ?? []).map(l => l.key);
     const keys = a.lists.filter(l => l.shown).map(l => l.key).filter(k => a.start.items.some(i => i.album === k) || left.includes(k));
     edit = { artist: a, kind: 'start', rows: keys.map(k => ({ ...albumRow(k), gone: left.includes(k) })), theme: artistTheme };
   }
@@ -769,7 +774,8 @@ function showEdit() {
   $('editTitle').textContent = name;
   $('editNameBox').hidden = edit.kind !== 'list';
   $('editName').value = edit.kind === 'list' ? edit.list.name : '';
-  $('deleteList').hidden = edit.kind !== 'list';
+  $('deleteList').hidden = edit.kind !== 'list' || edit.list.inCode;
+  $('editName').disabled = edit.kind === 'list' && edit.list.sharedWith.length > 0;
   $('deleteList').textContent = 'Delete list';
   $('deleteList').classList.remove('sure');
   $('newSong').placeholder = edit.kind === 'list' ? 'Add a song' : 'Add a song that is on no album';
@@ -777,11 +783,13 @@ function showEdit() {
   const about = edit.kind === 'list'
     ? [`Key: ${edit.list.key}. It stays the same, so links to this list keep working.`,
       edit.list.shown ? '' : 'This list is not shown on its own on the site.',
-      edit.list.theme ? '' : 'It has no colours of its own and uses the artist colours; saving new ones gives it its own.']
+      edit.list.theme ? '' : 'It has no colours of its own and uses the artist colours; saving new ones gives it its own.',
+      edit.list.inCode ? 'SongListFactory.js uses this list in its code (a discography, or the site\'s default colours, which come from Bloodless), so it can\'t be deleted here, and new colours here change those too.' : '',
+      edit.list.sharedWith.length ? `Another artist has a list with this key, so its name can only be changed by hand.` : '']
     : [edit.kind === 'start' ? `A new list of ${a.name}'s albums in order. Move or remove albums, add songs that are on no album, then start it.` : '',
       'Albums come in whole and follow their own list, so a song added to an album shows up here too. Songs typed here belong to this list only.',
       'These are the artist colours, also used by their lists without colours of their own.',
-      a.start?.leftOut?.length && edit.kind === 'start' ? `Crossed out: ${a.start.leftOut.join(', ')}, which repeat songs from an earlier album. Each song can be in the list once; type its new songs in instead.` : ''];
+      a.start?.leftOut?.length && edit.kind === 'start' ? `Crossed out: ${a.start.leftOut.map(l => l.name).join(', ')}, which repeat songs from an earlier album. Each song can be in the list once; type its new songs in instead.` : ''];
   const error = edit.kind === 'disco' && a.discography.error;
   $('editAbout').textContent = error || about.filter(Boolean).join(' ');
   $('editBody').hidden = Boolean(error);
@@ -926,10 +934,9 @@ async function saveEdit(remove = false) {
     return;
   }
   done();
-  const files = r.commitFiles.length ? r.commitFiles : [];
   showDone(r, {
     title: r.summary,
-    saved: files.length ? `Saved to ${files.join(' and ')} in this folder.` : 'Saved in this folder.',
+    saved: `Saved to ${r.written.join(' and ')} in this folder.`,
     notes: r.notes,
     key: remove ? false : edit.kind === 'list' ? edit.list.key : `${a.key}_discography`
   });

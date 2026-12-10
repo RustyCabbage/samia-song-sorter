@@ -25,14 +25,15 @@ export const defaultArtistName = key => key.replace(/_/g, ' ').replace(/\b\w/g, 
 export const defaultAlbumName = key => key.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().replace(/\b\w/g, l => l.toUpperCase());
 
 // A JS string literal's value: '...' or "..." with \' \" \\ escapes
+const STRING = String.raw`(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')`;
+const ONE_STRING = new RegExp(`^${STRING}$`);
+
 function stringValue(lit) {
-  const q = lit[0];
-  if ((q !== '"' && q !== "'") || lit.at(-1) !== q) return null;
-  if (q === '"') { try { return JSON.parse(lit); } catch { return null; } }
+  // The whole text one string literal, not 'a' + 'b'
+  if (!ONE_STRING.test(lit)) return null;
+  if (lit[0] === '"') { try { return JSON.parse(lit); } catch { return null; } }
   return lit.slice(1, -1).replace(/\\(.)/g, '$1');
 }
-
-const STRING = String.raw`(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')`;
 
 function albumMapBlock(factory) {
   const m = factory.match(/const albumMap = \{\n([\s\S]*?)\n  \};/);
@@ -49,15 +50,29 @@ export function albumName(factory, key) {
   return defaultAlbumName(key);
 }
 
-// Sets the name the site shows for a list key; drops the entry when the
-// name is what the key spells anyway.
+// The album name map's line for a key, if it has one
+const mapLine = key => new RegExp(`^ *['"]${escapeRe(key)}['"]: .*,\\n`, 'm');
+
+// Sets the name the site shows for a list key: changes its line in the
+// album name map, adds one at the top, or drops it when the name is what
+// the key spells anyway.
 function setAlbumName(factory, key, name) {
-  const existing = new RegExp(`^ *['"]${escapeRe(key)}['"]: .*,\\n`, 'm');
-  factory = factory.replace(existing, '');
+  albumMapBlock(factory);
+  const line = `    ${JSON.stringify(key)}: ${JSON.stringify(name)},\n`;
+  if (mapLine(key).test(factory)) return factory.replace(mapLine(key), name === defaultAlbumName(key) ? '' : line);
   if (name === defaultAlbumName(key)) return factory;
-  const anchor = "    'nonAlbumSingles': 'Non-Album Singles',";
-  if (!factory.includes(anchor)) throw new Error('Could not find the album name map in SongListFactory.js');
-  return factory.replace(anchor, `    ${JSON.stringify(key)}: ${JSON.stringify(name)},\n${anchor}`);
+  return factory.replace('const albumMap = {\n', `const albumMap = {\n${line}`);
+}
+
+// Artists other than this one with a list under the same key. The name map
+// and the site's list ids are per key, so such a list is shared.
+const sharedWith = (data, artistKey, key) => Object.keys(data).filter(k => k !== artistKey && has(data[k].songs, key));
+
+// Whether SongListFactory.js names this list key in code (songs.x,
+// themes.x, songs["x"]), as the discography arrays and the default theme do
+function namedInCode(factory, key) {
+  const k = escapeRe(key);
+  return new RegExp(`\\.(?:songs|themes)(?:\\.${k}\\b|\\[\\s*['"]${k}['"]\\s*\\])`).test(factory.replace(/^\s*\/\/.*$/gm, ''));
 }
 
 // The addArtistToRepo call for an artist: { start, end, text, config }
@@ -90,6 +105,7 @@ function splitEntries(body) {
       if (c === '\\') cur += body[++i] ?? '';
       else if (c === quote) quote = null;
     } else if (c === ',') { parts.push(cur); cur = ''; }
+    else if (c === '/' && (body[i + 1] === '/' || body[i + 1] === '*')) return null; // a comment
     else { if (c === '"' || c === "'") quote = c; cur += c; }
   }
   parts.push(cur);
@@ -101,8 +117,9 @@ function splitEntries(body) {
 // array holds something this page cannot read.
 export function readDiscography(factory, artistKey) {
   const call = artistCall(factory, artistKey);
-  const v = call?.text.match(/discography:\s*\{\s*songs:\s*([A-Za-z_$][\w$]*)/);
-  if (!v) return null;
+  if (!call || !/\bdiscography\s*:/.test(call.text)) return null;
+  const v = call.text.match(/discography:\s*\{\s*songs:\s*([A-Za-z_$][\w$]*)\s*\}/);
+  if (!v) return { name: `${artistKey} discography`, error: 'This discography is set up in a way this page cannot edit (not "discography: { songs: <name> }"). Change it by hand.' };
   const name = v[1];
   const decl = factory.match(new RegExp(`^  const ${escapeRe(name)} = \\[\\n([\\s\\S]*?)\\n  \\];\\n`, 'm'));
   if (!decl) return { name, error: `Could not find the array ${name} in SongListFactory.js.` };
@@ -113,8 +130,9 @@ export function readDiscography(factory, artistKey) {
   aliases.push(...consts);
   const items = [];
   // Entries, split at commas outside strings
-  const body = decl[1].replace(/\/\/[^\n]*/g, '');
-  const parts = splitEntries(body);
+  // Comments would be lost when the array is written back
+  const parts = splitEntries(decl[1]);
+  if (!parts) return { name, error: `The list ${name} in SongListFactory.js has comments in it, which saving here would drop. Change it by hand.` };
   for (const raw of parts.map(p => p.trim()).filter(Boolean)) {
     const song = stringValue(raw);
     if (song !== null) { items.push({ song }); continue; }
@@ -139,6 +157,13 @@ function writeDiscographyArray(name, artistKey, items, alias = null) {
 
 // ---------- what the page shows ----------
 
+// The site's default colours (DEFAULT_THEME in SongListFactory.js), which
+// an artist without colours of their own falls back to
+export function defaultTheme(dataText, factoryText) {
+  const m = factoryText.match(/DEFAULT_THEME = ARTIST_DATA\.([\w$]+)\.themes\.([\w$]+);/);
+  return m ? JSON.parse(dataText)[m[1]]?.themes?.[m[2]] ?? null : null;
+}
+
 // Every artist on the site with its lists and discography, for Edit a list
 export function listsForPage(dataText, factoryText) {
   const data = JSON.parse(dataText);
@@ -153,7 +178,11 @@ export function listsForPage(dataText, factoryText) {
       name: albumName(factory, key),
       songs,
       theme: a.themes?.[key] ?? null,
-      shown: !excluded.includes(key)
+      shown: !excluded.includes(key),
+      // Named in SongListFactory.js's code: the site's default colours
+      // come from Bloodless, and discographies spread albums in
+      inCode: namedInCode(factory, key),
+      sharedWith: sharedWith(data, artistKey, key)
     }));
     const disco = readDiscography(factory, artistKey);
     const name = displayNameIn(call.text) || defaultArtistName(artistKey);
@@ -163,7 +192,7 @@ export function listsForPage(dataText, factoryText) {
     if (!disco) {
       const seen = new Set(), items = [], leftOut = [];
       for (const l of lists.filter(x => x.shown)) {
-        if (l.songs.some(s => seen.has(s.toLowerCase()))) { leftOut.push(l.name); continue; }
+        if (l.songs.some(s => seen.has(s.toLowerCase()))) { leftOut.push({ key: l.key, name: l.name }); continue; }
         l.songs.forEach(s => seen.add(s.toLowerCase()));
         items.push({ album: l.key });
       }
@@ -197,10 +226,13 @@ function checkSongs(songs, what) {
   return clean;
 }
 
+// The five colours from the page, and the backdrop colours and cover link
+// too when the page sends them (after "Redo colours from the cover")
 function checkTheme(theme, old) {
   const t = { ...(old ?? {}) };
   for (const k of ['backgroundColor', 'textColor', 'buttonColor', 'buttonHoverColor', 'buttonTextColor']) t[k] = String(theme?.[k] ?? '').toUpperCase();
-  if (Array.isArray(theme?.meshColors) && !old?.meshColors) t.meshColors = theme.meshColors.map(c => String(c).toUpperCase());
+  if (Array.isArray(theme?.meshColors) && theme.meshColors.length === 4) t.meshColors = theme.meshColors.map(c => String(c).toUpperCase());
+  if (typeof theme?.cover === 'string' && /^(?:album|playlist|artist)\/[A-Za-z0-9]{22}$/.test(theme.cover)) t.cover = theme.cover;
   const problems = themeProblems(t);
   if (problems.length) throw new Error(`Those colours do not work: ${problems.join('; ')}.`);
   return t;
@@ -235,12 +267,14 @@ export function planEdit(dataText, factoryText, { artistKey, key, name, songs, r
 
   if (remove) {
     if (disco?.items?.some(i => i.album === key)) throw new Error(`The ${listName} songs are in the discography list. Take the album out of the discography first.`);
+    if (namedInCode(factory, key)) throw new Error(`SongListFactory.js uses ${listName} in its code (a discography or the site's default colours), so it can't be deleted here.`);
     if (Object.keys(a.songs).length === 1) throw new Error(`${listName} is the only list for this artist, so it can't be deleted here.`);
     delete a.songs[key];
     if (has(a.themes, key)) delete a.themes[key];
     files.add('artist_data.json');
+    // The name map line stays while another artist has a list with this key
     const before = factory;
-    factory = factory.replace(new RegExp(`^ *['"]${escapeRe(key)}['"]: .*,\\n`, 'm'), '');
+    if (!sharedWith(data, artistKey, key).length) factory = factory.replace(mapLine(key), '');
     if (factory !== before) files.add('SongListFactory.js');
     return { ...out(data, factory), files: [...files], notes, summary: `Deleted ${listName}.`, message: `Delete ${listName} (${defaultArtistName(artistKey)})` };
   }
@@ -283,6 +317,8 @@ export function planEdit(dataText, factoryText, { artistKey, key, name, songs, r
   if (!newName) throw new Error('The list needs a name.');
   checkName(newName, 'The list name');
   if (newName !== listName) {
+    const others = sharedWith(data, artistKey, key);
+    if (others.length) throw new Error(`The name of "${key}" is shared with ${others.map(defaultArtistName).join(', ')}'s list of that key, so it can't be renamed here. Change it by hand in SongListFactory.js.`);
     factory = setAlbumName(factory, key, newName);
     changes.push(`named "${newName}"`);
   }
@@ -299,6 +335,14 @@ export function planEdit(dataText, factoryText, { artistKey, key, name, songs, r
   }
   if (factory !== f0) files.add('SongListFactory.js');
   if (!files.size) throw new Error('Nothing changed.');
+  // The discography takes this list in (or types its songs): it must still
+  // hold each name once
+  const after = readDiscography(factory, artistKey);
+  if (after?.items) {
+    const all = after.items.flatMap(i => i.album !== undefined ? a.songs[i.album] ?? [] : [i.song]);
+    try { checkSongs(all, 'The discography'); }
+    catch (e) { throw new Error(`${e.message.replace(/\. Each name can be in a list once\.$/, '')}. Change the song here or in the discography so each name is in it once.`); }
+  }
   return {
     ...out(data, factory),
     files: ADD_ORDER.filter(x => files.has(x)),
@@ -345,9 +389,10 @@ export function planDiscography(dataText, factoryText, { artistKey, items, theme
     const varName = `${artistKey.replace(/[^A-Za-z0-9]+(.)?/g, (_, c) => (c ?? '').toUpperCase()).replace(/^[^A-Za-z_$]+/, '')}Discography`.replace(/^./, c => c.toLowerCase());
     if (!IDENT.test(varName) || new RegExp(`\\b${escapeRe(varName)}\\b`).test(factory)) throw new Error(`Could not pick a name for the new list in SongListFactory.js (${varName}).`);
     const disc = `discography: {\n      songs: ${varName}\n    }`;
-    const newCall = call.text.endsWith(');') && !call.text.includes('{')
+    // First in the config, so a trailing comma or comment there does no harm
+    const newCall = !call.text.includes('{')
       ? call.text.replace(/\);$/, `, {\n    ${disc}\n  });`)
-      : call.text.replace(/\n?\s*\}\);$/, m => `,\n    ${disc}\n  });`).replace(/\{\s*,/, '{');
+      : call.text.replace(/, \{/, `, {\n    ${disc},`);
     factory = factory.slice(0, call.start) + writeDiscographyArray(varName, artistKey, clean) + newCall + factory.slice(call.end);
     changes.push('started');
   }

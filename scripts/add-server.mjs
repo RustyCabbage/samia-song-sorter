@@ -20,7 +20,7 @@ import {
 } from './add-list.mjs';
 import { paletteFromPixels, themeProblems, SLOTS } from './cover-theme.mjs';
 import { jpegBlockColours } from './jpeg-thumb.mjs';
-import { listsForPage, planEdit, planDiscography } from './edit-list.mjs';
+import { listsForPage, planEdit, planDiscography, defaultTheme } from './edit-list.mjs';
 import { ADD_FILES, commitMessage, commitFiles, pendingCommits, pushMain, isLive, uncommitted } from './add-git.mjs';
 
 const DEFAULT_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -155,7 +155,12 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
     }
     if (path === '/api/pending') return oneAtATime(() => pendingCommits(root));
     // Edit a list: every list on the site, then a change to one
-    if (path === '/api/lists') return oneAtATime(() => ({ artists: listsForPage(readText('artist_data.json'), readText('SongListFactory.js')) }));
+    if (path === '/api/lists') {
+      return oneAtATime(() => {
+        const [d, f] = [readText('artist_data.json'), readText('SongListFactory.js')];
+        return { artists: listsForPage(d, f), defaultTheme: defaultTheme(d, f) };
+      });
+    }
     if (path === '/api/edit' || path === '/api/discography') {
       return oneAtATime(async () => {
         const args = {
@@ -174,7 +179,7 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
         const before = await beforeChange();
         if (plan.files.includes('artist_data.json')) writeFileSync(join(root, 'artist_data.json'), plan.dataText);
         if (plan.files.includes('SongListFactory.js')) writeFileSync(join(root, 'SongListFactory.js'), plan.factoryText);
-        return { summary: plan.summary, notes: plan.notes, ...record(before, plan.files, plan.message) };
+        return { summary: plan.summary, notes: plan.notes, written: plan.files, ...record(before, plan.files, plan.message) };
       });
     }
     if (path === '/api/push') return oneAtATime(() => pushMain(root));

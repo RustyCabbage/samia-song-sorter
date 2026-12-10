@@ -151,7 +151,7 @@ test('an artist without a discography can start one, and it shows on the site', 
   for (const artistKey of ['lorde', 'BTS', 'blue_october']) {
     const { items, leftOut } = listsForPage(DATA, FACTORY).find(a => a.key === artistKey).start;
     // BTS's Young Forever repeats songs from the two albums before it
-    assert.deepEqual(leftOut, artistKey === 'BTS' ? ['The Most Beautiful Moment in Life: Young Forever'] : []);
+    assert.deepEqual(leftOut, artistKey === 'BTS' ? [{ key: 'tmbmil_young_forever', name: 'The Most Beautiful Moment in Life: Young Forever' }] : []);
     if (items.length === 1) items.push({ song: 'A Song Not On Foiled' });
     const plan = planDiscography(DATA, FACTORY, { artistKey, items });
     assert.equal(plan.summary, `Started ${listsForPage(DATA, FACTORY).find(a => a.key === artistKey).name} Discography.`);
@@ -180,4 +180,73 @@ test('Windows line endings are kept', () => {
   const plan = planEdit(DATA, crlf, { artistKey: 'lorde', key: 'virgin', name: 'Virgin (2025)', songs: JSON.parse(DATA).lorde.songs.virgin });
   assert.ok(!/[^\r]\n/.test(plan.factoryText));
   assert.equal(listsForPage(DATA, crlf).length, listsForPage(DATA, FACTORY).length);
+});
+
+// Cases from the review of this page
+test('list names: a key two artists share is not renamed or unmapped here; other names change in place', () => {
+  const data = JSON.parse(DATA);
+  // nonAlbumSingles is Samia's and Taylor Swift's
+  assert.throws(() => planEdit(DATA, FACTORY, { artistKey: 'samia', key: 'nonAlbumSingles', name: 'Samia Singles', songs: data.samia.songs.nonAlbumSingles }),
+    /shared with Taylor Swift/);
+  const del = planEdit(DATA, FACTORY, { artistKey: 'samia', key: 'nonAlbumSingles', remove: true });
+  assert.equal(albumName(del.factoryText, 'nonAlbumSingles'), 'Non-Album Singles');
+  // A key with its own line keeps one line, with the new name
+  const sns = planEdit(DATA, FACTORY, { artistKey: 'sabrina_carpenter', key: 'sns', name: 'Short n\' Sweet (Deluxe)', songs: data.sabrina_carpenter.songs.sns });
+  assert.equal(albumName(sns.factoryText, 'sns'), 'Short n\' Sweet (Deluxe)');
+  assert.equal(sns.factoryText.match(/^ *['"]sns['"]:/gm).length, 1);
+});
+
+test('a list edit that would put a name twice in the discography is refused', () => {
+  const data = JSON.parse(DATA);
+  // "Desperado" is typed into Samia's discography, which also takes Honey in whole
+  assert.throws(() => planEdit(DATA, FACTORY, { artistKey: 'samia', key: 'honey', songs: [...data.samia.songs.honey, 'Desperado'] }),
+    /The discography has a song twice: Desperado\. Change the song here or in the discography/);
+  const renamed = data.samia.songs.nonAlbumSingles.map(s => s === 'Desperado' ? data.samia.songs.honey[0] : s);
+  assert.throws(() => planEdit(DATA, FACTORY, { artistKey: 'samia', key: 'nonAlbumSingles', songs: renamed, renames: [['Desperado', data.samia.songs.honey[0]]] }),
+    /The discography has a song twice/);
+});
+
+test('a list the code uses is never deleted, even when the discography cannot be read', () => {
+  const commented = FACTORY.replace('    "Cinder Block"\n', '    "Cinder Block" // last\n');
+  assert.notEqual(commented, FACTORY);
+  assert.match(readDiscography(commented, 'samia').error, /has comments in it/);
+  assert.throws(() => planEdit(DATA, commented, { artistKey: 'samia', key: 'honey', remove: true }), /uses Honey in its code/);
+  // Bloodless gives the site its default colours (and is in the discography)
+  assert.throws(() => planEdit(DATA, commented, { artistKey: 'samia', key: 'bloodless', remove: true }), /uses Bloodless in its code/);
+  assert.equal(listsForPage(DATA, FACTORY).find(a => a.key === 'samia').lists.find(l => l.key === 'bloodless').inCode, true);
+});
+
+test('discography text this page cannot read safely is refused, not misread', () => {
+  const joined = FACTORY.replace('    "Cinder Block"\n', "    'Cinder' + ' Block'\n");
+  assert.match(readDiscography(joined, 'samia').error, /cannot edit/);
+  // An inline array, or theme before songs: not "no discography"
+  const inline = FACTORY.replace("addArtistToRepo(repo, 'lorde');", "addArtistToRepo(repo, 'lorde', { discography: { songs: ['A', 'B'] } });");
+  const lorde = listsForPage(DATA, inline).find(a => a.key === 'lorde');
+  assert.equal(lorde.start, null);
+  assert.match(lorde.discography.error, /cannot edit/);
+  assert.throws(() => planDiscography(DATA, inline, { artistKey: 'lorde', items: [{ album: 'virgin' }, { song: 'X' }] }), /cannot edit/);
+});
+
+test('starting a discography works after a config with a trailing comma or comment', async () => {
+  const data = JSON.parse(DATA);
+  for (const config of ["{ displayName: 'Lorde', }", "{\n    displayName: 'Lorde' // the name\n  }"]) {
+    const factoryText = FACTORY.replace("addArtistToRepo(repo, 'lorde');", `addArtistToRepo(repo, 'lorde', ${config});`);
+    const items = Object.keys(data.lorde.songs).map(album => ({ album }));
+    const plan = planDiscography(DATA, factoryText, { artistKey: 'lorde', items });
+    assert.ok((await siteFrom(plan)).getList('lorde_discography'), config);
+  }
+});
+
+test('new colours from the cover bring their backdrop and cover link', () => {
+  const data = JSON.parse(DATA);
+  const old = data.samia.themes.honey;
+  const fresh = { ...data.lorde.themes.virgin ?? data.lorde.theme };
+  const plan = planEdit(DATA, FACTORY, { artistKey: 'samia', key: 'honey', songs: data.samia.songs.honey, theme: fresh });
+  const saved = JSON.parse(plan.dataText).samia.themes.honey;
+  assert.deepEqual(saved.meshColors, fresh.meshColors);
+  assert.equal(saved.cover, fresh.cover);
+  assert.notDeepEqual(saved.meshColors, old.meshColors);
+  // A made-up cover link is not kept
+  const bad = planEdit(DATA, FACTORY, { artistKey: 'samia', key: 'honey', songs: data.samia.songs.honey, theme: { ...fresh, cover: 'javascript:x' } });
+  assert.equal(JSON.parse(bad.dataText).samia.themes.honey.cover, old.cover);
 });
