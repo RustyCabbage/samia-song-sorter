@@ -476,11 +476,11 @@
     },
     "themes": {
       "debut": {
-        "backgroundColor": "#B68E6E",
-        "textColor": "#16110D",
-        "buttonColor": "#146C7E",
-        "buttonHoverColor": "#105967",
-        "buttonTextColor": "#F9F6F3",
+        "backgroundColor": "#146C7E",
+        "textColor": "#ECF3F5",
+        "buttonColor": "#EAD4BF",
+        "buttonHoverColor": "#DAB38E",
+        "buttonTextColor": "#020D0F",
         "meshColors": [
           "#E0C0A0",
           "#283620",
