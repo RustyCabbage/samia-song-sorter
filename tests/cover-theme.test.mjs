@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { jpegBlockColours } from '../scripts/jpeg-thumb.mjs';
-import { paletteFromPixels, themeFromPalette, themeFromJpeg } from '../scripts/cover-theme.mjs';
+import { paletteFromPixels, themeFromPalette, themeFromJpeg, themeWith, colourChoices, themeProblems, SLOTS } from '../scripts/cover-theme.mjs';
 import { contrastRatio, meshColors, HEX } from '../MeshColors.js';
 import { themeBarFailures } from './theme-bars.mjs';
 
@@ -213,4 +213,53 @@ test('every bar holds for 600 random cover palettes', () => {
     if (f.length) failed.push(`${pal.map(p => p.hex).join(' ')}: ${f[0]} (+${f.length - 1})`);
   }
   assert.deepEqual(failed, [], `${failed.length} of 600 palettes break a bar`);
+});
+
+// The add page's colour picker
+const HONEY = JSON.parse(readFileSync(fileURLToPath(new URL('../artist_data.json', import.meta.url)), 'utf8')).samia.themes.honey;
+const HONEY_COVER = ['#95CADE', '#0D527D', '#1F7A9F', '#E8C27A', '#080D1A', '#5E8FA8'];
+
+test('a new button colour remakes its hover and text so both still read', () => {
+  const t = themeWith(HONEY, 'button', '#E8C27A');
+  assert.equal(t.buttonColor, '#E8C27A');
+  assert.ok(contrastRatio(t.buttonTextColor, t.buttonColor) >= 4.5);
+  assert.ok(contrastRatio(t.buttonTextColor, t.buttonHoverColor) >= 4.5);
+  assert.notEqual(t.buttonHoverColor, t.buttonColor);
+  // Page, text, backdrop and cover stay
+  for (const k of ['backgroundColor', 'textColor', 'meshColors', 'cover']) assert.deepEqual(t[k], HONEY[k]);
+  assert.deepEqual(themeProblems(t), []);
+});
+
+test('a new page colour keeps the text when it reads, and swaps it when it does not', () => {
+  assert.equal(themeWith(HONEY, 'page', '#080D1A').textColor, HONEY.textColor);
+  const light = themeWith(HONEY, 'page', '#E8C27A');
+  assert.notEqual(light.textColor, HONEY.textColor);
+  assert.ok(contrastRatio(light.textColor, light.backgroundColor) >= 4.5);
+});
+
+test('hover and button text are set as picked; nothing else changes', () => {
+  const t = themeWith(HONEY, 'hover', '#89c5da');
+  assert.deepEqual(t, { ...HONEY, buttonHoverColor: '#89C5DA' });
+  assert.throws(() => themeWith(HONEY, 'hover', 'blue'), /Not a #RRGGBB/);
+  assert.throws(() => themeWith(HONEY, 'cover', '#000000'), /No colour called/);
+});
+
+test('the picker offers cover colours and shades for every slot, marks the ones that fail, and shows no repeats', () => {
+  for (const slot of Object.keys(SLOTS)) {
+    const c = colourChoices(HONEY, slot, HONEY_COVER);
+    const all = [...c.cover, ...c.shades];
+    assert.equal(c.current, HONEY[SLOTS[slot]]);
+    assert.ok(c.shades.length >= 4, `${slot}: ${c.shades.length} shades`);
+    assert.equal(new Set([c.current, ...all.map(x => x.hex)]).size, all.length + 1, `${slot}: a colour shows twice`);
+    for (const x of all) {
+      assert.equal(x.theme[SLOTS[slot]], x.hex);
+      assert.equal(x.ok, themeProblems(x.theme).length === 0);
+      assert.equal(x.ok, !x.why);
+    }
+    assert.ok(all.some(x => x.ok), `${slot}: nothing to pick`);
+  }
+  // Dark cover colours as text on the dark Honey page are crossed out
+  const text = colourChoices(HONEY, 'text', HONEY_COVER).cover;
+  assert.equal(text.find(x => x.hex === '#080D1A').ok, false);
+  assert.match(text.find(x => x.hex === '#080D1A').why, /text does not reach 4\.5/);
 });

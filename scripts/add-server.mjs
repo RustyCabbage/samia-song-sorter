@@ -18,6 +18,9 @@ import {
   parseSpotifyLink, fetchEmbedHtml, fetchCover, parseEmbedHtml, coverTheme, buildSongList,
   cleanName, makeKey, addFromSource
 } from './add-list.mjs';
+import { paletteFromPixels, themeProblems, SLOTS } from './cover-theme.mjs';
+import { jpegBlockColours } from './jpeg-thumb.mjs';
+import { ADD_FILES, commitMessage, commitFiles, pendingCommits, pushMain, isLive, uncommitted } from './add-git.mjs';
 
 const DEFAULT_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PAGE = fileURLToPath(new URL('add-page.html', import.meta.url));
@@ -43,7 +46,17 @@ export async function readLink(text, { fetchHtml = fetchEmbedHtml, fetchImage = 
     catch (e) { fetchNote = `Could not fetch the cover (${e.message}). `; }
   }
   const covered = coverTheme(source, imageBytes, link);
-  return { link, source, theme: covered.theme, themeNote: fetchNote + covered.note };
+  // The cover's colours, for the colour picker; without a readable cover,
+  // the theme's own colours
+  let palette = [];
+  if (imageBytes) {
+    try { palette = paletteFromPixels(jpegBlockColours(imageBytes).pixels).map(p => p.hex); } catch {}
+  }
+  if (!palette.length && covered.theme) {
+    const t = covered.theme;
+    palette = [...new Set([t.backgroundColor, t.textColor, t.buttonColor, ...(t.meshColors ?? [])].map(c => c.toUpperCase()))];
+  }
+  return { link, source, theme: covered.theme, themeNote: fetchNote + covered.note, palette };
 }
 
 // What the page shows after Look up: the list as it would be added, and what
@@ -69,7 +82,7 @@ function freeKey(data, artist, name, formatArtistName) {
   return usedBy && suffix ? { key: `${base}_${suffix}`, usedBy } : { key: base, usedBy: null };
 }
 
-async function describe({ link, source, theme, themeNote }, root) {
+async function describe({ link, source, theme, themeNote, palette }, root) {
   const formatArtistName = await loadFormat();
   const data = loadData(root);
   const artist = cleanName(source.artist);
@@ -92,6 +105,7 @@ async function describe({ link, source, theme, themeNote }, root) {
     cutShort: source.type === 'playlist' && source.tracks.length >= 100,
     theme,
     themeNote,
+    palette,
     artists: Object.keys(data).map(k => formatArtistName(k))
   };
 }
@@ -112,8 +126,15 @@ export function forPage(message) {
 }
 
 // The server. fetchHtml and fetchImage are swapped out in tests.
-export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage } = {}) {
+export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fetchLive } = {}) {
   const looked = new Map(); // "album/<id>" -> readLink result, so Add needs no second fetch
+  // What the Adds since the last Commit wrote, for Commit:
+  // { files, messages, handEdits } (handEdits: those files had changes
+  // before the first Add, which a commit takes in too)
+  let lastAdd = null;
+  // Git steps run one at a time, so a double click cannot commit or push twice at once
+  let gitQueue = Promise.resolve();
+  const oneAtATime = fn => { const run = gitQueue.then(fn); gitQueue = run.catch(() => {}); return run; };
 
   async function lookup(text) {
     const r = await readLink(text, { fetchHtml, fetchImage });
@@ -122,31 +143,77 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage } =
   }
 
   async function handleApi(path, body) {
+    // Git: commit what the last Add wrote, list and push commits, check the live site
+    if (path === '/api/commit') {
+      return oneAtATime(async () => {
+        if (!lastAdd) throw new Error('Nothing to commit: add a list first.');
+        const done = await commitFiles(root, lastAdd.files, lastAdd.messages.join('; '));
+        lastAdd = null;
+        return done;
+      });
+    }
+    if (path === '/api/pending') return oneAtATime(() => pendingCommits(root));
+    if (path === '/api/push') return oneAtATime(() => pushMain(root));
+    if (path === '/api/live') {
+      if (typeof body?.head !== 'string' || !/^[0-9a-f]{40}$/.test(body.head)) throw new Error('No commit given.');
+      return isLive(root, body.head, { fetchText: fetchLive });
+    }
     if (typeof body?.link !== 'string') throw new Error('No link given.');
     if (path === '/api/lookup') return describe(await lookup(body.link), root);
-    if (path === '/api/add') {
-      const link = parseSpotifyLink(body.link);
-      const read = (link && looked.get(`${link.type}/${link.id}`)) || await lookup(body.link);
-      const str = v => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
-      const opts = {
-        artist: str(body.artist),
-        name: str(body.name),
-        key: str(body.key),
-        skip: Array.isArray(body.skip) ? body.skip.filter(s => typeof s === 'string') : [],
-        replace: body.replace === true,
-        themeOnly: body.themeOnly === true
-      };
-      if (!opts.key && read.link.type !== 'artist') {
-        const artist = cleanName(opts.artist || read.source.artist);
-        const name = cleanName(opts.name || read.source.name);
-        if (artist && name) opts.key = freeKey(loadData(root), artist, name, await loadFormat()).key || undefined;
-      }
-      const result = await addFromSource({ ...read, opts, root });
-      // The next Look up of this link reads Spotify again
-      looked.delete(`${read.link.type}/${read.link.id}`);
-      return result;
-    }
+    if (path === '/api/add') return oneAtATime(() => add(body));
     return null;
+  }
+
+  // Add writes the files, so it waits for any commit or push to finish
+  async function add(body) {
+    const link = parseSpotifyLink(body.link);
+    const read = (link && looked.get(`${link.type}/${link.id}`)) || await lookup(body.link);
+    const str = v => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+    const opts = {
+      artist: str(body.artist),
+      name: str(body.name),
+      key: str(body.key),
+      skip: Array.isArray(body.skip) ? body.skip.filter(s => typeof s === 'string') : [],
+      replace: body.replace === true,
+      themeOnly: body.themeOnly === true
+    };
+    if (!opts.key && read.link.type !== 'artist') {
+      const artist = cleanName(opts.artist || read.source.artist);
+      const name = cleanName(opts.name || read.source.name);
+      if (artist && name) opts.key = freeKey(loadData(root), artist, name, await loadFormat()).key || undefined;
+    }
+    // Colours changed by hand on the page: the same five colours and
+    // backdrop, each #RRGGBB, meeting every bar a cover theme meets
+    let theme = read.theme;
+    if (body.theme != null) {
+      if (!read.theme) throw new Error('This list has no cover colours to change.');
+      const t = body.theme;
+      const hand = { ...read.theme };
+      for (const k of Object.values(SLOTS)) hand[k] = String(t?.[k] ?? '').toUpperCase();
+      const problems = themeProblems(hand);
+      if (problems.length) throw new Error(`Those colours do not work: ${problems.join('; ')}.`);
+      theme = hand;
+    }
+    const files = read.link.type === 'artist' || opts.themeOnly ? ['artist_data.json'] : ADD_FILES;
+    // Changes already in these files before the first Add since a commit
+    // (not a git folder: no commit offered, the add still works)
+    // A commit made outside the page since the last Add starts afresh
+    if (lastAdd && !(await uncommitted(root, lastAdd.files).catch(() => [])).length) lastAdd = null;
+    const before = lastAdd ? null : await uncommitted(root, ADD_FILES).catch(() => null);
+    const result = await addFromSource({ ...read, theme, opts, root });
+    // The next Look up of this link reads Spotify again
+    looked.delete(`${read.link.type}/${read.link.id}`);
+    if (result.written && (lastAdd || before)) {
+      lastAdd = lastAdd ?? { files: [], messages: [], handEdits: before };
+      lastAdd.files = ADD_FILES.filter(f => lastAdd.files.includes(f) || files.includes(f));
+      lastAdd.messages.push(commitMessage(result));
+    }
+    return {
+      ...result,
+      commitFiles: lastAdd?.files ?? [],
+      commitMessage: lastAdd?.messages.join('; ') ?? '',
+      handEdits: lastAdd?.handEdits ?? []
+    };
   }
 
   return createServer(async (req, res) => {

@@ -197,3 +197,68 @@ export function themeFromPicks({ page, text, button }) {
 export function themeFromJpeg(bytes) {
   return themeFromPalette(paletteFromPixels(jpegBlockColours(bytes).pixels));
 }
+
+// ---------- changing one colour by hand (the add page's colour picker) ----------
+
+// The theme's five colours, by the names the add page uses
+export const SLOTS = { page: 'backgroundColor', text: 'textColor', button: 'buttonColor', hover: 'buttonHoverColor', buttonText: 'buttonTextColor' };
+
+const rgbToHsl = ([r, g, b]) => {
+  [r, g, b] = [r / 255, g / 255, b / 255];
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min, s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
+};
+const hslToRgb = ([h, s, l]) => {
+  if (s === 0) return [l, l, l].map(v => v * 255);
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map(v => v * 255);
+};
+const clamp = v => Math.max(0, Math.min(1, v));
+
+// The theme with one colour changed, and the colours that depend on it made
+// again the way a cover theme makes them: a new page keeps the text if it
+// still reads (else near-white or near-black), and a new page, text or
+// button colour remakes the button, its text and its hover. Hover and button
+// text are set as given. The backdrop colours stay.
+export function themeWith(theme, slot, hex) {
+  if (!Object.hasOwn(SLOTS, slot)) throw new Error(`No colour called ${slot}.`);
+  hex = String(hex).toUpperCase();
+  if (!VALID.test(hex)) throw new Error(`Not a #RRGGBB colour: ${hex}`);
+  const out = { ...theme };
+  if (slot === 'hover' || slot === 'buttonText') {
+    out[SLOTS[slot]] = hex;
+    return out;
+  }
+  const page = slot === 'page' ? hex : theme.backgroundColor;
+  const text = slot === 'text' ? hex : slot === 'page' && contrastRatio(theme.textColor, hex) < 4.5 ? pageText(hex) : theme.textColor;
+  const b = buttonColours(page, text, slot === 'button' ? hex : theme.buttonColor);
+  return { ...out, backgroundColor: page, textColor: text, buttonColor: b.button, buttonHoverColor: b.hover, buttonTextColor: b.buttonText };
+}
+
+// Colours to offer for one slot: the cover's own colours, and shades of the
+// current one (darker, lighter, softer, stronger). Each comes with the theme
+// it makes and whether that theme meets every bar (ok, or why not). The
+// colour shown is the one the theme ends up with, so a button colour that
+// had to be moved to read shows as moved. Repeats are left out.
+export function colourChoices(theme, slot, palette = []) {
+  const key = SLOTS[slot];
+  if (!key) throw new Error(`No colour called ${slot}.`);
+  const current = String(theme[key]).toUpperCase();
+  const [h, s, l] = rgbToHsl(toRgb(current));
+  const shades = [[0, -0.16], [0, -0.08], [0, 0.08], [0, 0.16], [0.55, 0], [1.5, 0]]
+    .map(([sat, dl]) => toHex(hslToRgb([h, sat ? clamp(s * sat) : s, clamp(l + dl)])));
+  const seen = new Set([current]);
+  const make = list => list.map(c => String(c).toUpperCase()).filter(c => VALID.test(c)).flatMap(c => {
+    const t = themeWith(theme, slot, c);
+    const shown = t[key];
+    if (seen.has(shown)) return [];
+    seen.add(shown);
+    const problems = themeProblems(t);
+    return [{ hex: shown, theme: t, ok: !problems.length, why: problems[0] ?? '' }];
+  });
+  return { current, cover: make(palette), shades: make(shades) };
+}
