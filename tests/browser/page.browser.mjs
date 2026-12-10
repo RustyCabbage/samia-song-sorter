@@ -720,7 +720,7 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       assert.equal(data.phoebe_bridgers.themes.bloodless_phoebe.buttonColor, picked);
 
       // Commit, then Push lists it and sends it to "GitHub"
-      assert.match(await page.locator('#commitNote').textContent(), /these 2 files to git in this folder as "Add Bloodless \(Phoebe\) by Phoebe Bridgers"/);
+      assert.match(await page.locator('#commitNote').textContent(), /^Commit saves artist_data\.json and SongListFactory\.js to git in this folder as "Add Bloodless \(Phoebe\) by Phoebe Bridgers"\. Nothing goes to GitHub until you push\.$/);
       assert.equal(await page.locator('#pushCard').isHidden(), true);
       await page.click('#commitButton');
       await page.waitForSelector('#pushCard:not([hidden])');

@@ -494,9 +494,13 @@ async function add(themeOnly) {
   $('doneNotes').replaceChildren(...r.notes.filter(n => n && !/^Set the |^Colours taken from the cover\.$/.test(n)).map(n => el('li', { textContent: n })));
   $('openSorter').href = r.key ? `/?list=${encodeURIComponent(r.key)}` : '/';
   lastKey = r.key || null;
-  $('commitButton').hidden = false;
+  // No files to commit: the folder is not a git folder
+  const n = r.commitFiles.length;
+  $('commitButton').hidden = !n;
   $('commitButton').disabled = false;
-  $('commitNote').textContent = `Commit saves ${r.commitFiles.length === 1 ? 'this file' : `these ${r.commitFiles.length} files`} to git in this folder as "${r.commitMessage}". Nothing goes to GitHub until you push.`;
+  $('commitNote').textContent = !n ? 'This folder is not a git folder, so there is nothing to commit from here.'
+    : `Commit saves ${n === 1 ? r.commitFiles[0] : r.commitFiles.join(' and ')} to git in this folder as "${r.commitMessage}". Nothing goes to GitHub until you push.`
+      + (r.handEdits.length ? ` ${r.handEdits.join(' and ')} also had changes from before; the commit takes those in too.` : '');
   $('preview').hidden = true;
   $('checkStep').hidden = true;
   $('doneStep').hidden = false;

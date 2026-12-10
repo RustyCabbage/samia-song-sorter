@@ -20,7 +20,7 @@ import {
 } from './add-list.mjs';
 import { paletteFromPixels, themeProblems, SLOTS } from './cover-theme.mjs';
 import { jpegBlockColours } from './jpeg-thumb.mjs';
-import { ADD_FILES, commitMessage, commitFiles, pendingCommits, pushMain, isLive } from './add-git.mjs';
+import { ADD_FILES, commitMessage, commitFiles, pendingCommits, pushMain, isLive, uncommitted } from './add-git.mjs';
 
 const DEFAULT_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PAGE = fileURLToPath(new URL('add-page.html', import.meta.url));
@@ -128,7 +128,10 @@ export function forPage(message) {
 // The server. fetchHtml and fetchImage are swapped out in tests.
 export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fetchLive } = {}) {
   const looked = new Map(); // "album/<id>" -> readLink result, so Add needs no second fetch
-  let lastAdd = null; // { files, message } of the last Add, for Commit
+  // What the Adds since the last Commit wrote, for Commit:
+  // { files, messages, handEdits } (handEdits: those files had changes
+  // before the first Add, which a commit takes in too)
+  let lastAdd = null;
   // Git steps run one at a time, so a double click cannot commit or push twice at once
   let gitQueue = Promise.resolve();
   const oneAtATime = fn => { const run = gitQueue.then(fn); gitQueue = run.catch(() => {}); return run; };
@@ -144,7 +147,7 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
     if (path === '/api/commit') {
       return oneAtATime(async () => {
         if (!lastAdd) throw new Error('Nothing to commit: add a list first.');
-        const done = await commitFiles(root, lastAdd.files, lastAdd.message);
+        const done = await commitFiles(root, lastAdd.files, lastAdd.messages.join('; '));
         lastAdd = null;
         return done;
       });
@@ -157,44 +160,60 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
     }
     if (typeof body?.link !== 'string') throw new Error('No link given.');
     if (path === '/api/lookup') return describe(await lookup(body.link), root);
-    if (path === '/api/add') {
-      const link = parseSpotifyLink(body.link);
-      const read = (link && looked.get(`${link.type}/${link.id}`)) || await lookup(body.link);
-      const str = v => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
-      const opts = {
-        artist: str(body.artist),
-        name: str(body.name),
-        key: str(body.key),
-        skip: Array.isArray(body.skip) ? body.skip.filter(s => typeof s === 'string') : [],
-        replace: body.replace === true,
-        themeOnly: body.themeOnly === true
-      };
-      if (!opts.key && read.link.type !== 'artist') {
-        const artist = cleanName(opts.artist || read.source.artist);
-        const name = cleanName(opts.name || read.source.name);
-        if (artist && name) opts.key = freeKey(loadData(root), artist, name, await loadFormat()).key || undefined;
-      }
-      // Colours changed by hand on the page: the same five colours and
-      // backdrop, each #RRGGBB, meeting every bar a cover theme meets
-      let theme = read.theme;
-      if (body.theme != null) {
-        if (!read.theme) throw new Error('This list has no cover colours to change.');
-        const t = body.theme;
-        const hand = { ...read.theme };
-        for (const k of Object.values(SLOTS)) hand[k] = String(t?.[k] ?? '').toUpperCase();
-        const problems = themeProblems(hand);
-        if (problems.length) throw new Error(`Those colours do not work: ${problems.join('; ')}.`);
-        theme = hand;
-      }
-      const result = await addFromSource({ ...read, theme, opts, root });
-      lastAdd = result.written
-        ? { files: result.kind === 'list' ? ADD_FILES : ['artist_data.json'], message: commitMessage(result) }
-        : null;
-      // The next Look up of this link reads Spotify again
-      looked.delete(`${read.link.type}/${read.link.id}`);
-      return { ...result, commitFiles: lastAdd?.files ?? [], commitMessage: lastAdd?.message ?? '' };
-    }
+    if (path === '/api/add') return oneAtATime(() => add(body));
     return null;
+  }
+
+  // Add writes the files, so it waits for any commit or push to finish
+  async function add(body) {
+    const link = parseSpotifyLink(body.link);
+    const read = (link && looked.get(`${link.type}/${link.id}`)) || await lookup(body.link);
+    const str = v => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+    const opts = {
+      artist: str(body.artist),
+      name: str(body.name),
+      key: str(body.key),
+      skip: Array.isArray(body.skip) ? body.skip.filter(s => typeof s === 'string') : [],
+      replace: body.replace === true,
+      themeOnly: body.themeOnly === true
+    };
+    if (!opts.key && read.link.type !== 'artist') {
+      const artist = cleanName(opts.artist || read.source.artist);
+      const name = cleanName(opts.name || read.source.name);
+      if (artist && name) opts.key = freeKey(loadData(root), artist, name, await loadFormat()).key || undefined;
+    }
+    // Colours changed by hand on the page: the same five colours and
+    // backdrop, each #RRGGBB, meeting every bar a cover theme meets
+    let theme = read.theme;
+    if (body.theme != null) {
+      if (!read.theme) throw new Error('This list has no cover colours to change.');
+      const t = body.theme;
+      const hand = { ...read.theme };
+      for (const k of Object.values(SLOTS)) hand[k] = String(t?.[k] ?? '').toUpperCase();
+      const problems = themeProblems(hand);
+      if (problems.length) throw new Error(`Those colours do not work: ${problems.join('; ')}.`);
+      theme = hand;
+    }
+    const files = read.link.type === 'artist' || opts.themeOnly ? ['artist_data.json'] : ADD_FILES;
+    // Changes already in these files before the first Add since a commit
+    // (not a git folder: no commit offered, the add still works)
+    // A commit made outside the page since the last Add starts afresh
+    if (lastAdd && !(await uncommitted(root, lastAdd.files).catch(() => [])).length) lastAdd = null;
+    const before = lastAdd ? null : await uncommitted(root, ADD_FILES).catch(() => null);
+    const result = await addFromSource({ ...read, theme, opts, root });
+    // The next Look up of this link reads Spotify again
+    looked.delete(`${read.link.type}/${read.link.id}`);
+    if (result.written && (lastAdd || before)) {
+      lastAdd = lastAdd ?? { files: [], messages: [], handEdits: before };
+      lastAdd.files = ADD_FILES.filter(f => lastAdd.files.includes(f) || files.includes(f));
+      lastAdd.messages.push(commitMessage(result));
+    }
+    return {
+      ...result,
+      commitFiles: lastAdd?.files ?? [],
+      commitMessage: lastAdd?.messages.join('; ') ?? '',
+      handEdits: lastAdd?.handEdits ?? []
+    };
   }
 
   return createServer(async (req, res) => {

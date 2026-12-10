@@ -31,7 +31,10 @@ before(async () => {
   const seed = join(top, 'seed');
   run(top, 'init', '-q', '-b', 'main', seed);
   setUser(seed);
-  copyFileSync(join(ROOT, 'artist_data.json'), join(seed, 'artist_data.json'));
+  // Bloodless gets a wrong page colour, so redoing its colours changes the file
+  const data = JSON.parse(readFileSync(join(ROOT, 'artist_data.json'), 'utf8'));
+  data.samia.themes.bloodless.backgroundColor = '#000000';
+  writeFileSync(join(seed, 'artist_data.json'), JSON.stringify(data, null, 2) + '\n');
   copyFileSync(join(ROOT, 'SongListFactory.js'), join(seed, 'SongListFactory.js'));
   writeFileSync(join(seed, 'README.md'), 'readme\n');
   run(seed, 'add', '.');
@@ -111,34 +114,51 @@ test('Commit takes only the files the last Add wrote, with a message naming the 
   assert.equal(pending.json.commits[0].files, 2);
 });
 
-test('a colours-only Add commits artist_data.json alone', async () => {
-  const r = await post('/api/add', { link: ALBUM, artist: 'Samia', key: 'bloodless', themeOnly: true });
-  assert.equal(r.status, 200, JSON.stringify(r.json));
-  // The fixture cover may give the colours the list already has: make sure there is a change
-  const path = join(work, 'artist_data.json');
-  if (!run(work, 'status', '--porcelain', '--', 'artist_data.json')) {
-    writeFileSync(path, readFileSync(path, 'utf8') + '\n');
-  }
+test('two Adds before a Commit go into one commit with both files and both names', async () => {
+  await post('/api/lookup', { link: ALBUM });
+  const list = await post('/api/add', { link: ALBUM, artist: 'Phoebe Bridgers', name: 'Second (test)', key: 'second_pb' });
+  assert.equal(list.status, 200, JSON.stringify(list.json));
+  const colours = await post('/api/add', { link: ALBUM, artist: 'Samia', key: 'bloodless', themeOnly: true });
+  assert.equal(colours.status, 200, JSON.stringify(colours.json));
+  assert.deepEqual(colours.json.commitFiles, ['artist_data.json', 'SongListFactory.js']);
+  assert.deepEqual(colours.json.handEdits, []);
   const c = await post('/api/commit');
   assert.equal(c.status, 200, JSON.stringify(c.json));
-  assert.equal(c.json.message, 'New colours for bloodless (Samia)');
-  assert.deepEqual(run(work, 'show', '--name-only', '--format=', 'HEAD').split('\n'), ['artist_data.json']);
+  assert.equal(c.json.message, 'Add Second (test) by Phoebe Bridgers; New colours for bloodless (Samia)');
+  assert.deepEqual(run(work, 'show', '--name-only', '--format=', 'HEAD').split('\n').sort(), ['SongListFactory.js', 'artist_data.json']);
+  assert.deepEqual(run(work, 'status', '--porcelain', '--', 'artist_data.json', 'SongListFactory.js'), '');
   assert.equal((await post('/api/pending')).json.commits.length, 2);
 });
 
-test('Push sends every commit GitHub lacks, after taking GitHub\'s newer commits first', async () => {
+test('with GitHub ahead, Push stops while files have changes not committed, and changes nothing', async () => {
   changeOnGitHub(d => { d.lorde.theme.textColor = d.lorde.theme.textColor.toLowerCase(); }, 'Lorde change on GitHub');
+  const head = run(work, 'rev-parse', 'HEAD');
   const p = await post('/api/push');
-  assert.equal(p.status, 200, JSON.stringify(p.json));
-  assert.deepEqual(p.json.pushed.map(c => c.subject), ['New colours for bloodless (Samia)', 'Add Bloodless (test) by Phoebe Bridgers']);
-  assert.equal(p.json.pulled, 1);
-  assert.deepEqual(subjects(origin, 'main').slice(0, 4),
-    ['New colours for bloodless (Samia)', 'Add Bloodless (test) by Phoebe Bridgers', 'Lorde change on GitHub', 'Start']);
-  assert.equal(p.json.head, run(origin, 'rev-parse', 'main'));
-  assert.deepEqual((await post('/api/pending')).json.commits, []);
-  // The staged and changed files that were never committed are still there
+  assert.equal(p.status, 400);
+  assert.match(p.json.error, /^Not pushed: GitHub has 1 newer commit than this folder, and these files have changes not committed: (README\.md, notes\.txt|notes\.txt, README\.md)\./);
+  assert.equal(run(work, 'rev-parse', 'HEAD'), head);
   assert.match(run(work, 'status', '--porcelain'), /^A  notes\.txt$/m);
   assert.match(run(work, 'status', '--porcelain'), /^ M README\.md$/m);
+  assert.equal(run(origin, 'log', '-1', '--format=%s', 'main'), 'Lorde change on GitHub');
+  // Put them aside for the push; a file git does not track does not count
+  run(work, 'reset', '-q', 'notes.txt');
+  run(work, 'checkout', '--', 'README.md');
+});
+
+test('Push sends every commit GitHub lacks, after taking GitHub\'s newer commits first', async () => {
+  const p = await post('/api/push');
+  assert.equal(p.status, 200, JSON.stringify(p.json));
+  assert.deepEqual(p.json.pushed.map(c => c.subject), ['Add Second (test) by Phoebe Bridgers; New colours for bloodless (Samia)', 'Add Bloodless (test) by Phoebe Bridgers']);
+  assert.equal(p.json.pulled, 1);
+  assert.deepEqual(subjects(origin, 'main').slice(0, 4),
+    ['Add Second (test) by Phoebe Bridgers; New colours for bloodless (Samia)', 'Add Bloodless (test) by Phoebe Bridgers', 'Lorde change on GitHub', 'Start']);
+  assert.equal(p.json.head, run(origin, 'rev-parse', 'main'));
+  assert.deepEqual((await post('/api/pending')).json.commits, []);
+  // The file git does not track is still there
+  assert.match(run(work, 'status', '--porcelain'), /^\?\? notes\.txt$/m);
+  // Nothing left to push: Push says so and pushes nothing
+  const again = await post('/api/push');
+  assert.deepEqual(again.json.pushed, []);
 });
 
 test('a clash with GitHub pushes nothing and leaves the commit in the folder', async () => {
@@ -152,7 +172,9 @@ test('a clash with GitHub pushes nothing and leaves the commit in the folder', a
   const before = run(work, 'rev-parse', 'HEAD');
   const p = await post('/api/push');
   assert.equal(p.status, 400);
-  assert.match(p.json.error, /Not pushed: GitHub has 1 newer commit that change/);
+  assert.match(p.json.error, /^Not pushed: GitHub has 1 newer commit than this folder, and they change the same lines of artist_data\.json\. Your commits are still here\./);
+  assert.equal(run(work, 'diff', '--name-only', '--diff-filter=U'), '');
+  assert.equal(run(work, 'status', '--porcelain', '--untracked-files=no'), '');
   assert.equal(run(work, 'rev-parse', 'HEAD'), before);
   assert.equal(run(work, 'rev-parse', '--short', 'HEAD'), done.hash);
   assert.ok(!existsSync(join(work, '.git', 'rebase-merge')) && !existsSync(join(work, '.git', 'rebase-apply')), 'a rebase was left half done');
@@ -160,6 +182,24 @@ test('a clash with GitHub pushes nothing and leaves the commit in the folder', a
   // Clear the clash for the tests after this one
   run(work, 'reset', '-q', '--keep', 'HEAD~1');
   run(work, 'pull', '-q', '--rebase', '--autostash', 'origin', 'main');
+});
+
+test('an Add over changes already in the files says the commit takes them in too', async () => {
+  const path = join(work, 'SongListFactory.js');
+  writeFileSync(path, readFileSync(path, 'utf8') + '// by hand\n');
+  await post('/api/lookup', { link: ALBUM });
+  const r = await post('/api/add', { link: ALBUM, artist: 'Phoebe Bridgers', name: 'Third (test)', key: 'third_pb' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.handEdits, ['SongListFactory.js']);
+  // A commit made outside the page clears what the page would commit
+  run(work, 'commit', '-q', '-am', 'By hand');
+  const c = await post('/api/commit');
+  assert.equal(c.status, 400);
+  assert.match(c.json.error, /Nothing to commit/);
+  const next = await post('/api/add', { link: ALBUM, artist: 'Samia', key: 'bloodless', themeOnly: true });
+  assert.equal(next.status, 200, JSON.stringify(next.json));
+  assert.equal(next.json.commitMessage, 'New colours for bloodless (Samia)');
+  run(work, 'reset', '-q', '--hard', 'origin/main');
 });
 
 test('Push refuses another branch, and Commit refuses other files', async () => {

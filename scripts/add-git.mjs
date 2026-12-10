@@ -18,7 +18,9 @@ export function git(root, args, { timeout = 60000 } = {}) {
       timeout,
       windowsHide: true,
       maxBuffer: 16 * 1024 * 1024,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', LC_ALL: 'C' }
+      // No sign-in prompt can wait unseen: HTTPS (and Git Credential
+      // Manager) and SSH (a passphrase or a new host key) all fail instead
+      env: { GIT_SSH_COMMAND: 'ssh -o BatchMode=yes', ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', LC_ALL: 'C' }
     }, (err, stdout, stderr) => {
       if (err) {
         if (err.code === 'ENOENT') return reject(new Error('Git is not installed, or not on the PATH. Install Git for Windows, then try again.'));
@@ -30,6 +32,12 @@ export function git(root, args, { timeout = 60000 } = {}) {
       resolve(String(stdout));
     });
   });
+}
+
+// Tracked files with changes not committed (staged or not), as paths
+export async function uncommitted(root, files = []) {
+  const out = await git(root, ['status', '--porcelain', '--untracked-files=no', '--', ...files]);
+  return out.split('\n').filter(Boolean).map(l => l.slice(3));
 }
 
 // The commit message for what an Add did
@@ -81,22 +89,35 @@ export async function pendingCommits(root) {
 
 // Pushes this folder's main to GitHub. If GitHub has commits this folder
 // lacks, they are fetched and this folder's commits are put on top of them
-// first; if that clashes, it is undone and nothing is pushed.
+// first. That needs no uncommitted changes in the folder (they could clash
+// and be left half-merged), so with any it stops and says which; if putting
+// the commits on top clashes, it is undone and nothing is pushed.
 export async function pushMain(root) {
   const branch = await branchOf(root);
   if (branch !== BRANCH) throw new Error(`This folder is on the branch "${branch}", not main. Switch to main to push from here.`);
-  const { commits } = await pendingCommits(root);
   try { await git(root, ['fetch', 'origin', BRANCH], { timeout: 120000 }); }
   catch (e) { throw new Error(`Could not reach GitHub: ${e.message}`); }
   const behind = Number((await git(root, ['rev-list', '--count', `HEAD..origin/${BRANCH}`])).trim());
+  const newer = `GitHub has ${behind} newer commit${behind === 1 ? '' : 's'} than this folder`;
   if (behind > 0) {
+    const dirty = await uncommitted(root);
+    if (dirty.length) {
+      throw new Error(`Not pushed: ${newer}, and these files have changes not committed: ${dirty.join(', ')}. Commit them, or run "git stash", push, then "git stash pop".`);
+    }
     try {
-      await git(root, ['rebase', '--autostash', `origin/${BRANCH}`]);
+      await git(root, ['rebase', `origin/${BRANCH}`]);
     } catch (e) {
+      const clashes = (await git(root, ['diff', '--name-only', '--diff-filter=U']).catch(() => '')).split('\n').filter(Boolean);
       await git(root, ['rebase', '--abort']).catch(() => {});
-      throw new Error(`Not pushed: GitHub has ${behind} newer commit${behind === 1 ? '' : 's'} that change the same lines. Your commits are still here. Run "git pull --rebase" in the repo folder, sort out the clash, then push again.`);
+      if (clashes.length) {
+        throw new Error(`Not pushed: ${newer}, and they change the same lines of ${clashes.join(', ')}. Your commits are still here. Run "git pull --rebase" in the repo folder, sort out the clash, then push again.`);
+      }
+      throw new Error(`Not pushed: ${newer}, and putting yours on top failed: ${e.message}`);
     }
   }
+  // After the fetch, so commits that reached GitHub some other way are not counted
+  const { commits } = await pendingCommits(root);
+  if (!commits.length) return { pushed: [], pulled: behind, head: (await git(root, ['rev-parse', 'HEAD'])).trim() };
   try {
     await git(root, ['push', 'origin', `${BRANCH}:${BRANCH}`], { timeout: 120000 });
   } catch (e) {

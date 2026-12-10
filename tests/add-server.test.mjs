@@ -207,8 +207,8 @@ test('Look up gives the cover colours for the picker, and Add takes colours chan
   assert.ok(pick, 'no shade of the button passes');
   const r = await post('/api/add', { link, artist: 'Phoebe Bridgers', name: 'Hand colours', key: 'hand_colours', theme: pick.theme });
   assert.equal(r.status, 200, r.text);
-  assert.equal(r.json.commitMessage, 'Add Hand colours by Phoebe Bridgers');
-  assert.deepEqual(r.json.commitFiles, ['artist_data.json', 'SongListFactory.js']);
+  // Not a git folder: nothing to commit, and the add still works
+  assert.deepEqual(r.json.commitFiles, []);
   const saved = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).phoebe_bridgers.themes.hand_colours;
   assert.equal(saved.buttonColor, pick.theme.buttonColor);
   assert.equal(saved.buttonTextColor, pick.theme.buttonTextColor);
