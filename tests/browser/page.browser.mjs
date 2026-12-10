@@ -790,6 +790,28 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       assert.match(await page.locator('#listMeta').textContent(), /Colours changed by hand\./);
       assert.equal(await page.locator('#resetColours').isVisible(), true);
       assert.equal(await page.locator('#shadeDots .dot.current').getAttribute('title'), `${picked} (now)`);
+      // Undo takes back one pick at a time, by button or Ctrl+Z
+      const btn = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--btn').trim());
+      const second = page.locator('#shadeDots .dot:not(.current):not([disabled])').first();
+      const picked2 = (await second.getAttribute('title')).slice(0, 7);
+      await second.click();
+      assert.equal(await btn(), picked2);
+      await page.click('#undoColour');
+      assert.equal(await btn(), picked);
+      await page.click('#shadeDots .dot:not(.current):not([disabled]) >> nth=0');
+      await page.locator('#chips .chip').first().focus();
+      await page.keyboard.press('Control+z');
+      assert.equal(await btn(), picked);
+      await page.click('#resetColours');
+      assert.equal(await btn(), oldButton);
+      await page.click('#undoColour');
+      assert.equal(await btn(), picked);
+      await page.click('#undoColour');
+      assert.equal(await btn(), oldButton);
+      assert.equal(await page.locator('#undoColour').isHidden(), true);
+      // Pick again, so the add below saves a picked colour
+      await page.locator(`#shadeDots .dot[title="${picked}"]`).click();
+      assert.equal(await btn(), picked);
       assert.equal(await sideScroll(page), 0, 'add page scrolls sideways');
       await page.screenshot({ path: join(tmpdir(), `add-page-picker-${name}.png`), fullPage: true });
       await page.screenshot({ path: join(tmpdir(), `add-page-preview-${name}.png`), fullPage: true });

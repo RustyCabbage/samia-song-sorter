@@ -148,7 +148,7 @@ code { font-size: .95em; }
         <div class="dots" id="coverDots"></div>
         <span class="label">Darker, lighter, softer, stronger</span>
         <div class="dots" id="shadeDots"></div>
-        <div class="foot"><p class="note">Crossed out: text would be hard to read.</p><button type="button" class="link" id="resetColours">Reset all</button></div>
+        <div class="foot"><p class="note">Crossed out: text would be hard to read.</p><span><button type="button" class="link" id="undoColour" style="margin-right:14px">Undo</button><button type="button" class="link" id="resetColours">Reset all</button></span></div>
       </div>
       <div class="fields" id="fields"></div>
       <div class="sample" id="sample" data-uses="page" aria-label="How the sorter looks in these colours">
@@ -356,6 +356,7 @@ function showColours() {
   $('sampleSong1').textContent = ctx.songs[0] ?? 'Song A';
   $('sampleSong2').textContent = ctx.songs[1] ?? 'Song B';
   $('resetColours').hidden = !coloursChanged();
+  $('undoColour').hidden = !undoStack.length;
   showPicker();
   ctx.onChange?.();
 }
@@ -365,6 +366,7 @@ const coloursChanged = () => Boolean(theme && ctx?.original && Object.values(SLO
 // Puts the colour chips in a card, for a theme. c: see ctx above.
 function useColours(c, slotId) {
   ctx = c;
+  undoStack.length = 0;
   $(slotId).append($('colourBox'));
   theme = c.original ? { ...c.original } : null;
   openSlot = null;
@@ -397,7 +399,7 @@ function showPicker() {
   const dot = c => {
     const b = el('button', { type: 'button', className: 'dot', style: `background:${c.hex}`, disabled: !c.ok, title: c.ok ? c.hex : `${c.hex}: ${c.why}` });
     b.setAttribute('aria-label', c.ok ? `Use ${c.hex}` : `${c.hex}, ${c.why}`);
-    b.addEventListener('click', () => { theme = c.theme; showColours(); });
+    b.addEventListener('click', () => setColours(c.theme));
     return b;
   };
   const current = el('button', { type: 'button', className: 'dot current', style: `background:${choices.current}`, title: `${choices.current} (now)` });
@@ -406,7 +408,27 @@ function showPicker() {
   $('shadeDots').replaceChildren(current, ...choices.shades.map(dot));
 }
 
-$('resetColours').addEventListener('click', () => { theme = { ...ctx.original }; showColours(); });
+// Every colour change can be taken back, one at a time
+const undoStack = [];
+function setColours(t) {
+  undoStack.push(theme);
+  theme = t;
+  showColours();
+}
+function undoColour() {
+  if (!undoStack.length) return;
+  theme = undoStack.pop();
+  showColours();
+}
+$('undoColour').addEventListener('click', undoColour);
+// Ctrl+Z (Cmd+Z on a Mac) too, outside the text boxes, which keep their own undo
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '') && undoStack.length && !$('colourBox').hidden) {
+    e.preventDefault();
+    undoColour();
+  }
+});
+$('resetColours').addEventListener('click', () => setColours({ ...ctx.original }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && openSlot) { openSlot = null; showColours(); } });
 
 const fmtTime = ms => {
@@ -899,7 +921,7 @@ $('redoCover').addEventListener('click', async () => {
     const r = await api('/api/lookup', { link: `https://open.spotify.com/${edit.theme.cover}` });
     if (!r.theme) throw new Error('No colours could be made from this cover.');
     ctx.palette = r.palette;
-    theme = { ...r.theme };
+    setColours({ ...r.theme });
     showColours();
   } catch (err) {
     showError(err.message);
