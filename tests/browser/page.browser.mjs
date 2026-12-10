@@ -14,7 +14,7 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 800 };
 
@@ -425,6 +425,64 @@ test('focus mode shows one question; off by default, the page lists several', as
   assert.equal(await focused.page.locator('.pair-row:visible').count(), 0);
   assert.deepEqual([...errors, ...focused.errors], []);
   await focused.context.close();
+});
+
+// Focus mode and the font can be switched during a sort, from the sorting
+// screen (owner, 2026-12-10)
+for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
+  test(`focus mode and sans-serif switch mid-sort and the ranking stays right (${name})`, async () => {
+    const { page, context, errors, songs } = await open(viewport);
+    const truth = [...songs].sort((a, b) => a.length - b.length || a.localeCompare(b));
+    await page.click('#startButton');
+    await answer(page, truth, 3);
+    assert.match(await page.locator('#comparison').textContent(), /^3 done of /);
+    // To one question at a time
+    await page.click('#sortFocusModeLabel');
+    await page.waitForSelector('#choices', { state: 'visible' });
+    assert.equal(await page.locator('#pairList').isHidden(), true);
+    assert.match(await page.locator('#comparison').textContent(), /^Comparison #4 of /);
+    assert.notEqual(await page.locator('#btnA').textContent(), '');
+    await answer(page, truth, 3);
+    // Font, both ways
+    const sans = () => page.evaluate(() => document.documentElement.classList.contains('sans-font'));
+    const before = await sans();
+    await page.click('#sortSansFontLabel');
+    assert.equal(await sans(), !before);
+    assert.equal(await page.locator('#sortSansFontToggle').isChecked(), !before);
+    // And back to the list
+    await page.click('#sortFocusModeLabel');
+    await page.waitForFunction(() => document.querySelectorAll('.pair-row').length > 0);
+    assert.equal(await page.locator('#choices').isHidden(), true);
+    assert.match(await page.locator('#comparison').textContent(), /^6 done of /);
+    assert.equal(await sideScroll(page), 0);
+    await answer(page, truth);
+    assert.deepEqual(await ranking(page), truth);
+    // The selection screen's switches show the same choices
+    await page.click('#restartButton');
+    assert.equal(await page.locator('#focusModeToggle').isChecked(), false);
+    assert.equal(await page.locator('#sansFontToggle').isChecked(), !before);
+    assert.equal(await page.evaluate(() => localStorage.getItem('fontStyle')), before ? 'serif' : 'sans');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+// Sans-serif uses Inter from fonts/ (owner picked it, 2026-12-10), so the
+// page looks the same on every system
+test('sans-serif loads Inter from the site for titles and song buttons', async () => {
+  const { page, context, errors } = await open(PHONE);
+  await page.click('#sansFontLabel');
+  await page.click('#startButton');
+  await page.waitForFunction(() => document.querySelectorAll('.pair-row').length > 0);
+  const loaded = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const family = getComputedStyle(document.querySelector('.pair-button')).fontFamily;
+    return { family, inter: [...document.fonts].some(f => f.family.replace(/"/g, '') === 'Inter' && f.status === 'loaded') };
+  });
+  assert.match(loaded.family, /^"?Inter"?,/);
+  assert.equal(loaded.inter, true);
+  assert.deepEqual(errors, []);
+  await context.close();
 });
 
 // List view: a new question takes the place of the answered row, so the
