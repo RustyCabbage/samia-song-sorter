@@ -147,7 +147,7 @@ export function forPage(message) {
 // The server. fetchHtml and fetchImage are swapped out in tests.
 export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fetchLive } = {}) {
   const looked = new Map(); // "album/<id>" -> readLink result, so Add needs no second fetch
-  const covers = new Map(); // "album/<id>" -> sourceOf(...), for /api/cover
+  const covers = new Map(); // "album/<id>" -> promise of sourceOf(...), for /api/cover
   // What the Adds since the last Commit wrote: { files, messages, handEdits }.
   // handEdits: files that had changes before the first Add; the commit
   // includes those too.
@@ -213,10 +213,14 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
     if (path === '/api/cover') {
       const link = parseSpotifyLink(body.link);
       const id = link ? `${link.type}/${link.id}` : body.link;
+      // A read still running is shared; a failed one can be tried again
       if (!covers.has(id)) {
-        const read = await readLink(body.link, { fetchHtml, fetchImage });
-        if (!read.theme) throw new Error('No colours could be made from this link.');
-        covers.set(id, sourceOf(read));
+        const p = readLink(body.link, { fetchHtml, fetchImage }).then(read => {
+          if (!read.theme) throw new Error('No colours could be made from this link.');
+          return sourceOf(read);
+        });
+        p.catch(() => covers.delete(id));
+        covers.set(id, p);
       }
       return covers.get(id);
     }

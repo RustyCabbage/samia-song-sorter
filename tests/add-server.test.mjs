@@ -250,11 +250,15 @@ test('Colours from another cover: any link gives its colours and thumbnail once,
   assert.equal(look.json.colourSource.kind, 'album cover');
   assert.equal(look.json.colourSource.artist, 'Phoebe Bridgers');
   assert.match(look.json.colourSource.image, /^data:image\/jpeg;base64,/);
-  const add = await post('/api/add', { link, artist: 'Phoebe Bridgers', name: 'Other cover', key: 'other_cover', theme: r.json.theme });
+  // Both fixtures share one image, so the backdrop colours sent are
+  // reordered: the saved ones must be the ones sent, not the album's
+  const mesh = [...r.json.theme.meshColors].reverse();
+  assert.notDeepEqual(mesh, look.json.theme.meshColors);
+  const add = await post('/api/add', { link, artist: 'Phoebe Bridgers', name: 'Other cover', key: 'other_cover', theme: { ...r.json.theme, meshColors: mesh } });
   assert.equal(add.status, 200, add.text);
   const saved = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).phoebe_bridgers.themes.other_cover;
   assert.equal(saved.cover, 'playlist/37i9dQZF1DX0XUsuxWHRQd');
-  assert.deepEqual(saved.meshColors, r.json.theme.meshColors);
+  assert.deepEqual(saved.meshColors, mesh);
   assert.equal(saved.backgroundColor, r.json.theme.backgroundColor);
 });
 

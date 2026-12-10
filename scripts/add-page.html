@@ -447,7 +447,7 @@ const undoStack = [];
 // A step keeps the colours, the cover colours the picker offered and the
 // cover they came from
 function setColours(t, palette = ctx.palette, source = ctx.source) {
-  if (sameColours(t, theme) && palette === ctx.palette && source?.cover === ctx.source?.cover) return;
+  if (sameColours(t, theme) && String(palette) === String(ctx.palette) && source?.cover === ctx.source?.cover) return;
   undoStack.push({ theme, palette: ctx.palette, source: ctx.source });
   theme = t;
   ctx.palette = palette;
@@ -480,7 +480,7 @@ $('resetColours').addEventListener('click', () => setColours({ ...ctx.original }
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (openSlot) { openSlot = null; showColours(); }
-  else if (!$('srcPicker').hidden) { $('srcPicker').hidden = true; showSource(); }
+  else if (!$('srcPicker').hidden) { $('srcPicker').hidden = true; showSource(); $('srcChange').focus(); }
 });
 
 // ---------- where the colours come from ----------
@@ -510,11 +510,6 @@ function paint(elm, cover, t) {
     if (!r.image) return;
     thumbs.set(cover, r.image);
     document.querySelectorAll('[data-cover]').forEach(e => { if (e.dataset.cover === cover) e.style.backgroundImage = `url("${r.image}")`; });
-    // A cover not on any list gets its real name once read
-    if (ctx?.source?.cover === cover && ctx.source.unnamed) {
-      Object.assign(ctx.source, { name: r.name, kind: r.kind, artist: r.artist, unnamed: false });
-      showSource();
-    }
   }, () => {});
 }
 
@@ -524,8 +519,9 @@ function knownCovers(a, first) {
   const out = [];
   const add = (cover, name, kind, t) => { if (cover && !out.some(c => c.cover === cover)) out.push({ cover, name, kind, theme: t }); };
   if (first?.cover) add(first.cover, first.name, first.kind, first.theme);
-  for (const l of a?.lists ?? []) add(l.theme?.cover, l.name, KINDS[l.theme?.cover?.split('/')[0]], l.theme);
-  if (a) add(a.theme?.cover, a.name, KINDS.artist, a.theme);
+  const kindOf = cover => KINDS[cover?.split('/')[0]];
+  for (const l of a?.lists ?? []) add(l.theme?.cover, l.name, kindOf(l.theme?.cover), l.theme);
+  if (a) add(a.theme?.cover, a.name, kindOf(a.theme?.cover), a.theme);
   return out;
 }
 
@@ -544,34 +540,50 @@ function showSource() {
   $('srcName').textContent = s ? s.name : 'No cover on record';
   $('srcKind').textContent = s ? `· ${[s.kind, s.kind !== KINDS.artist && s.artist].filter(Boolean).join(', ')}` : '';
   paint($('srcImg'), s?.cover, theme);
+  // A cover on none of the artist's lists gets its real name once read
+  if (s?.unnamed && !s.asked) {
+    s.asked = true;
+    coverInfo(s.cover).then(r => {
+      Object.assign(s, { name: r.name, kind: r.kind, artist: r.artist, unnamed: false });
+      if (ctx?.source === s) showSource();
+    }, () => {});
+  }
   const open = !$('srcPicker').hidden;
   $('srcChange').setAttribute('aria-expanded', String(open));
   if (open) showCovers();
 }
 
 function showCovers() {
+  const hadFocus = $('srcCovers').contains(document.activeElement);
   const list = knownCovers(ctx.artist, ctx.originalSource);
   $('srcCovers').replaceChildren(...list.map(c => {
     const pic = el('span', { className: 'thumb' });
     paint(pic, c.cover, c.theme);
     const now = ctx.source?.cover === c.cover;
-    const b = el('button', { type: 'button', className: 'cover', title: now ? 'Read this cover again' : 'Take the colours from this cover' }, pic, c.kind === KINDS.artist ? `${c.name} (artist photo)` : c.name);
+    const b = el('button', { type: 'button', className: 'cover', title: now ? 'In use now' : "Use this cover's colours" }, pic, c.kind === KINDS.artist ? `${c.name} (artist photo)` : c.name);
     b.setAttribute('aria-pressed', String(now));
     b.addEventListener('click', () => useCover(() => coverInfo(c.cover), b));
     return b;
   }));
+  // Rebuilt tiles keep keyboard focus, on the cover in use
+  if (hadFocus) $('srcCovers').querySelector('[aria-pressed=true]')?.focus();
   $('srcCoversLabel').hidden = !list.length;
   $('srcCovers').hidden = !list.length;
   $('srcNote').textContent = `New colours show here first. Undo Colour takes them back. Nothing is saved until you press ${ctx.saveWord || 'Save'}.`;
 }
 
-// Reads a cover and makes its colours the ones being looked at
+// Reads a cover and makes its colours the ones being looked at. Only the
+// last cover asked for counts, and only while the same list is open.
+let coverAsk = 0;
 async function useCover(read, button) {
   showError('');
+  const ask = ++coverAsk;
+  const mine = ctx;
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
   try {
     const r = await read();
+    if (ask !== coverAsk || ctx !== mine) return false;
     if (r.cover) {
       coverAnswers.set(r.cover, Promise.resolve(r));
       if (r.image) thumbs.set(r.cover, r.image);
@@ -579,7 +591,7 @@ async function useCover(read, button) {
     setColours({ ...r.theme }, r.palette, { cover: r.cover, name: r.name, kind: r.kind, artist: r.artist });
     return true;
   } catch (err) {
-    showError(err.message);
+    if (ask === coverAsk && ctx === mine) showError(err.message);
     return false;
   } finally {
     button.disabled = false;
@@ -662,8 +674,9 @@ function showPreview(r) {
   useColours({ original: r.theme, palette: r.palette, source: src?.cover ? { cover: src.cover, name: src.name, kind: src.kind, artist: src.artist } : null,
     artist: artistNamed(r.artist), saveWord: r.type === 'artist' ? 'Set the Artist Colours' : 'Add',
     name: r.name, songs: (long.length >= 2 ? long : r.songs).map(s => s.title), card: $('preview'), onChange: showMeta }, 'previewColourSlot');
-  // The artist's other covers, for Change, once the lists are read
-  if (!artists.length) fetchArtists().then(() => {
+  // The artist's other covers, for Change, read again on each Look Up so
+  // lists added since are there
+  fetchArtists().then(() => {
     if (found !== r || ctx?.card !== $('preview')) return;
     ctx.artist = artistNamed(r.artist);
     showSource();

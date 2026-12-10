@@ -722,18 +722,21 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       await page.waitForFunction(() => [...document.querySelectorAll('#srcCovers .thumb')].every(e => e.style.backgroundImage.includes('data:image/jpeg')));
       assert.equal(await sideScroll(page), 0, 'cover picker scrolls sideways');
       await page.screenshot({ path: join(tmpdir(), `edit-page-covers-${name}.png`), fullPage: true });
-      // A pasted link: Enter uses it (and does not save), Undo takes it back
+      // A pasted link: Enter uses it (and does not save, with Save on), Undo takes it back
       const btn = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--btn').trim());
       const honeyButton = await btn();
+      await page.fill('#editName', 'Honey Two');
+      assert.equal(await page.locator('#saveButton').isDisabled(), false);
       await page.fill('#srcLink', 'https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd');
       await page.press('#srcLink', 'Enter');
       await page.waitForFunction(() => document.getElementById('srcName').textContent === 'Road Trip Mix');
       assert.equal(await page.locator('#srcKind').textContent(), '· playlist cover');
       assert.equal(await page.locator('#srcLink').inputValue(), '');
-      assert.equal(await page.locator('#saveButton').textContent(), 'Save 1 Change');
+      assert.equal(await page.locator('#saveButton').textContent(), 'Save 2 Changes');
       assert.equal(await page.locator('#done').isHidden(), true);
       assert.notEqual(await btn(), honeyButton);
       await page.click('#undoColour');
+      await page.fill('#editName', 'Honey');
       assert.equal(await page.locator('#srcName').textContent(), 'Honey');
       assert.equal(await btn(), honeyButton);
       assert.equal(await page.locator('#saveButton').isDisabled(), true);
