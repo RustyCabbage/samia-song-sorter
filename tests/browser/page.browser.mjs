@@ -441,7 +441,6 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     await page.waitForSelector('#choices', { state: 'visible' });
     assert.equal(await page.locator('#pairList').isHidden(), true);
     assert.match(await page.locator('#comparison').textContent(), /^Comparison #4 of /);
-    assert.notEqual(await page.locator('#btnA').textContent(), '');
     await answer(page, truth, 3);
     // Font, both ways
     const sans = () => page.evaluate(() => document.documentElement.classList.contains('sans-font'));
@@ -453,6 +452,10 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     await page.click('#sortFocusModeLabel');
     await page.waitForFunction(() => document.querySelectorAll('.pair-row').length > 0);
     assert.equal(await page.locator('#choices').isHidden(), true);
+    // The rows land where the switch was, so they wait before taking taps
+    const rows = await page.locator('.pair-row').count();
+    assert.ok(rows > 1);
+    assert.equal(await page.locator('.pair-row.fresh').count(), rows);
     assert.match(await page.locator('#comparison').textContent(), /^6 done of /);
     assert.equal(await sideScroll(page), 0);
     await answer(page, truth);

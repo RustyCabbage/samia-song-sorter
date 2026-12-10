@@ -56,7 +56,21 @@ for (const mergeInsertion of [true, false]) {
   });
 }
 
-test('setShowAll with no sort running does nothing', () => {
+test('setShowAll with no sort running, or after the sort is stopped, does nothing', async () => {
+  assert.doesNotThrow(() => new SongSorterFactory().setShowAll(false));
   const factory = new SongSorterFactory();
-  assert.doesNotThrow(() => factory.setShowAll(false));
+  let calls = 0;
+  const origLog = console.log;
+  console.log = () => {};
+  try {
+    factory.startSorting(['a', 'b', 'c', 'd'], false, true, { showAll: true, onQueueChange: () => calls++ });
+    await settle();
+    factory.stop();
+    calls = 0;
+    factory.setShowAll(false);
+    assert.equal(factory.currentSorter.showAll, true);
+    assert.equal(calls, 0);
+  } finally {
+    console.log = origLog;
+  }
 });

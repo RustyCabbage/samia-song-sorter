@@ -530,14 +530,7 @@ function renderOpenQuestions(shown, openCount) {
   rows.forEach((row, i) => {
     if (DOM.pairList.children[i] !== row) DOM.pairList.insertBefore(row, DOM.pairList.children[i] ?? null);
   });
-  if (before.length > 0) {
-    for (const row of fresh) {
-      // A row that moves again starts its wait again
-      clearTimeout(freshTimers.get(row));
-      row.classList.add('fresh');
-      freshTimers.set(row, setTimeout(() => row.classList.remove('fresh'), FRESH_ROW_MS));
-    }
-  }
+  if (before.length > 0) fresh.forEach(markFresh);
 
   if (state.refocusRow !== null) {
     const open = [...DOM.pairList.children].filter(row => !row.classList.contains('answered'));
@@ -555,6 +548,13 @@ function renderOpenQuestions(shown, openCount) {
     if (waiting > 0) note += ` ${waiting} more waiting.`;
   }
   DOM.batchNote.textContent = note;
+}
+
+// The row ignores taps for FRESH_ROW_MS; a row that moves again starts its wait again
+function markFresh(row) {
+  clearTimeout(freshTimers.get(row));
+  row.classList.add('fresh');
+  freshTimers.set(row, setTimeout(() => row.classList.remove('fresh'), FRESH_ROW_MS));
 }
 
 function pairButton(song, isLeft) {
@@ -589,7 +589,11 @@ function showQuestionView(redraw = true) {
   DOM.batchNote.hidden = !state.listView;
   DOM.pairList.replaceChildren();
   state.refocusRow = null;
-  if (redraw) songSorterFactory.setShowAll(state.listView);
+  if (!redraw) return;
+  songSorterFactory.setShowAll(state.listView);
+  // Switched to the list mid-sort: the rows land where the pointer may be,
+  // so every one waits like a new row
+  if (state.listView) [...DOM.pairList.children].forEach(markFresh);
 }
 
 function startSortingProcess(saved = null) {
