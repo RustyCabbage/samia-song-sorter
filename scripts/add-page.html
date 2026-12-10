@@ -24,7 +24,7 @@ h1 { font-size: 1.6em; margin: .2em 0; }
 .card { background: var(--card); border-radius: 14px; padding: 16px; margin: 14px 0; }
 .card[hidden], [hidden] { display: none !important; }
 label, .label { display: block; font-size: .85em; color: var(--muted); margin: .6em 0 .25em; }
-input[type=text] { width: 100%; padding: .65em .8em; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); background: var(--bg); color: var(--text); font: inherit; min-width: 0; }
+input[type=text], select { width: 100%; padding: .65em .8em; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); background: var(--bg); color: var(--text); font: inherit; min-width: 0; }
 input::placeholder { color: var(--muted); opacity: 1; }
 input[type=checkbox] { width: 1.15em; height: 1.15em; accent-color: var(--btn); flex: none; }
 .row { display: flex; gap: 8px; }
@@ -84,6 +84,21 @@ details summary { cursor: pointer; color: var(--muted); font-size: .9em; margin-
 .push li { margin: .2em 0; overflow-wrap: anywhere; }
 .push li span, .when { color: var(--muted); }
 .push a { color: var(--text); }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 4px; }
+.tabs button { font-weight: 400; background: transparent; color: var(--text); border: 1px solid color-mix(in srgb, var(--text) 35%, transparent); }
+.tabs button[aria-pressed=true] { background: var(--btn); color: var(--btn-text); border-color: transparent; font-weight: 700; }
+ol.ed { list-style: none; padding: 0; margin: .4em 0 0; }
+ol.ed li { display: flex; align-items: center; gap: 6px; padding: .3em 0; border-top: 1px solid var(--line); }
+ol.ed .n { width: 1.6em; text-align: right; color: var(--muted); font-size: .85em; flex: none; }
+ol.ed input { flex: 1; padding: .45em .6em; }
+ol.ed .album { flex: 1; min-width: 0; padding: .45em .6em; border-radius: 10px; background: color-mix(in srgb, var(--text) 12%, transparent); font-weight: 700; overflow-wrap: anywhere; }
+ol.ed .album span { font-weight: 400; color: var(--muted); }
+ol.ed .ib { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); background: transparent; color: var(--text); font-weight: 400; }
+ol.ed .ib:disabled { visibility: hidden; }
+ol.ed li.gone input, ol.ed li.gone .album { text-decoration: line-through; color: var(--muted); }
+ol.ed li.changed input { border-color: var(--text); }
+button.danger { color: var(--text); border-color: #E0787C; }
+button.danger.sure { background: #E0787C; color: #000; }
 .warn { border-left: 3px solid #E0787C; padding-left: 10px; color: var(--text); }
 .done h2 { margin: 0 0 .3em; font-size: 1.15em; }
 .error { border: 1px solid #E0787C; }
@@ -99,10 +114,16 @@ code { font-size: .95em; }
   <h1>Add a list</h1>
   <p class="sub">Paste a Spotify album, playlist or artist link. This page runs on your computer only; close the black window to stop it.</p>
 
+  <div class="tabs" id="tabs" role="group" aria-label="What to do">
+    <button type="button" id="tabAdd" aria-pressed="true">Add from Spotify</button>
+    <button type="button" id="tabEdit" aria-pressed="false">Edit a list</button>
+  </div>
+
   <div class="card" id="offline" hidden>
     <p>This page only works on your own computer. In the repo folder, double-click <code>add-list.bat</code> (or run <code>npm run add:page</code>), and it opens here.</p>
   </div>
 
+  <div id="addMode">
   <form class="card" id="lookupForm">
     <label for="link">Spotify link</label>
     <div class="row">
@@ -111,14 +132,13 @@ code { font-size: .95em; }
     </div>
   </form>
 
-  <div class="card error" id="errorBox" role="alert" hidden><p id="errorText"></p></div>
 
   <p class="step" id="checkStep" hidden>Check it</p>
   <form class="card" id="preview" hidden>
     <div class="head">
       <div><h2 id="listTitle" data-uses="text"></h2><p id="listMeta"></p></div>
     </div>
-    <div id="colourBox">
+    <div id="previewColourSlot"><div id="colourBox">
       <div class="chips" id="chips" role="group" aria-label="Colours"></div>
       <p class="note" id="slotTip"></p>
       <div class="picker" id="picker" hidden>
@@ -140,7 +160,7 @@ code { font-size: .95em; }
         </div>
         <div class="bar" id="sampleBar"><b></b></div>
       </div>
-    </div>
+    </div></div>
     <div id="listFields">
       <div class="grid">
         <div><label for="artist">Artist</label><input id="artist" type="text" list="knownArtists" autocomplete="off"></div>
@@ -165,6 +185,42 @@ code { font-size: .95em; }
       <button id="themeButton" type="button" class="ghost">Only redo the colours</button>
     </div>
   </form>
+
+  </div>
+
+  <div id="editMode" hidden>
+    <div class="card">
+      <div class="grid">
+        <div><label for="editArtist">Artist</label><select id="editArtist"></select></div>
+        <div><label for="editList">List</label><select id="editList"></select></div>
+      </div>
+    </div>
+    <p class="step" id="editStep" hidden>Edit</p>
+    <form class="card" id="editCard" hidden>
+      <h2 id="editTitle" data-uses="text"></h2>
+      <p class="note" id="editMeta"></p>
+      <p class="note" id="editAbout"></p>
+      <div id="editBody">
+        <div id="editNameBox"><label for="editName">Name on the site</label><input id="editName" type="text" autocomplete="off"></div>
+        <div id="editColourSlot"></div>
+        <div class="actions" id="redoBox"><button type="button" class="ghost" id="redoCover">Redo colours from the cover</button></div>
+        <span class="label" id="editSongsLabel" style="margin-top:1em">Songs</span>
+        <ol class="ed" id="editSongs" aria-labelledby="editSongsLabel"></ol>
+        <div class="row" style="margin-top:8px">
+          <input id="newSong" type="text" autocomplete="off" placeholder="Add a song">
+          <button type="button" class="ghost" id="newSongButton">Add</button>
+        </div>
+        <p class="note">Saved sorts of this list in a browser start over once its songs change.</p>
+        <div class="actions">
+          <button type="submit" id="saveButton" data-uses="button buttonText">Save</button>
+          <button type="button" class="ghost" id="undoEdits">Undo all</button>
+          <button type="button" class="ghost danger" id="deleteList">Delete list</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <div class="card error" id="errorBox" role="alert" hidden><p id="errorText"></p></div>
 
   <p class="step" id="doneStep" hidden>Done</p>
   <div class="card done" id="done" hidden>
@@ -198,7 +254,10 @@ const $ = id => document.getElementById(id);
 // The site's own first theme (Bloodless), until a link is looked up
 const DEFAULT_THEME = { backgroundColor: '#292929', textColor: '#EEEEEE', buttonColor: '#949A9B', buttonHoverColor: '#A7ACAD', buttonTextColor: '#050505', meshColors: ['#6B6E71', '#4B4D52', '#949A9B', '#323135'] };
 let found = null; // the last Look up answer
-let theme = null; // its colours, as changed on the page
+let theme = null; // the colours being looked at, as changed on the page
+// What the colour chips work on: { original (theme), palette, name,
+// songs (titles for the sample), card (the card holding the chips), onChange }
+let ctx = null;
 let linkText = '';
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname) && location.protocol === 'http:';
@@ -271,7 +330,7 @@ let openSlot = null;
 // What each colour is used for, in the sample: the album name and progress
 // bar take the button colour only when it stands out enough from the page
 function usesOf(slot, accentIsButton) {
-  const lit = [...document.querySelectorAll('#preview [data-uses]')].filter(e => e.dataset.uses.split(' ').includes(slot));
+  const lit = [...ctx.card.querySelectorAll('[data-uses]')].filter(e => e.dataset.uses.split(' ').includes(slot));
   if (slot === (accentIsButton ? 'button' : 'text')) lit.push($('sampleAlbum'), $('sampleBar'));
   return lit;
 }
@@ -293,18 +352,30 @@ function showColours() {
     return b;
   }));
   $('fields').replaceChildren('Backdrop', ...fields.filter(f => f.startsWith('#')).map(f => el('i', { style: `background:${f}`, title: f })));
-  $('sampleAlbum').textContent = found.name || 'Album';
-  const songs = found.songs.filter(s => s.ms == null || s.ms >= 60000);
-  $('sampleSong1').textContent = (songs[0] ?? found.songs[0])?.title ?? 'Song A';
-  $('sampleSong2').textContent = (songs[1] ?? found.songs[1])?.title ?? 'Song B';
-  const changed = Object.values(SLOTS).some(k => t[k] !== found.theme[k]);
-  $('resetColours').hidden = !changed;
+  $('sampleAlbum').textContent = ctx.name || 'Album';
+  $('sampleSong1').textContent = ctx.songs[0] ?? 'Song A';
+  $('sampleSong2').textContent = ctx.songs[1] ?? 'Song B';
+  $('resetColours').hidden = !coloursChanged();
   showPicker();
-  showMeta();
+  ctx.onChange?.();
+}
+
+const coloursChanged = () => Boolean(theme && ctx?.original && Object.values(SLOTS).some(k => theme[k] !== ctx.original[k]));
+
+// Puts the colour chips in a card, for a theme. c: see ctx above.
+function useColours(c, slotId) {
+  ctx = c;
+  $(slotId).append($('colourBox'));
+  theme = c.original ? { ...c.original } : null;
+  openSlot = null;
+  $('colourBox').hidden = !theme;
+  if (theme) showColours();
+  else setTheme(null);
+  lightUp(null);
 }
 
 function lightUp(slot) {
-  const all = [...document.querySelectorAll('#preview [data-uses], #sampleAlbum, #sampleBar')];
+  const all = ctx ? [...ctx.card.querySelectorAll('[data-uses]'), $('sampleAlbum'), $('sampleBar')] : [];
   all.forEach(e => e.classList.remove('lit', 'dim'));
   if (!slot) { $('slotTip').textContent = TIP; return; }
   const lit = new Set(usesOf(slot, accentIsButton));
@@ -318,7 +389,7 @@ function lightUp(slot) {
 function showPicker() {
   $('picker').hidden = !openSlot;
   if (!openSlot) return;
-  const choices = colourChoices(theme, openSlot, found.palette || []);
+  const choices = colourChoices(theme, openSlot, ctx.palette || []);
   $('pickerTitle').textContent = `${SLOT_NAMES[openSlot]} colour`;
   const follow = { page: 'The text and buttons follow if they would not read.', text: 'The buttons follow.', button: 'The hover and button text follow.' }[openSlot];
   $('pickerNote').textContent = follow || '';
@@ -335,7 +406,7 @@ function showPicker() {
   $('shadeDots').replaceChildren(current, ...choices.shades.map(dot));
 }
 
-$('resetColours').addEventListener('click', () => { theme = { ...found.theme }; showColours(); });
+$('resetColours').addEventListener('click', () => { theme = { ...ctx.original }; showColours(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && openSlot) { openSlot = null; showColours(); } });
 
 const fmtTime = ms => {
@@ -387,19 +458,15 @@ function updateAddButton() {
 function showMeta() {
   const r = found;
   const kind = { album: 'album', playlist: 'playlist', artist: 'artist photo' }[r.type];
-  const hand = theme && Object.values(SLOTS).some(k => theme[k] !== r.theme[k]);
+  const hand = coloursChanged();
   $('listMeta').textContent = [r.type === 'artist' ? null : r.artist, kind, r.type === 'artist' ? null : `${r.songs.length} songs`,
     hand ? 'Colours changed by hand.' : r.themeNote].filter(Boolean).join(' · ');
 }
 
 function showPreview(r) {
   found = r;
-  theme = r.theme ? { ...r.theme } : null;
-  openSlot = null;
-  $('colourBox').hidden = !theme;
-  if (theme) showColours();
-  else setTheme(null);
-  lightUp(null);
+  const long = r.songs.filter(s => s.ms == null || s.ms >= 60000);
+  useColours({ original: r.theme, palette: r.palette, name: r.name, songs: (long.length >= 2 ? long : r.songs).map(s => s.title), card: $('preview'), onChange: showMeta }, 'previewColourSlot');
   $('listTitle').textContent = r.name || 'No name';
   showMeta();
 
@@ -479,7 +546,7 @@ async function add(themeOnly) {
       replace: $('replace').checked,
       themeOnly,
       // Colours changed on the page; the server checks them again
-      ...(theme && Object.values(SLOTS).some(k => theme[k] !== found.theme[k]) ? { theme } : {})
+      ...(coloursChanged() ? { theme } : {})
     });
   } catch (err) {
     showError(err.message);
@@ -487,13 +554,27 @@ async function add(themeOnly) {
     return;
   }
   done();
-  $('doneTitle').textContent = r.kind === 'list' ? `Added ${r.name} by ${r.artist}, ${r.songs.length} songs.`
-    : r.kind === 'list-theme' ? `New colours for ${r.key} (${r.artist}).`
-    : `New colours for ${r.artist}.`;
-  $('doneSaved').textContent = r.kind === 'list' ? 'Saved to artist_data.json and SongListFactory.js in this folder.' : 'Saved to artist_data.json in this folder.';
-  $('doneNotes').replaceChildren(...r.notes.filter(n => n && !/^Set the |^Colours taken from the cover\.$/.test(n)).map(n => el('li', { textContent: n })));
-  $('openSorter').href = r.key ? `/?list=${encodeURIComponent(r.key)}` : '/';
-  lastKey = r.key || null;
+  showDone(r, {
+    title: r.kind === 'list' ? `Added ${r.name} by ${r.artist}, ${r.songs.length} songs.`
+      : r.kind === 'list-theme' ? `New colours for ${r.key} (${r.artist}).`
+      : `New colours for ${r.artist}.`,
+    saved: r.kind === 'list' ? 'Saved to artist_data.json and SongListFactory.js in this folder.' : 'Saved to artist_data.json in this folder.',
+    notes: r.notes.filter(n => n && !/^Set the |^Colours taken from the cover\.$/.test(n)),
+    key: r.key || null
+  });
+  $('preview').hidden = true;
+  $('checkStep').hidden = true;
+}
+
+// The Done card, after an Add or an edit: what was saved, and Commit
+function showDone(r, { title, saved, notes, key }) {
+  $('doneTitle').textContent = title;
+  $('doneSaved').textContent = saved;
+  $('doneNotes').replaceChildren(...notes.map(n => el('li', { textContent: n })));
+  $('openSorter').hidden = key === false;
+  $('openSorter').href = key ? `/?list=${encodeURIComponent(key)}` : '/';
+  $('againButton').textContent = mode === 'edit' ? 'Edit another' : 'Add another';
+  lastKey = key || null;
   // No files to commit: the folder is not a git folder
   const n = r.commitFiles.length;
   $('commitButton').hidden = !n;
@@ -501,8 +582,6 @@ async function add(themeOnly) {
   $('commitNote').textContent = !n ? 'This folder is not a git folder, so there is nothing to commit from here.'
     : `Commit saves ${n === 1 ? r.commitFiles[0] : r.commitFiles.join(' and ')} to git in this folder as "${r.commitMessage}". Nothing goes to GitHub until you push.`
       + (r.handEdits.length ? ` ${r.handEdits.join(' and ')} also had changes from before; the commit takes those in too.` : '');
-  $('preview').hidden = true;
-  $('checkStep').hidden = true;
   $('doneStep').hidden = false;
   $('done').hidden = false;
   $('done').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -600,12 +679,275 @@ $('pushButton').addEventListener('click', async () => {
 if (local) showPending();
 
 $('againButton').addEventListener('click', () => {
+  if (mode === 'edit') {
+    $('done').hidden = true;
+    $('doneStep').hidden = true;
+    showEdit();
+    $('editArtist').focus();
+    return;
+  }
   found = null;
   $('done').hidden = true;
   $('doneStep').hidden = true;
   $('link').value = '';
   setTheme(null);
   $('link').focus();
+});
+
+// ---------- edit a list ----------
+
+let mode = 'add';
+let artists = []; // from /api/lists
+let edit = null; // { artist, kind: 'list' | 'disco' | 'start', list, rows, start, originalName }
+let deleteArmed = false;
+
+function setMode(m) {
+  mode = m;
+  $('tabAdd').setAttribute('aria-pressed', String(m === 'add'));
+  $('tabEdit').setAttribute('aria-pressed', String(m === 'edit'));
+  $('addMode').hidden = m !== 'add';
+  $('editMode').hidden = m !== 'edit';
+  $('done').hidden = true;
+  $('doneStep').hidden = true;
+  showError('');
+  if (m === 'edit') loadLists();
+  else if (found && !$('preview').hidden) showPreview(found);
+  else setTheme(null);
+}
+$('tabAdd').addEventListener('click', () => setMode('add'));
+$('tabEdit').addEventListener('click', () => setMode('edit'));
+
+async function loadLists(keep = true) {
+  const was = keep ? { artist: $('editArtist').value, list: $('editList').value } : {};
+  try { artists = (await api('/api/lists', {})).artists; }
+  catch (err) { showError(err.message); return; }
+  $('editArtist').replaceChildren(...artists.map(a => el('option', { value: a.key, textContent: a.name })));
+  if (artists.some(a => a.key === was.artist)) $('editArtist').value = was.artist;
+  fillLists(was.list);
+  showEdit();
+}
+
+function fillLists(want) {
+  const a = artists.find(x => x.key === $('editArtist').value);
+  if (!a) return;
+  const opts = a.lists.map(l => el('option', { value: `list:${l.key}`, textContent: l.shown ? l.name : `${l.name} (not shown on its own)` }));
+  opts.push(a.discography ? el('option', { value: 'disco', textContent: a.discography.name || `${a.name} Discography` })
+    : el('option', { value: 'start', textContent: 'Start a discography' }));
+  $('editList').replaceChildren(...opts);
+  if (want && opts.some(o => o.value === want)) $('editList').value = want;
+}
+$('editArtist').addEventListener('change', () => { fillLists(); showEdit(); });
+$('editList').addEventListener('change', () => showEdit());
+
+const songRow = name => ({ orig: name, name, gone: false });
+const paletteOf = t => t ? [...new Set([t.backgroundColor, t.textColor, t.buttonColor, ...(t.meshColors || [])].map(c => c.toUpperCase()))] : [];
+
+// Opens the chosen list for editing, as saved
+function showEdit() {
+  const a = artists.find(x => x.key === $('editArtist').value);
+  const choice = $('editList').value;
+  if (!a || !choice) return;
+  deleteArmed = false;
+  const artistTheme = a.theme ?? DEFAULT_THEME;
+  const albumRow = key => {
+    const l = a.lists.find(x => x.key === key);
+    return { album: key, label: l?.name ?? key, count: l?.songs.length ?? 0, gone: false };
+  };
+  if (choice.startsWith('list:')) {
+    const list = a.lists.find(l => l.key === choice.slice(5));
+    edit = { artist: a, kind: 'list', list, rows: list.songs.map(songRow), originalName: list.name, theme: list.theme ?? artistTheme };
+  } else if (choice === 'disco') {
+    edit = { artist: a, kind: 'disco', rows: (a.discography.items ?? []).map(i => i.album !== undefined ? albumRow(i.album) : songRow(i.song)), theme: artistTheme };
+  } else {
+    // Albums left out because they repeat songs start crossed out
+    const left = (a.start?.leftOut ?? []).map(n => a.lists.find(l => l.name === n)?.key).filter(Boolean);
+    const keys = a.lists.filter(l => l.shown).map(l => l.key).filter(k => a.start.items.some(i => i.album === k) || left.includes(k));
+    edit = { artist: a, kind: 'start', rows: keys.map(k => ({ ...albumRow(k), gone: left.includes(k) })), theme: artistTheme };
+  }
+  edit.saved = JSON.stringify(edit.rows);
+  const name = edit.kind === 'list' ? edit.list.name : `${a.name} Discography`;
+  $('editTitle').textContent = name;
+  $('editNameBox').hidden = edit.kind !== 'list';
+  $('editName').value = edit.kind === 'list' ? edit.list.name : '';
+  $('deleteList').hidden = edit.kind !== 'list';
+  $('deleteList').textContent = 'Delete list';
+  $('deleteList').classList.remove('sure');
+  $('newSong').placeholder = edit.kind === 'list' ? 'Add a song' : 'Add a song that is on no album';
+  $('editSongsLabel').textContent = edit.kind === 'list' ? 'Songs' : 'In order';
+  const about = edit.kind === 'list'
+    ? [`Key: ${edit.list.key}. It stays the same, so links to this list keep working.`,
+      edit.list.shown ? '' : 'This list is not shown on its own on the site.',
+      edit.list.theme ? '' : 'It has no colours of its own and uses the artist colours; saving new ones gives it its own.']
+    : [edit.kind === 'start' ? `A new list of ${a.name}'s albums in order. Move or remove albums, add songs that are on no album, then start it.` : '',
+      'Albums come in whole and follow their own list, so a song added to an album shows up here too. Songs typed here belong to this list only.',
+      'These are the artist colours, also used by their lists without colours of their own.',
+      a.start?.leftOut?.length && edit.kind === 'start' ? `Crossed out: ${a.start.leftOut.join(', ')}, which repeat songs from an earlier album. Each song can be in the list once; type its new songs in instead.` : ''];
+  const error = edit.kind === 'disco' && a.discography.error;
+  $('editAbout').textContent = error || about.filter(Boolean).join(' ');
+  $('editBody').hidden = Boolean(error);
+  const songs = edit.kind === 'list' ? edit.list.songs : a.lists.flatMap(l => l.songs);
+  useColours({ original: edit.theme, palette: paletteOf(edit.theme), name, songs, card: $('editCard'), onChange: showEditCount }, 'editColourSlot');
+  $('redoBox').hidden = !edit.theme?.cover;
+  showRows();
+  $('editStep').hidden = false;
+  $('editCard').hidden = false;
+}
+
+function showRows() {
+  const rows = edit.rows;
+  let n = 0;
+  $('editSongs').replaceChildren(...rows.map((r, i) => {
+    const li = el('li');
+    if (!r.gone) n++;
+    const moveUp = el('button', { type: 'button', className: 'ib', textContent: '↑', disabled: i === 0, title: 'Move up' });
+    const moveDown = el('button', { type: 'button', className: 'ib', textContent: '↓', disabled: i === rows.length - 1, title: 'Move down' });
+    moveUp.setAttribute('aria-label', `Move ${r.label ?? r.name} up`);
+    moveDown.setAttribute('aria-label', `Move ${r.label ?? r.name} down`);
+    moveUp.addEventListener('click', () => { [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; showRows(); });
+    moveDown.addEventListener('click', () => { [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; showRows(); });
+    const drop = el('button', { type: 'button', className: 'ib', textContent: r.gone ? '↺' : '✕', title: r.gone ? 'Put back' : 'Remove' });
+    drop.setAttribute('aria-label', `${r.gone ? 'Put back' : 'Remove'} ${r.label ?? r.name}`);
+    drop.addEventListener('click', () => {
+      if (!r.gone && r.album === undefined && r.orig === null) rows.splice(i, 1); // a song added just now
+      else r.gone = !r.gone;
+      showRows();
+    });
+    const tags = [];
+    let body;
+    if (r.album !== undefined) {
+      body = el('div', { className: 'album' }, r.label, ' ', el('span', { textContent: `· album, ${r.count} songs` }));
+    } else {
+      body = el('input', { type: 'text', value: r.name, disabled: r.gone, autocomplete: 'off' });
+      body.setAttribute('aria-label', `Song ${i + 1}`);
+      body.addEventListener('input', () => {
+        r.name = body.value;
+        const renamed = r.orig !== null && r.name.trim() !== r.orig;
+        li.classList.toggle('changed', renamed);
+        wasTag.hidden = !renamed;
+        showEditCount();
+      });
+      const wasTag = el('span', { className: 'tag', textContent: 'renamed', title: `Was "${r.orig}"` });
+      wasTag.hidden = !(r.orig !== null && r.name.trim() !== r.orig);
+      if (r.orig !== null) tags.push(wasTag);
+      if (r.orig === null) tags.push(el('span', { className: 'tag', textContent: 'new' }));
+      li.classList.toggle('changed', r.orig !== null && r.name.trim() !== r.orig);
+    }
+    if (r.gone) tags.push(el('span', { className: 'tag', textContent: 'removed' }));
+    li.classList.toggle('gone', r.gone);
+    li.append(el('span', { className: 'n', textContent: r.gone ? '' : n }), body, ...tags, ...(r.gone ? [] : [moveUp, moveDown]), drop);
+    return li;
+  }));
+  showEditCount();
+}
+
+// The changes since the list was opened, for the Save button
+function editChanges() {
+  const rows = edit.rows;
+  const saved = JSON.parse(edit.saved);
+  const id = r => r.album !== undefined ? `a:${r.album}` : `s:${r.orig}`;
+  const renamed = rows.filter(r => r.album === undefined && r.orig !== null && !r.gone && r.name.trim() !== r.orig).length;
+  const removed = rows.filter(r => r.gone && !saved.find(x => id(x) === id(r))?.gone).length;
+  const back = rows.filter(r => !r.gone && saved.find(x => id(x) === id(r))?.gone).length;
+  const added = rows.filter(r => r.album === undefined && r.orig === null && !r.gone).length;
+  const kept = rows.filter(r => !r.gone && (r.album !== undefined || r.orig !== null)).map(id);
+  const keptBefore = saved.filter(r => !r.gone).map(id).filter(x => kept.includes(x));
+  const moved = JSON.stringify(kept.filter(x => keptBefore.includes(x))) !== JSON.stringify(keptBefore) ? 1 : 0;
+  const named = edit.kind === 'list' && $('editName').value.trim() !== edit.originalName ? 1 : 0;
+  return renamed + removed + back + added + moved + named + (coloursChanged() ? 1 : 0);
+}
+
+function showEditCount() {
+  if (!edit || mode !== 'edit') return;
+  const n = editChanges();
+  $('editMeta').textContent = [edit.artist.name,
+    `${edit.rows.filter(r => !r.gone).reduce((t, r) => t + (r.album !== undefined ? r.count : 1), 0)} songs`,
+    n ? `${n} change${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+  if (edit.kind === 'start') {
+    $('saveButton').textContent = 'Start the discography';
+    $('saveButton').disabled = false;
+  } else {
+    $('saveButton').textContent = n ? `Save ${n} change${n === 1 ? '' : 's'}` : 'Save';
+    $('saveButton').disabled = !n;
+  }
+  $('undoEdits').hidden = !n;
+}
+$('editName').addEventListener('input', showEditCount);
+
+function addSongRow() {
+  const name = $('newSong').value.trim();
+  if (!name) return;
+  edit.rows.push({ orig: null, name, gone: false });
+  $('newSong').value = '';
+  showRows();
+  $('newSong').focus();
+}
+$('newSongButton').addEventListener('click', addSongRow);
+$('newSong').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addSongRow(); } });
+$('undoEdits').addEventListener('click', () => showEdit());
+
+$('redoCover').addEventListener('click', async () => {
+  const done = busy($('redoCover'), 'Reading the cover...');
+  try {
+    const r = await api('/api/lookup', { link: `https://open.spotify.com/${edit.theme.cover}` });
+    if (!r.theme) throw new Error('No colours could be made from this cover.');
+    ctx.palette = r.palette;
+    theme = { ...r.theme };
+    showColours();
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    done();
+  }
+});
+
+async function saveEdit(remove = false) {
+  showError('');
+  const a = edit.artist;
+  const live = edit.rows.filter(r => !r.gone);
+  const body = edit.kind === 'list'
+    ? {
+      artistKey: a.key,
+      key: edit.list.key,
+      remove,
+      name: $('editName').value,
+      songs: live.map(r => r.name.trim()),
+      renames: live.filter(r => r.orig !== null && r.name.trim() !== r.orig).map(r => [r.orig, r.name.trim()])
+    }
+    : { artistKey: a.key, items: live.map(r => r.album !== undefined ? { album: r.album } : { song: r.name.trim() }) };
+  if (coloursChanged()) body.theme = theme;
+  const button = remove ? $('deleteList') : $('saveButton');
+  const done = busy(button, remove ? 'Deleting...' : 'Saving...');
+  let r;
+  try {
+    r = await api(edit.kind === 'list' ? '/api/edit' : '/api/discography', body);
+  } catch (err) {
+    done();
+    showError(err.message);
+    return;
+  }
+  done();
+  const files = r.commitFiles.length ? r.commitFiles : [];
+  showDone(r, {
+    title: r.summary,
+    saved: files.length ? `Saved to ${files.join(' and ')} in this folder.` : 'Saved in this folder.',
+    notes: r.notes,
+    key: remove ? false : edit.kind === 'list' ? edit.list.key : `${a.key}_discography`
+  });
+  $('editCard').hidden = true;
+  $('editStep').hidden = true;
+  await loadLists();
+  $('editCard').hidden = true;
+  $('editStep').hidden = true;
+}
+$('editCard').addEventListener('submit', e => { e.preventDefault(); saveEdit(); });
+$('deleteList').addEventListener('click', () => {
+  if (!deleteArmed) {
+    deleteArmed = true;
+    $('deleteList').textContent = `Delete ${edit.list.name}? Press again`;
+    $('deleteList').classList.add('sure');
+    return;
+  }
+  saveEdit(true);
 });
 </script>
 </body>
