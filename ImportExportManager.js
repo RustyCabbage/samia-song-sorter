@@ -4,7 +4,7 @@ import {formatDecisions, importSummary, parseDecisions, planImport} from './Deci
 import { addImportedDecision, checkCurrentComparison, getDecisionHistory } from './sorter/SongSorterFactory.js';
 
 /**
- * Copies the ranking and the decision history to the clipboard
+ * Copies the ranking and the preference history to the clipboard
  */
 export class DecisionExporter {
   initialize() {
@@ -44,8 +44,8 @@ export class DecisionExporter {
   exportDecisions(currentSongList, isPartial) {
     const decisionsText = formatDecisions(getDecisionHistory(), state.useCleanPrefs);
     const historyTitle = isPartial
-      ? `My Partial ${currentSongList.name} Decision History (${decisionsText.length})`
-      : `My ${currentSongList.name} Decision History`;
+      ? `My Partial ${currentSongList.name} Preference History (${decisionsText.length})`
+      : `My ${currentSongList.name} Preference History`;
     const textToCopy = `${historyTitle}:\n\n${decisionsText.join('\n')}`;
 
     const successMessage = `${decisionsText.length} ${isPartial ? 'preferences' : 'entries'} copied.`;
@@ -119,7 +119,7 @@ export class DecisionImporter {
   processImportedDecisions() {
     const text = DOM.importTextarea.value.trim();
     if (!text) {
-      notificationManager.showNotification("No decisions to import.", false, 5000, true);
+      notificationManager.showNotification("No preferences to import.", false, 5000, true);
       this.closeImportModal();
       return;
     }
@@ -127,7 +127,7 @@ export class DecisionImporter {
     const songs = state.currentSongList.songs;
     const parsedDecisions = parseDecisions(text, songs);
     if (!parsedDecisions.length) {
-      notificationManager.showNotification("No valid decisions found.", false, 5000, true);
+      notificationManager.showNotification("No valid preferences found.", false, 5000, true);
       return;
     }
 
