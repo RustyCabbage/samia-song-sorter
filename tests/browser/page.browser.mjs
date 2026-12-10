@@ -618,6 +618,17 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     const { tmpdir } = await import('node:os');
     const dir = mkdtempSync(join(tmpdir(), 'add-page-'));
     cpSync(ROOT, dir, { recursive: true, filter: src => !/[\\/](\.git|node_modules|tests|reports)$/.test(src) });
+    // The copy is a git repo with a bare one standing in for GitHub, for Commit and Push
+    const { execFileSync } = await import('node:child_process');
+    const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+    const origin = `${dir}-origin.git`;
+    git(tmpdir(), 'init', '-q', '--bare', '-b', 'main', origin);
+    git(dir, 'init', '-q', '-b', 'main');
+    for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.com'], ['commit.gpgsign', 'false']]) git(dir, 'config', k, v);
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'Start');
+    git(dir, 'remote', 'add', 'origin', origin);
+    git(dir, 'push', '-q', '-u', 'origin', 'main');
     const fixture = readFileSync(join(ROOT, 'tests/fixtures/spotify-embed-album.html'), 'utf8')
       .replace(/"subtitle":"Samia"/g, '"subtitle":"Phoebe Bridgers"');
     const addServer = createAddServer({ root: dir, fetchHtml: async () => fixture, fetchImage: async () => { throw new Error('offline'); } });
@@ -667,7 +678,35 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       await page.locator('#songs li').nth(1).locator('label').click();
       assert.equal(await page.locator('#addButton').textContent(), 'Add 11 songs');
       await page.fill('#name', 'Bloodless (Phoebe)');
+      // The page sits on the site's moving backdrop, in the list's colours
+      assert.equal(await page.locator('.backdrop.backdrop-canvas canvas').count(), 1);
+      assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mesh-1').trim().length > 0), true);
+      // Hovering a colour outlines what it colours and says what that is
+      assert.equal(await page.locator('#chips .chip').count(), 5);
+      await page.hover('.chip[data-slot=button]');
+      assert.match(await page.locator('#slotTip').textContent(), /^Button: the song buttons/);
+      assert.equal(await page.locator('#sampleSong1.lit').count(), 1);
+      assert.equal(await page.locator('#addButton.lit').count(), 1);
+      assert.equal(await page.locator('#sampleSong2.dim').count(), 1);
+      await page.hover('.chip[data-slot=hover]');
+      assert.equal(await page.locator('#sampleSong2.lit').count(), 1);
+      await page.mouse.move(0, 0);
+      assert.equal(await page.locator('#preview .lit').count(), 0);
+      // Clicking one opens the picker; a picked shade recolours the page
+      await page.click('.chip[data-slot=button]');
+      assert.equal(await page.locator('#picker').isVisible(), true);
+      assert.equal(await page.locator('#pickerTitle').textContent(), 'Button colour');
+      const oldButton = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--btn').trim());
+      const shade = page.locator('#shadeDots .dot:not(.current):not([disabled])').first();
+      const picked = (await shade.getAttribute('title')).slice(0, 7);
+      await shade.click();
+      assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--btn').trim()), picked);
+      assert.notEqual(picked, oldButton);
+      assert.match(await page.locator('#listMeta').textContent(), /Colours changed by hand\./);
+      assert.equal(await page.locator('#resetColours').isVisible(), true);
+      assert.equal(await page.locator('#shadeDots .dot.current').getAttribute('title'), `${picked} (now)`);
       assert.equal(await sideScroll(page), 0, 'add page scrolls sideways');
+      await page.screenshot({ path: join(tmpdir(), `add-page-picker-${name}.png`), fullPage: true });
       await page.screenshot({ path: join(tmpdir(), `add-page-preview-${name}.png`), fullPage: true });
 
       await page.click('#addButton');
@@ -677,6 +716,25 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       const data = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8'));
       // The key comes from the name typed, as with --name
       assert.equal(data.phoebe_bridgers.songs.bloodless_phoebe.length, 11);
+      // The picked colour was saved
+      assert.equal(data.phoebe_bridgers.themes.bloodless_phoebe.buttonColor, picked);
+
+      // Commit, then Push lists it and sends it to "GitHub"
+      assert.match(await page.locator('#commitNote').textContent(), /these 2 files to git in this folder as "Add Bloodless \(Phoebe\) by Phoebe Bridgers"/);
+      assert.equal(await page.locator('#pushCard').isHidden(), true);
+      await page.click('#commitButton');
+      await page.waitForSelector('#pushCard:not([hidden])');
+      assert.match(await page.locator('#commitNote').textContent(), /^Committed as [0-9a-f]{7}\./);
+      assert.equal(await page.locator('#pushTitle').textContent(), '1 commit not on GitHub yet');
+      assert.match(await page.locator('#pushList li').textContent(), /^Add Bloodless \(Phoebe\) by Phoebe Bridgers \(2 files, today /);
+      assert.equal(await page.locator('#pushButton').textContent(), 'Push 1 to main');
+      assert.equal(await sideScroll(page), 0, 'add page scrolls sideways');
+      await page.screenshot({ path: join(tmpdir(), `add-page-push-${name}.png`), fullPage: true });
+      await page.click('#pushButton');
+      await page.waitForFunction(() => document.getElementById('pushTitle').textContent.startsWith('Pushed'));
+      assert.equal(await page.locator('#pushTitle').textContent(), 'Pushed 1 commit to main');
+      assert.equal(git(origin, 'log', '-1', '--format=%s', 'main'), 'Add Bloodless (Phoebe) by Phoebe Bridgers');
+      assert.match(await page.locator('#pushNote').textContent(), /Waiting for GitHub/);
 
       const [sorter] = await Promise.all([context.waitForEvent('page'), page.click('#openSorter')]);
       sorter.on('pageerror', e => errors.push(e.message));
@@ -689,6 +747,7 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       await context.close();
       addServer.close();
       rmSync(dir, { recursive: true, force: true });
+      rmSync(origin, { recursive: true, force: true });
     }
   });
 }

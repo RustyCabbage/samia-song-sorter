@@ -1,0 +1,194 @@
+// Commit and push from the local add page (scripts/add-git.mjs through
+// scripts/add-server.mjs), on throwaway git repos: a bare one stands in for
+// GitHub, one clone is the owner's folder and another makes changes "on
+// GitHub" that the folder does not have yet. No network is used.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { request } from 'node:http';
+import { readFileSync, writeFileSync, mkdtempSync, copyFileSync, rmSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createAddServer } from '../scripts/add-server.mjs';
+import { commitFiles, liveSiteUrl } from '../scripts/add-git.mjs';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const FIX = name => join(ROOT, 'tests', 'fixtures', name);
+const ALBUM = 'https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h';
+const albumHtml = readFileSync(FIX('spotify-embed-album.html'), 'utf8').replace(/"subtitle":"Samia"/g, '"subtitle":"Phoebe Bridgers"');
+
+let top, origin, work, other, server, port, liveText;
+
+const run = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).trimEnd();
+const setUser = dir => { run(dir, 'config', 'user.name', 'Test'); run(dir, 'config', 'user.email', 'test@example.com'); run(dir, 'config', 'commit.gpgsign', 'false'); };
+const subjects = (dir, range) => run(dir, 'log', '--format=%s', range).split('\n').filter(Boolean);
+
+before(async () => {
+  top = mkdtempSync(join(tmpdir(), 'add-git-'));
+  origin = join(top, 'origin.git');
+  run(top, 'init', '-q', '--bare', '-b', 'main', origin);
+  const seed = join(top, 'seed');
+  run(top, 'init', '-q', '-b', 'main', seed);
+  setUser(seed);
+  copyFileSync(join(ROOT, 'artist_data.json'), join(seed, 'artist_data.json'));
+  copyFileSync(join(ROOT, 'SongListFactory.js'), join(seed, 'SongListFactory.js'));
+  writeFileSync(join(seed, 'README.md'), 'readme\n');
+  run(seed, 'add', '.');
+  run(seed, 'commit', '-q', '-m', 'Start');
+  run(seed, 'remote', 'add', 'origin', origin);
+  run(seed, 'push', '-q', 'origin', 'main');
+  work = join(top, 'work');
+  other = join(top, 'other');
+  run(top, 'clone', '-q', origin, work);
+  run(top, 'clone', '-q', origin, other);
+  setUser(work);
+  setUser(other);
+  server = createAddServer({
+    root: work,
+    fetchHtml: async () => albumHtml,
+    fetchImage: async () => readFileSync(FIX('jpeg/base420.jpg')),
+    fetchLive: async () => liveText
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  port = server.address().port;
+});
+
+after(() => {
+  server?.close();
+  if (top) rmSync(top, { recursive: true, force: true });
+});
+
+function post(path, body = {}) {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port, path, method: 'POST', headers: { host: `localhost:${port}`, 'content-type': 'application/json' } }, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(Buffer.concat(chunks).toString('utf8')) }));
+    });
+    req.on('error', reject);
+    req.end(JSON.stringify(body));
+  });
+}
+
+// Changes artist_data.json "on GitHub", through the other clone
+function changeOnGitHub(edit, message) {
+  run(other, 'pull', '-q', '--rebase', 'origin', 'main');
+  const path = join(other, 'artist_data.json');
+  const data = JSON.parse(readFileSync(path, 'utf8'));
+  edit(data);
+  writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
+  run(other, 'commit', '-q', '-am', message);
+  run(other, 'push', '-q', 'origin', 'main');
+}
+
+test('Commit takes only the files the last Add wrote, with a message naming the list', async () => {
+  assert.match((await post('/api/commit')).json.error, /add a list first/);
+  assert.deepEqual((await post('/api/pending')).json.commits, []);
+
+  // Something else staged and changed in the folder stays out of the commit
+  writeFileSync(join(work, 'notes.txt'), 'mine\n');
+  run(work, 'add', 'notes.txt');
+  writeFileSync(join(work, 'README.md'), 'edited\n');
+
+  await post('/api/lookup', { link: ALBUM });
+  const add = await post('/api/add', { link: ALBUM, artist: 'Phoebe Bridgers', name: 'Bloodless (test)', key: 'bloodless_pb' });
+  assert.equal(add.status, 200, JSON.stringify(add.json));
+  const c = await post('/api/commit');
+  assert.equal(c.status, 200, JSON.stringify(c.json));
+  assert.equal(c.json.message, 'Add Bloodless (test) by Phoebe Bridgers');
+  assert.equal(run(work, 'rev-parse', '--short', 'HEAD'), c.json.hash);
+  assert.deepEqual(run(work, 'show', '--name-only', '--format=', 'HEAD').split('\n').sort(), ['SongListFactory.js', 'artist_data.json']);
+  assert.match(run(work, 'status', '--porcelain'), /^A  notes\.txt$/m);
+  assert.match(run(work, 'status', '--porcelain'), /^ M README\.md$/m);
+  // Once committed, a second press has nothing to do
+  assert.match((await post('/api/commit')).json.error, /add a list first/);
+
+  const pending = await post('/api/pending');
+  assert.equal(pending.json.branch, 'main');
+  assert.equal(pending.json.commits.length, 1);
+  assert.equal(pending.json.commits[0].subject, 'Add Bloodless (test) by Phoebe Bridgers');
+  assert.equal(pending.json.commits[0].files, 2);
+});
+
+test('a colours-only Add commits artist_data.json alone', async () => {
+  const r = await post('/api/add', { link: ALBUM, artist: 'Samia', key: 'bloodless', themeOnly: true });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  // The fixture cover may give the colours the list already has: make sure there is a change
+  const path = join(work, 'artist_data.json');
+  if (!run(work, 'status', '--porcelain', '--', 'artist_data.json')) {
+    writeFileSync(path, readFileSync(path, 'utf8') + '\n');
+  }
+  const c = await post('/api/commit');
+  assert.equal(c.status, 200, JSON.stringify(c.json));
+  assert.equal(c.json.message, 'New colours for bloodless (Samia)');
+  assert.deepEqual(run(work, 'show', '--name-only', '--format=', 'HEAD').split('\n'), ['artist_data.json']);
+  assert.equal((await post('/api/pending')).json.commits.length, 2);
+});
+
+test('Push sends every commit GitHub lacks, after taking GitHub\'s newer commits first', async () => {
+  changeOnGitHub(d => { d.lorde.theme.textColor = d.lorde.theme.textColor.toLowerCase(); }, 'Lorde change on GitHub');
+  const p = await post('/api/push');
+  assert.equal(p.status, 200, JSON.stringify(p.json));
+  assert.deepEqual(p.json.pushed.map(c => c.subject), ['New colours for bloodless (Samia)', 'Add Bloodless (test) by Phoebe Bridgers']);
+  assert.equal(p.json.pulled, 1);
+  assert.deepEqual(subjects(origin, 'main').slice(0, 4),
+    ['New colours for bloodless (Samia)', 'Add Bloodless (test) by Phoebe Bridgers', 'Lorde change on GitHub', 'Start']);
+  assert.equal(p.json.head, run(origin, 'rev-parse', 'main'));
+  assert.deepEqual((await post('/api/pending')).json.commits, []);
+  // The staged and changed files that were never committed are still there
+  assert.match(run(work, 'status', '--porcelain'), /^A  notes\.txt$/m);
+  assert.match(run(work, 'status', '--porcelain'), /^ M README\.md$/m);
+});
+
+test('a clash with GitHub pushes nothing and leaves the commit in the folder', async () => {
+  const name = 'Bloodless (test)';
+  changeOnGitHub(d => { d.phoebe_bridgers.songs.bloodless_pb[0] = 'Changed on GitHub'; }, 'Song renamed on GitHub');
+  const path = join(work, 'artist_data.json');
+  const data = JSON.parse(readFileSync(path, 'utf8'));
+  data.phoebe_bridgers.songs.bloodless_pb[0] = 'Changed here';
+  writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
+  const done = await commitFiles(work, ['artist_data.json'], `Rename a song in ${name}`);
+  const before = run(work, 'rev-parse', 'HEAD');
+  const p = await post('/api/push');
+  assert.equal(p.status, 400);
+  assert.match(p.json.error, /Not pushed: GitHub has 1 newer commit that change/);
+  assert.equal(run(work, 'rev-parse', 'HEAD'), before);
+  assert.equal(run(work, 'rev-parse', '--short', 'HEAD'), done.hash);
+  assert.ok(!existsSync(join(work, '.git', 'rebase-merge')) && !existsSync(join(work, '.git', 'rebase-apply')), 'a rebase was left half done');
+  assert.notEqual(run(origin, 'log', '-1', '--format=%s', 'main'), `Rename a song in ${name}`);
+  // Clear the clash for the tests after this one
+  run(work, 'reset', '-q', '--keep', 'HEAD~1');
+  run(work, 'pull', '-q', '--rebase', '--autostash', 'origin', 'main');
+});
+
+test('Push refuses another branch, and Commit refuses other files', async () => {
+  run(work, 'switch', '-q', '-c', 'side');
+  const p = await post('/api/push');
+  assert.match(p.json.error, /on the branch "side", not main/);
+  run(work, 'switch', '-q', 'main');
+  await assert.rejects(commitFiles(work, ['README.md'], 'x'), /Only artist_data\.json and SongListFactory\.js/);
+  await assert.rejects(commitFiles(work, ['artist_data.json'], 'x'), /Nothing to commit/);
+});
+
+test('the live check compares the live artist_data.json with the pushed one', async () => {
+  const head = run(work, 'rev-parse', 'HEAD');
+  assert.match((await post('/api/live', { head: 'HEAD; rm -rf /' })).json.error, /No commit given/);
+  // A local path as origin: no site to check
+  assert.deepEqual((await post('/api/live', { head })).json, { live: false, site: null });
+  run(work, 'remote', 'set-url', 'origin', 'https://github.com/RustyCabbage/samia-song-sorter.git');
+  try {
+    assert.equal(await liveSiteUrl(work), 'https://rustycabbage.github.io/samia-song-sorter/');
+    liveText = readFileSync(join(ROOT, 'artist_data.json'), 'utf8');
+    assert.equal((await post('/api/live', { head })).json.live, false);
+    liveText = run(work, 'show', `${head}:artist_data.json`);
+    assert.deepEqual((await post('/api/live', { head })).json, { live: true, site: 'https://rustycabbage.github.io/samia-song-sorter/' });
+    liveText = '<html>not json';
+    assert.equal((await post('/api/live', { head })).json.live, false);
+  } finally {
+    run(work, 'remote', 'set-url', 'origin', origin);
+  }
+  run(work, 'remote', 'set-url', 'origin', 'git@github.com:RustyCabbage/samia-song-sorter.git');
+  assert.equal(await liveSiteUrl(work), 'https://rustycabbage.github.io/samia-song-sorter/');
+  run(work, 'remote', 'set-url', 'origin', origin);
+});

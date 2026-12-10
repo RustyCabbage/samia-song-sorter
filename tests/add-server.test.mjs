@@ -197,3 +197,31 @@ test('messages that name command-line options are reworded for the page', () => 
   assert.match(forPage('Say which artist this list goes under with --artist "Name".'), /in the Artist box\.$/);
   assert.doesNotMatch(forPage('samia already has a list "x". Use --replace to overwrite it, or --key to pick another key.'), /--/);
 });
+
+test('Look up gives the cover colours for the picker, and Add takes colours changed by hand once they pass every bar', async () => {
+  const look = await post('/api/lookup', { link });
+  assert.ok(look.json.palette.length >= 2, 'no cover colours');
+  assert.ok(look.json.palette.every(c => /^#[0-9A-F]{6}$/.test(c)));
+  const { colourChoices } = await import('../scripts/cover-theme.mjs');
+  const pick = colourChoices(look.json.theme, 'button', look.json.palette).shades.find(c => c.ok);
+  assert.ok(pick, 'no shade of the button passes');
+  const r = await post('/api/add', { link, artist: 'Phoebe Bridgers', name: 'Hand colours', key: 'hand_colours', theme: pick.theme });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.commitMessage, 'Add Hand colours by Phoebe Bridgers');
+  assert.deepEqual(r.json.commitFiles, ['artist_data.json', 'SongListFactory.js']);
+  const saved = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).phoebe_bridgers.themes.hand_colours;
+  assert.equal(saved.buttonColor, pick.theme.buttonColor);
+  assert.equal(saved.buttonTextColor, pick.theme.buttonTextColor);
+  // The backdrop colours and the cover link are the cover's, whatever is sent
+  assert.deepEqual(saved.meshColors, look.json.theme.meshColors);
+  assert.equal(saved.cover, `album/${ALBUM_ID}`);
+
+  // Unreadable colours are refused and nothing is written
+  await post('/api/lookup', { link });
+  const bad = await post('/api/add', { link, artist: 'Phoebe Bridgers', name: 'Bad colours', key: 'bad_colours', theme: { ...look.json.theme, textColor: look.json.theme.backgroundColor } });
+  assert.equal(bad.status, 400);
+  assert.match(bad.json.error, /Those colours do not work: the text does not reach 4\.5 on the page/);
+  const notHex = await post('/api/add', { link, artist: 'Phoebe Bridgers', name: 'Bad colours', key: 'bad_colours', theme: { ...look.json.theme, buttonColor: 'red; x' } });
+  assert.match(notHex.json.error, /not #RRGGBB/);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).phoebe_bridgers.songs.bad_colours, undefined);
+});

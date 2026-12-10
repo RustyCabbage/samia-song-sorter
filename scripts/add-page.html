@@ -6,15 +6,18 @@
 <title>Add a list</title>
 <!-- The local add page. scripts/add-server.mjs serves it at /add; opened any
      other way (or on the live site) it says how to start it. -->
+<link rel="stylesheet" href="../styles/backdrop.css">
 <style>
 :root {
   --bg: #292929; --text: #EEEEEE; --btn: #949A9B; --btn-text: #050505;
-  --card: color-mix(in srgb, var(--text) 8%, var(--bg));
+  --page-color: var(--bg);
+  /* The site's card: 7% text over the page, 82% over the moving backdrop */
+  --card: color-mix(in srgb, color-mix(in srgb, var(--text) 7%, var(--page-color)) 82%, transparent);
   --muted: color-mix(in srgb, var(--text) 68%, var(--bg));
   --line: color-mix(in srgb, var(--text) 14%, transparent);
 }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: Georgia, 'Times New Roman', serif; background: var(--bg); color: var(--text); transition: background-color .5s, color .5s; }
+body { margin: 0; font-family: Georgia, 'Times New Roman', serif; background: transparent; color: var(--text); transition: color .5s; }
 main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
 h1 { font-size: 1.6em; margin: .2em 0; }
 .sub { color: var(--muted); margin: 0 0 1.2em; font-size: .95em; }
@@ -30,8 +33,34 @@ button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; paddi
 button.ghost { background: transparent; color: var(--text); border: 1px solid color-mix(in srgb, var(--text) 40%, transparent); }
 button:disabled { opacity: .5; cursor: default; }
 .head { display: flex; gap: 14px; align-items: center; }
-.swatches { display: flex; gap: 4px; flex: none; }
-.swatches span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #0004; }
+/* The five theme colours: hover one to see what it colours, click to change it */
+.chips { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 14px 0 4px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 400; font-size: .85em; padding: 4px 11px 4px 4px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); background: transparent; color: var(--text); cursor: pointer; }
+.chip i, .fields i { display: inline-block; width: 20px; height: 20px; border-radius: 50%; border: 1px solid #0005; flex: none; }
+.chip[aria-expanded=true] { outline: 2px solid var(--text); outline-offset: 1px; }
+.fields { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: .85em; color: var(--muted); margin: 6px 0 0; }
+.fields i { width: 16px; height: 16px; }
+.sample { border-radius: 12px; padding: 12px; margin-top: 12px; border: 1px dashed color-mix(in srgb, var(--text) 30%, transparent); }
+.sample .album { font-weight: 700; color: var(--accent-text); margin: 0 0 4px; }
+.sample p { margin: 0 0 8px; font-size: .95em; }
+.sample .songs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sample .song { border-radius: 12px; padding: .9em .6em; text-align: center; background: var(--btn); color: var(--btn-text); font-weight: 700; overflow-wrap: anywhere; }
+.sample .song.hovered { background: var(--btn-hover); }
+.sample .bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 18%, transparent); margin-top: 10px; overflow: hidden; }
+.sample .bar b { display: block; height: 100%; width: 40%; background: var(--accent); }
+.lit { outline: 2px dashed var(--text); outline-offset: 3px; }
+.dim { opacity: .35; }
+.picker { border: 1px solid color-mix(in srgb, var(--text) 35%, transparent); border-radius: 14px; padding: 12px; margin: 10px 0 4px; }
+.picker h3 { margin: 0 0 4px; font-size: 1em; }
+.picker .label { margin: .7em 0 .35em; }
+.dots { display: flex; gap: 8px; flex-wrap: wrap; }
+.dot { width: 36px; height: 36px; padding: 0; border-radius: 50%; border: 1px solid #0006; position: relative; }
+.dot.current { outline: 2px solid var(--text); outline-offset: 2px; }
+.dot:disabled { opacity: .35; cursor: not-allowed; }
+.dot:disabled::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: var(--text); transform: rotate(45deg); }
+.picker .foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; }
+.picker .foot .note { margin: 0; }
+button.link { background: none; border: 0; padding: .3em 0; color: var(--text); font-weight: 400; text-decoration: underline; }
 .head h2 { margin: 0; font-size: 1.25em; overflow-wrap: anywhere; }
 .head p { margin: 2px 0 0; color: var(--muted); font-size: .9em; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
@@ -49,6 +78,13 @@ li.off .t { text-decoration: line-through; color: var(--muted); }
 details summary { cursor: pointer; color: var(--muted); font-size: .9em; margin-top: .8em; }
 .check { display: flex; gap: 8px; align-items: center; color: var(--text); font-size: .95em; }
 .done { border: 1px solid color-mix(in srgb, var(--text) 35%, transparent); }
+.done h2, .push h2 { overflow-wrap: anywhere; }
+.push h2 { margin: 0 0 .3em; font-size: 1.15em; }
+.push ul { padding-left: 1.2em; margin: .5em 0; }
+.push li { margin: .2em 0; overflow-wrap: anywhere; }
+.push li span, .when { color: var(--muted); }
+.push a { color: var(--text); }
+.warn { border-left: 3px solid #E0787C; padding-left: 10px; color: var(--text); }
 .done h2 { margin: 0 0 .3em; font-size: 1.15em; }
 .error { border: 1px solid #E0787C; }
 .error p { margin: 0; }
@@ -58,6 +94,7 @@ code { font-size: .95em; }
 </style>
 </head>
 <body>
+<div class="backdrop" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
 <main>
   <h1>Add a list</h1>
   <p class="sub">Paste a Spotify album, playlist or artist link. This page runs on your computer only; close the black window to stop it.</p>
@@ -79,8 +116,30 @@ code { font-size: .95em; }
   <p class="step" id="checkStep" hidden>Check it</p>
   <form class="card" id="preview" hidden>
     <div class="head">
-      <div class="swatches" id="swatches"></div>
-      <div><h2 id="listTitle"></h2><p id="listMeta"></p></div>
+      <div><h2 id="listTitle" data-uses="text"></h2><p id="listMeta"></p></div>
+    </div>
+    <div id="colourBox">
+      <div class="chips" id="chips" role="group" aria-label="Colours"></div>
+      <p class="note" id="slotTip"></p>
+      <div class="picker" id="picker" hidden>
+        <h3 id="pickerTitle"></h3>
+        <p class="note" id="pickerNote" hidden></p>
+        <span class="label">From the cover</span>
+        <div class="dots" id="coverDots"></div>
+        <span class="label">Darker, lighter, softer, stronger</span>
+        <div class="dots" id="shadeDots"></div>
+        <div class="foot"><p class="note">Crossed out: text would be hard to read.</p><button type="button" class="link" id="resetColours">Reset all</button></div>
+      </div>
+      <div class="fields" id="fields"></div>
+      <div class="sample" id="sample" data-uses="page" aria-label="How the sorter looks in these colours">
+        <p class="album" id="sampleAlbum"></p>
+        <p data-uses="text">Which song do you like more?</p>
+        <div class="songs">
+          <div class="song" id="sampleSong1" data-uses="button buttonText"></div>
+          <div class="song hovered" id="sampleSong2" data-uses="hover buttonText"></div>
+        </div>
+        <div class="bar" id="sampleBar"><b></b></div>
+      </div>
     </div>
     <div id="listFields">
       <div class="grid">
@@ -102,7 +161,7 @@ code { font-size: .95em; }
     </div>
     <p class="note" id="artistPhotoNote" hidden>Artist links only set the artist's colours. These are used by the discography list and by lists without a cover.</p>
     <div class="actions">
-      <button id="addButton" type="submit">Add</button>
+      <button id="addButton" type="submit" data-uses="button buttonText">Add</button>
       <button id="themeButton" type="button" class="ghost">Only redo the colours</button>
     </div>
   </form>
@@ -114,18 +173,32 @@ code { font-size: .95em; }
     <ul class="notes" id="doneNotes"></ul>
     <div class="actions">
       <a class="button" id="openSorter" target="_blank" rel="noopener">Open it in the sorter</a>
+      <button id="commitButton" type="button">Commit</button>
       <button id="againButton" type="button" class="ghost">Add another</button>
     </div>
-    <p class="note">The live site changes once you commit and push these files (or ask Claude to).</p>
+    <p class="note" id="commitNote"></p>
+  </div>
+
+  <p class="step" id="pushStep" hidden>Push</p>
+  <div class="card push" id="pushCard" hidden>
+    <h2 id="pushTitle"></h2>
+    <ul id="pushList"></ul>
+    <div class="actions"><button id="pushButton" type="button">Push</button></div>
+    <p class="note" id="pushNote"></p>
   </div>
 </main>
 <script type="module">
 // The site's own colour rules, so text reads on the page, cards and boxes
-import { pageColor, cardColours, mutedTextColor } from '../MeshColors.js';
+import { pageColor, cardColours, mutedTextColor, meshColors, contrastRatio, accentTextColor } from '../MeshColors.js';
+// Draws the moving backdrop as soon as it loads, as on the site
+import '../Backdrop.js';
+import { SLOTS, colourChoices } from '../scripts/cover-theme.mjs';
 
 const $ = id => document.getElementById(id);
-const DEFAULT_THEME = { backgroundColor: '#292929', textColor: '#EEEEEE', buttonColor: '#949A9B', buttonTextColor: '#050505' };
+// The site's own first theme (Bloodless), until a link is looked up
+const DEFAULT_THEME = { backgroundColor: '#292929', textColor: '#EEEEEE', buttonColor: '#949A9B', buttonHoverColor: '#A7ACAD', buttonTextColor: '#050505', meshColors: ['#6B6E71', '#4B4D52', '#949A9B', '#323135'] };
 let found = null; // the last Look up answer
+let theme = null; // its colours, as changed on the page
 let linkText = '';
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname) && location.protocol === 'http:';
@@ -151,17 +224,119 @@ function colours(theme) {
 }
 window.addPageColours = colours; // for the browser test
 
+// Sets the page in a theme the way the sorter does: the moving backdrop
+// (styles/backdrop.css, Backdrop.js), the see-through cards, and the accent
+// for the album name and progress bar.
 function setTheme(t) {
-  const c = colours(t || DEFAULT_THEME);
+  t = t || DEFAULT_THEME;
+  const c = colours(t);
   const s = document.documentElement.style;
   s.setProperty('--bg', c.bg);
-  s.setProperty('--card', c.card);
+  s.setProperty('--page-color', c.bg);
   s.setProperty('--muted', c.muted);
   s.setProperty('--text', c.text);
   s.setProperty('--btn', c.btn);
+  s.setProperty('--btn-hover', t.buttonHoverColor || c.btn);
   s.setProperty('--btn-text', c.btnText);
+  // The backdrop's own fallbacks read these
+  s.setProperty('--background-color', t.backgroundColor);
+  s.setProperty('--text-color', t.textColor);
+  s.setProperty('--button-color', t.buttonColor);
+  s.setProperty('--button-hover-color', t.buttonHoverColor || t.buttonColor);
+  let fields;
+  try { fields = meshColors(t); } catch { fields = ['var(--button-color)', 'var(--button-hover-color)', 'var(--button-color)', 'var(--button-hover-color)']; }
+  fields.forEach((f, i) => s.setProperty(`--mesh-${i + 1}`, f));
+  const accent = contrastRatio(t.buttonColor, c.bg) >= 3 ? t.buttonColor : t.textColor;
+  s.setProperty('--accent', accent);
+  let accentText = t.textColor;
+  try { accentText = accentTextColor(t, accent); } catch {}
+  s.setProperty('--accent-text', accentText);
+  return { accent, fields };
 }
 setTheme(null);
+
+// ---------- the five colours ----------
+
+const SLOT_NAMES = { page: 'Page', text: 'Text', button: 'Button', hover: 'Hover', buttonText: 'Button text' };
+const SLOT_TIPS = {
+  page: 'Page: behind everything. The cards and the backdrop are mixed with it.',
+  text: 'Text: titles, questions, song names and the ranking.',
+  button: 'Button: the song buttons and other buttons',
+  hover: 'Hover: a song button under the mouse.',
+  buttonText: 'Button text: the words on the buttons.'
+};
+const TIP = 'Hover a colour to see what it changes; click it to pick another.';
+let openSlot = null;
+
+// What each colour is used for, in the sample: the album name and progress
+// bar take the button colour only when it stands out enough from the page
+function usesOf(slot, accentIsButton) {
+  const lit = [...document.querySelectorAll('#preview [data-uses]')].filter(e => e.dataset.uses.split(' ').includes(slot));
+  if (slot === (accentIsButton ? 'button' : 'text')) lit.push($('sampleAlbum'), $('sampleBar'));
+  return lit;
+}
+
+let accentIsButton = true;
+function showColours() {
+  const t = theme;
+  const { accent, fields } = setTheme(t);
+  accentIsButton = accent === t.buttonColor;
+  $('chips').replaceChildren(...Object.keys(SLOTS).map(slot => {
+    const b = el('button', { type: 'button', className: 'chip', title: t[SLOTS[slot]] }, el('i', { style: `background:${t[SLOTS[slot]]}` }), SLOT_NAMES[slot]);
+    b.dataset.slot = slot;
+    b.setAttribute('aria-expanded', String(openSlot === slot));
+    b.addEventListener('mouseenter', () => lightUp(slot));
+    b.addEventListener('focus', () => lightUp(slot));
+    b.addEventListener('mouseleave', () => lightUp(null));
+    b.addEventListener('blur', () => lightUp(null));
+    b.addEventListener('click', () => { openSlot = openSlot === slot ? null : slot; showColours(); });
+    return b;
+  }));
+  $('fields').replaceChildren('Backdrop', ...fields.filter(f => f.startsWith('#')).map(f => el('i', { style: `background:${f}`, title: f })));
+  $('sampleAlbum').textContent = found.name || 'Album';
+  const songs = found.songs.filter(s => s.ms == null || s.ms >= 60000);
+  $('sampleSong1').textContent = (songs[0] ?? found.songs[0])?.title ?? 'Song A';
+  $('sampleSong2').textContent = (songs[1] ?? found.songs[1])?.title ?? 'Song B';
+  const changed = Object.values(SLOTS).some(k => t[k] !== found.theme[k]);
+  $('resetColours').hidden = !changed;
+  showPicker();
+  showMeta();
+}
+
+function lightUp(slot) {
+  const all = [...document.querySelectorAll('#preview [data-uses], #sampleAlbum, #sampleBar')];
+  all.forEach(e => e.classList.remove('lit', 'dim'));
+  if (!slot) { $('slotTip').textContent = TIP; return; }
+  const lit = new Set(usesOf(slot, accentIsButton));
+  if (slot !== 'page') all.forEach(e => e.classList.add(lit.has(e) ? 'lit' : 'dim'));
+  else $('sample').classList.add('lit');
+  const extra = slot === 'button' ? (accentIsButton ? ', the progress bar and the album name.' : '. The progress bar and album name use the text colour, as this button is too close to the page.')
+    : slot === 'text' && !accentIsButton ? ' Also the progress bar and album name here.' : '';
+  $('slotTip').textContent = `${SLOT_TIPS[slot]}${extra} Click to change.`;
+}
+
+function showPicker() {
+  $('picker').hidden = !openSlot;
+  if (!openSlot) return;
+  const choices = colourChoices(theme, openSlot, found.palette || []);
+  $('pickerTitle').textContent = `${SLOT_NAMES[openSlot]} colour`;
+  const follow = { page: 'The text and buttons follow if they would not read.', text: 'The buttons follow.', button: 'The hover and button text follow.' }[openSlot];
+  $('pickerNote').textContent = follow || '';
+  $('pickerNote').hidden = !follow;
+  const dot = c => {
+    const b = el('button', { type: 'button', className: 'dot', style: `background:${c.hex}`, disabled: !c.ok, title: c.ok ? c.hex : `${c.hex}: ${c.why}` });
+    b.setAttribute('aria-label', c.ok ? `Use ${c.hex}` : `${c.hex}, ${c.why}`);
+    b.addEventListener('click', () => { theme = c.theme; showColours(); });
+    return b;
+  };
+  const current = el('button', { type: 'button', className: 'dot current', style: `background:${choices.current}`, title: `${choices.current} (now)` });
+  current.setAttribute('aria-label', `${choices.current}, in use now`);
+  $('coverDots').replaceChildren(...choices.cover.map(dot));
+  $('shadeDots').replaceChildren(current, ...choices.shades.map(dot));
+}
+
+$('resetColours').addEventListener('click', () => { theme = { ...found.theme }; showColours(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && openSlot) { openSlot = null; showColours(); } });
 
 const fmtTime = ms => {
   if (ms == null) return '';
@@ -209,15 +384,24 @@ function updateAddButton() {
   $('addButton').disabled = n < 2;
 }
 
+function showMeta() {
+  const r = found;
+  const kind = { album: 'album', playlist: 'playlist', artist: 'artist photo' }[r.type];
+  const hand = theme && Object.values(SLOTS).some(k => theme[k] !== r.theme[k]);
+  $('listMeta').textContent = [r.type === 'artist' ? null : r.artist, kind, r.type === 'artist' ? null : `${r.songs.length} songs`,
+    hand ? 'Colours changed by hand.' : r.themeNote].filter(Boolean).join(' · ');
+}
+
 function showPreview(r) {
   found = r;
-  setTheme(r.theme);
-  $('swatches').replaceChildren(...(r.theme
-    ? [...new Set([r.theme.backgroundColor, r.theme.textColor, r.theme.buttonColor, ...(r.theme.meshColors || [])])].slice(0, 5).map(c => el('span', { style: `background:${c}`, title: c }))
-    : []));
+  theme = r.theme ? { ...r.theme } : null;
+  openSlot = null;
+  $('colourBox').hidden = !theme;
+  if (theme) showColours();
+  else setTheme(null);
+  lightUp(null);
   $('listTitle').textContent = r.name || 'No name';
-  const kind = { album: 'album', playlist: 'playlist', artist: 'artist photo' }[r.type];
-  $('listMeta').textContent = [r.type === 'artist' ? null : r.artist, kind, r.type === 'artist' ? null : `${r.songs.length} songs`, r.themeNote].filter(Boolean).join(' · ');
+  showMeta();
 
   const isArtist = r.type === 'artist';
   $('listFields').hidden = isArtist;
@@ -293,7 +477,9 @@ async function add(themeOnly) {
       key: $('key').value,
       skip,
       replace: $('replace').checked,
-      themeOnly
+      themeOnly,
+      // Colours changed on the page; the server checks them again
+      ...(theme && Object.values(SLOTS).some(k => theme[k] !== found.theme[k]) ? { theme } : {})
     });
   } catch (err) {
     showError(err.message);
@@ -307,6 +493,10 @@ async function add(themeOnly) {
   $('doneSaved').textContent = r.kind === 'list' ? 'Saved to artist_data.json and SongListFactory.js in this folder.' : 'Saved to artist_data.json in this folder.';
   $('doneNotes').replaceChildren(...r.notes.filter(n => n && !/^Set the |^Colours taken from the cover\.$/.test(n)).map(n => el('li', { textContent: n })));
   $('openSorter').href = r.key ? `/?list=${encodeURIComponent(r.key)}` : '/';
+  lastKey = r.key || null;
+  $('commitButton').hidden = false;
+  $('commitButton').disabled = false;
+  $('commitNote').textContent = `Commit saves ${r.commitFiles.length === 1 ? 'this file' : `these ${r.commitFiles.length} files`} to git in this folder as "${r.commitMessage}". Nothing goes to GitHub until you push.`;
   $('preview').hidden = true;
   $('checkStep').hidden = true;
   $('doneStep').hidden = false;
@@ -316,6 +506,95 @@ async function add(themeOnly) {
 
 $('preview').addEventListener('submit', e => { e.preventDefault(); add(found?.type === 'artist'); });
 $('themeButton').addEventListener('click', () => add(true));
+// ---------- commit and push ----------
+
+let lastKey = null; // the list just added, for the live site link
+
+const when = sec => {
+  const d = new Date(sec * 1000), now = new Date();
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const day = new Date(now); day.setHours(0, 0, 0, 0);
+  if (d >= day) return `today ${time}`;
+  day.setDate(day.getDate() - 1);
+  if (d >= day) return `yesterday ${time}`;
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+};
+
+function pushNote(text, warn = false) {
+  $('pushNote').replaceChildren(text);
+  $('pushNote').classList.toggle('warn', warn);
+}
+
+// The Push card: every commit GitHub does not have yet, from this or an
+// earlier visit. Hidden when there are none.
+async function showPending() {
+  let p;
+  try { p = await api('/api/pending', {}); } catch { return; }
+  const n = p.commits.length;
+  $('pushStep').hidden = $('pushCard').hidden = !n;
+  if (!n) return;
+  $('pushTitle').textContent = `${n} commit${n === 1 ? '' : 's'} not on GitHub yet`;
+  $('pushList').replaceChildren(...p.commits.map(c => el('li', {}, c.subject, ' ',
+    el('span', { textContent: `(${c.files} file${c.files === 1 ? '' : 's'}, ${when(c.time)})` }))));
+  const onMain = p.branch === 'main';
+  $('pushButton').hidden = !onMain;
+  $('pushButton').disabled = false;
+  $('pushButton').textContent = `Push ${n} to main`;
+  if (onMain) pushNote('The site updates about a minute after the push.');
+  else pushNote(`This folder is on the branch "${p.branch}". Switch to main to push from here.`, true);
+}
+
+$('commitButton').addEventListener('click', async () => {
+  const done = busy($('commitButton'), 'Committing...');
+  try {
+    const c = await api('/api/commit', {});
+    $('commitButton').hidden = true;
+    $('commitNote').textContent = `Committed as ${c.hash}. Push it below when you're ready.`;
+    await showPending();
+  } catch (err) {
+    $('commitNote').textContent = err.message;
+  } finally {
+    done();
+  }
+});
+
+let liveTimer = null;
+$('pushButton').addEventListener('click', async () => {
+  clearTimeout(liveTimer);
+  const done = busy($('pushButton'), 'Pushing...');
+  let r;
+  try {
+    r = await api('/api/push', {});
+  } catch (err) {
+    done();
+    pushNote(err.message, true);
+    return;
+  }
+  done();
+  const n = r.pushed.length;
+  $('pushTitle').textContent = `Pushed ${n} commit${n === 1 ? '' : 's'} to main`;
+  $('pushButton').hidden = true;
+  pushNote('Waiting for GitHub to put it on the live site...');
+  // GitHub rebuilds the site after a push; ask every 10 seconds for 5 minutes
+  const started = Date.now();
+  const check = async () => {
+    let live;
+    try { live = await api('/api/live', { head: r.head }); } catch { live = { live: false }; }
+    if (live.live) {
+      const url = live.site + (lastKey ? `?list=${encodeURIComponent(lastKey)}` : '');
+      pushNote(el('span', {}, 'Live now. ', el('a', { href: url, target: '_blank', rel: 'noopener', textContent: 'Open the live site' }),
+        `. If it still shows the old lists, press Ctrl+F5.`));
+      return;
+    }
+    if (!live.site && live.site !== undefined) { pushNote('Pushed. This folder\'s GitHub address is not a github.com one, so the live site is not checked.'); return; }
+    if (Date.now() - started > 5 * 60000) { pushNote('Not on the live site after 5 minutes. GitHub is usually faster; look again in a few minutes.', true); return; }
+    liveTimer = setTimeout(check, 10000);
+  };
+  liveTimer = setTimeout(check, 10000);
+});
+
+if (local) showPending();
+
 $('againButton').addEventListener('click', () => {
   found = null;
   $('done').hidden = true;
