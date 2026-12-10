@@ -52,6 +52,16 @@ button:disabled { opacity: .5; cursor: default; }
 .sample .bar b { display: block; height: 100%; width: 40%; background: var(--accent); }
 .lit { outline: 2px dashed var(--text); outline-offset: 3px; }
 .dim { opacity: .35; }
+/* Which cover the colours come from, and other covers to take them from */
+.src { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; }
+.src .what { flex: 1; min-width: 0; }
+.src .what .label { margin: 0; }
+.src b { font-size: 1.05em; }
+.thumb { display: block; width: 56px; height: 56px; border-radius: 8px; flex: none; background-size: cover; background-position: center; box-shadow: 0 2px 8px #0005; }
+.covers { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 4px; }
+.cover { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 84px; padding: 0; background: transparent; border: 0; border-radius: 0; color: var(--text); font-size: .8em; font-weight: 400; text-align: center; }
+.cover .thumb { width: 76px; height: 76px; }
+.cover[aria-pressed=true] .thumb { outline: 2px solid var(--text); outline-offset: 2px; }
 .picker { border: 1px solid color-mix(in srgb, var(--text) 35%, transparent); border-radius: 14px; padding: 12px; margin: 10px 0 4px; }
 .picker h3 { margin: 0 0 4px; font-size: 1em; }
 .picker .label { margin: .7em 0 .35em; }
@@ -141,6 +151,18 @@ code { font-size: .95em; }
       <div><h2 id="listTitle" data-uses="text"></h2><p id="listMeta"></p></div>
     </div>
     <div id="previewColourSlot"><div id="colourBox">
+      <div class="src" id="srcRow">
+        <span class="thumb" id="srcImg"></span>
+        <div class="what"><span class="label">Colours from</span><b id="srcName"></b> <span class="note" id="srcKind"></span></div>
+        <button type="button" class="ghost" id="srcChange" aria-expanded="false" aria-controls="srcPicker">Change</button>
+      </div>
+      <div class="picker" id="srcPicker" hidden>
+        <span class="label" id="srcCoversLabel">Take the colours from another cover</span>
+        <div class="covers" id="srcCovers" role="group" aria-labelledby="srcCoversLabel"></div>
+        <label for="srcLink">Or paste a Spotify album, playlist or artist link</label>
+        <div class="row"><input id="srcLink" type="text" autocomplete="off" spellcheck="false" placeholder="https://open.spotify.com/album/..."><button type="button" id="srcUse">Use</button></div>
+        <p class="note" id="srcNote"></p>
+      </div>
       <div class="chips" id="chipRow"><div class="chips" id="chips" role="group" aria-label="Colours"></div><button type="button" class="chip" id="undoColour" hidden>↶ Undo Colour</button></div>
       <p class="note" id="slotTip"></p>
       <div class="picker" id="picker" hidden>
@@ -205,7 +227,6 @@ code { font-size: .95em; }
       <div id="editBody">
         <div id="editNameBox"><label for="editName">Name on the site</label><input id="editName" type="text" autocomplete="off"></div>
         <div id="editColourSlot"></div>
-        <div class="actions" id="redoBox"><button type="button" class="ghost" id="redoCover">Redo Colours from the Cover</button></div>
         <span class="label" id="editSongsLabel" style="margin-top:1em">Songs</span>
         <ol class="ed" id="editSongs" aria-labelledby="editSongsLabel"></ol>
         <div class="row" style="margin-top:8px">
@@ -257,8 +278,11 @@ const $ = id => document.getElementById(id);
 const DEFAULT_THEME = { backgroundColor: '#292929', textColor: '#EEEEEE', buttonColor: '#949A9B', buttonHoverColor: '#A7ACAD', buttonTextColor: '#050505', meshColors: ['#6B6E71', '#4B4D52', '#949A9B', '#323135'] };
 let found = null; // the last Look Up answer
 let theme = null; // the colours being looked at, as changed on the page
-// What the colour chips work on: { original (theme), palette, name,
-// songs (titles for the sample), card (the card holding the chips), onChange }
+// What the colour chips work on: { original (theme), palette, source (the
+// cover the colours come from: { cover, name, kind, artist }, or null),
+// artist (an /api/lists artist, for its other covers), saveWord (the button
+// that saves), name, songs (titles for the sample), card (the card holding
+// the chips), onChange }
 let ctx = null;
 let linkText = '';
 
@@ -359,16 +383,24 @@ function showColours() {
   $('sampleSong2').textContent = ctx.songs[1] ?? 'Song B';
   $('resetColours').hidden = !coloursChanged();
   $('undoColour').hidden = !undoStack.length;
+  showSource();
   showPicker();
   ctx.onChange?.();
 }
 
-const coloursChanged = () => Boolean(theme && ctx?.original && Object.values(SLOTS).some(k => theme[k] !== ctx.original[k]));
+// The five colours, the backdrop colours and the cover they came from
+const THEME_KEYS = [...Object.values(SLOTS), 'meshColors', 'cover'];
+const sameColours = (a, b) => JSON.stringify(THEME_KEYS.map(k => a?.[k])) === JSON.stringify(THEME_KEYS.map(k => b?.[k]));
+const coloursChanged = () => Boolean(theme && ctx?.original && !sameColours(theme, ctx.original));
 
 // Puts the colour chips in a card, for a theme. c: see ctx above.
 function useColours(c, slotId) {
   ctx = c;
+  c.originalPalette = c.palette;
+  c.originalSource = c.source;
   undoStack.length = 0;
+  $('srcPicker').hidden = true;
+  $('srcLink').value = '';
   $(slotId).append($('colourBox'));
   theme = c.original ? { ...c.original } : null;
   openSlot = null;
@@ -412,18 +444,19 @@ function showPicker() {
 
 // Every colour change can be taken back, one at a time
 const undoStack = [];
-const sameColours = (a, b) => JSON.stringify([...Object.values(SLOTS), 'meshColors'].map(k => a?.[k])) === JSON.stringify([...Object.values(SLOTS), 'meshColors'].map(k => b?.[k]));
-// A step keeps the colours and the cover colours the picker offered
-function setColours(t, palette = ctx.palette) {
-  if (sameColours(t, theme) && palette === ctx.palette) return;
-  undoStack.push({ theme, palette: ctx.palette });
+// A step keeps the colours, the cover colours the picker offered and the
+// cover they came from
+function setColours(t, palette = ctx.palette, source = ctx.source) {
+  if (sameColours(t, theme) && String(palette) === String(ctx.palette) && source?.cover === ctx.source?.cover) return;
+  undoStack.push({ theme, palette: ctx.palette, source: ctx.source });
   theme = t;
   ctx.palette = palette;
+  ctx.source = source;
   showColours();
 }
 function undoColour() {
   if (!undoStack.length) return;
-  ({ theme, palette: ctx.palette } = undoStack.pop());
+  ({ theme, palette: ctx.palette, source: ctx.source } = undoStack.pop());
   showColours();
 }
 // Leaving a list's colours (after Add, Add Another, a tab switch): no steps left
@@ -437,14 +470,147 @@ document.addEventListener('keydown', e => {
   // Only with nothing else in focus, or the colour controls, while the
   // colours are on screen: elsewhere Ctrl+Z is not about colours
   const at = document.activeElement;
-  const free = !at || at === document.body || $('colourBox').contains(at);
+  const free = !at || at === document.body || ($('colourBox').contains(at) && at.tagName !== 'INPUT');
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && free && undoStack.length && ctx?.card && !ctx.card.hidden && !$('colourBox').hidden) {
     e.preventDefault();
     undoColour();
   }
 });
-$('resetColours').addEventListener('click', () => setColours({ ...ctx.original }));
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && openSlot) { openSlot = null; showColours(); } });
+$('resetColours').addEventListener('click', () => setColours({ ...ctx.original }, ctx.originalPalette, ctx.originalSource));
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (openSlot) { openSlot = null; showColours(); }
+  else if (!$('srcPicker').hidden) { $('srcPicker').hidden = true; showSource(); $('srcChange').focus(); }
+});
+
+// ---------- where the colours come from ----------
+
+const KINDS = { album: 'album cover', playlist: 'playlist cover', artist: 'artist photo' };
+const swatch = t => t ? `linear-gradient(135deg, ${(t.meshColors?.length ? t.meshColors : [t.backgroundColor, t.buttonColor]).join(', ')})` : 'none';
+const coverAnswers = new Map(); // cover -> /api/cover answer (a promise)
+function coverInfo(cover) {
+  if (!coverAnswers.has(cover)) {
+    const p = api('/api/cover', { link: `https://open.spotify.com/${cover}` });
+    p.catch(() => coverAnswers.delete(cover)); // a failed read can be tried again
+    coverAnswers.set(cover, p);
+  }
+  return coverAnswers.get(cover);
+}
+// Thumbnails: cover -> data: URL, or '' while asked or when unreadable.
+// Read one after another, so a list of covers does not hit Spotify at once.
+const thumbs = new Map();
+let thumbQueue = Promise.resolve();
+function paint(elm, cover, t) {
+  elm.dataset.cover = cover || '';
+  const img = cover && thumbs.get(cover);
+  elm.style.backgroundImage = img ? `url("${img}")` : swatch(t);
+  if (!cover || thumbs.has(cover)) return;
+  thumbs.set(cover, '');
+  thumbQueue = thumbQueue.then(() => coverInfo(cover)).then(r => {
+    if (!r.image) return;
+    thumbs.set(cover, r.image);
+    document.querySelectorAll('[data-cover]').forEach(e => { if (e.dataset.cover === cover) e.style.backgroundImage = `url("${r.image}")`; });
+  }, () => {});
+}
+
+// The covers on record for an artist: the looked-up one first, then each
+// list's, then the artist photo
+function knownCovers(a, first) {
+  const out = [];
+  const add = (cover, name, kind, t) => { if (cover && !out.some(c => c.cover === cover)) out.push({ cover, name, kind, theme: t }); };
+  if (first?.cover) add(first.cover, first.name, first.kind, first.theme);
+  const kindOf = cover => KINDS[cover?.split('/')[0]];
+  for (const l of a?.lists ?? []) add(l.theme?.cover, l.name, kindOf(l.theme?.cover), l.theme);
+  if (a) add(a.theme?.cover, a.name, kindOf(a.theme?.cover), a.theme);
+  return out;
+}
+
+// Where saved colours came from, worked out from their cover link
+function sourceFor(t, a) {
+  if (!t?.cover) return null;
+  const known = knownCovers(a).find(c => c.cover === t.cover);
+  if (known) return { cover: t.cover, name: known.name, kind: known.kind, artist: a?.name ?? '' };
+  const kind = KINDS[t.cover.split('/')[0]];
+  return { cover: t.cover, name: 'A Spotify link', kind, artist: '', unnamed: true };
+}
+
+function showSource() {
+  if (!ctx) return;
+  const s = ctx.source;
+  $('srcName').textContent = s ? s.name : 'No cover on record';
+  $('srcKind').textContent = s ? `· ${[s.kind, s.kind !== KINDS.artist && s.artist].filter(Boolean).join(', ')}` : '';
+  paint($('srcImg'), s?.cover, theme);
+  // A cover on none of the artist's lists gets its real name once read
+  if (s?.unnamed && !s.asked) {
+    s.asked = true;
+    coverInfo(s.cover).then(r => {
+      Object.assign(s, { name: r.name, kind: r.kind, artist: r.artist, unnamed: false });
+      if (ctx?.source === s) showSource();
+    }, () => {});
+  }
+  const open = !$('srcPicker').hidden;
+  $('srcChange').setAttribute('aria-expanded', String(open));
+  if (open) showCovers();
+}
+
+function showCovers() {
+  const hadFocus = $('srcCovers').contains(document.activeElement);
+  const list = knownCovers(ctx.artist, ctx.originalSource);
+  $('srcCovers').replaceChildren(...list.map(c => {
+    const pic = el('span', { className: 'thumb' });
+    paint(pic, c.cover, c.theme);
+    const now = ctx.source?.cover === c.cover;
+    const b = el('button', { type: 'button', className: 'cover', title: now ? 'In use now' : "Use this cover's colours" }, pic, c.kind === KINDS.artist ? `${c.name} (artist photo)` : c.name);
+    b.setAttribute('aria-pressed', String(now));
+    b.addEventListener('click', () => useCover(() => coverInfo(c.cover), b));
+    return b;
+  }));
+  // Rebuilt tiles keep keyboard focus, on the cover in use
+  if (hadFocus) $('srcCovers').querySelector('[aria-pressed=true]')?.focus();
+  $('srcCoversLabel').hidden = !list.length;
+  $('srcCovers').hidden = !list.length;
+  $('srcNote').textContent = `New colours show here first. Undo Colour takes them back. Nothing is saved until you press ${ctx.saveWord || 'Save'}.`;
+}
+
+// Reads a cover and makes its colours the ones being looked at. Only the
+// last cover asked for counts, and only while the same list is open.
+let coverAsk = 0;
+async function useCover(read, button) {
+  showError('');
+  const ask = ++coverAsk;
+  const mine = ctx;
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  try {
+    const r = await read();
+    if (ask !== coverAsk || ctx !== mine) return false;
+    if (r.cover) {
+      coverAnswers.set(r.cover, Promise.resolve(r));
+      if (r.image) thumbs.set(r.cover, r.image);
+    }
+    setColours({ ...r.theme }, r.palette, { cover: r.cover, name: r.name, kind: r.kind, artist: r.artist });
+    return true;
+  } catch (err) {
+    if (ask === coverAsk && ctx === mine) showError(err.message);
+    return false;
+  } finally {
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+  }
+}
+
+$('srcChange').addEventListener('click', () => {
+  $('srcPicker').hidden = !$('srcPicker').hidden;
+  showSource();
+});
+async function usePasted() {
+  const link = $('srcLink').value.trim();
+  if (!link) { $('srcLink').focus(); return; }
+  if (await useCover(() => api('/api/cover', { link }), $('srcUse'))) $('srcLink').value = '';
+}
+$('srcUse').addEventListener('click', usePasted);
+// Enter here uses the link; it must not send the Add or Save form
+$('srcLink').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); usePasted(); } });
 
 const fmtTime = ms => {
   if (ms == null) return '';
@@ -503,7 +669,18 @@ function showMeta() {
 function showPreview(r) {
   found = r;
   const long = r.songs.filter(s => s.ms == null || s.ms >= 60000);
-  useColours({ original: r.theme, palette: r.palette, name: r.name, songs: (long.length >= 2 ? long : r.songs).map(s => s.title), card: $('preview'), onChange: showMeta }, 'previewColourSlot');
+  const src = r.colourSource;
+  if (src?.cover && src.image) thumbs.set(src.cover, src.image);
+  useColours({ original: r.theme, palette: r.palette, source: src?.cover ? { cover: src.cover, name: src.name, kind: src.kind, artist: src.artist } : null,
+    artist: artistNamed(r.artist), saveWord: r.type === 'artist' ? 'Set the Artist Colours' : 'Add',
+    name: r.name, songs: (long.length >= 2 ? long : r.songs).map(s => s.title), card: $('preview'), onChange: showMeta }, 'previewColourSlot');
+  // The artist's other covers, for Change, read again on each Look Up so
+  // lists added since are there
+  fetchArtists().then(() => {
+    if (found !== r || ctx?.card !== $('preview')) return;
+    ctx.artist = artistNamed(r.artist);
+    showSource();
+  }, () => {});
   $('listTitle').textContent = r.name || 'No name';
   showMeta();
 
@@ -758,13 +935,16 @@ function setMode(m) {
 $('tabAdd').addEventListener('click', () => setMode('add'));
 $('tabEdit').addEventListener('click', () => setMode('edit'));
 
+async function fetchArtists() {
+  const r = await api('/api/lists', {});
+  artists = r.artists;
+  siteDefault = r.defaultTheme ?? DEFAULT_THEME;
+}
+const artistNamed = name => artists.find(a => a.name.toLowerCase() === String(name ?? '').toLowerCase()) ?? null;
+
 async function loadLists(keep = true) {
   const was = keep ? { artist: $('editArtist').value, list: $('editList').value } : {};
-  try {
-    const r = await api('/api/lists', {});
-    artists = r.artists;
-    siteDefault = r.defaultTheme ?? DEFAULT_THEME;
-  }
+  try { await fetchArtists(); }
   catch (err) { showError(err.message); return; }
   $('editArtist').replaceChildren(...artists.map(a => el('option', { value: a.key, textContent: a.name })));
   if (artists.some(a => a.key === was.artist)) $('editArtist').value = was.artist;
@@ -834,8 +1014,8 @@ function showEdit() {
   $('editAbout').textContent = error || about.filter(Boolean).join(' ');
   $('editBody').hidden = Boolean(error);
   const songs = edit.kind === 'list' ? edit.list.songs : a.lists.flatMap(l => l.songs);
-  useColours({ original: edit.theme, palette: paletteOf(edit.theme), name, songs, card: $('editCard'), onChange: showEditCount }, 'editColourSlot');
-  $('redoBox').hidden = !edit.theme?.cover;
+  useColours({ original: edit.theme, palette: paletteOf(edit.theme), source: sourceFor(edit.theme, a), artist: a,
+    saveWord: edit.kind === 'start' ? 'Start the Discography' : 'Save', name, songs, card: $('editCard'), onChange: showEditCount }, 'editColourSlot');
   showRows();
   $('editStep').hidden = false;
   $('editCard').hidden = false;
@@ -932,19 +1112,6 @@ function addSongRow() {
 $('newSongButton').addEventListener('click', addSongRow);
 $('newSong').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addSongRow(); } });
 $('undoEdits').addEventListener('click', () => showEdit());
-
-$('redoCover').addEventListener('click', async () => {
-  const done = busy($('redoCover'), 'Reading the cover...');
-  try {
-    const r = await api('/api/lookup', { link: `https://open.spotify.com/${edit.theme.cover}` });
-    if (!r.theme) throw new Error('No colours could be made from this cover.');
-    setColours({ ...r.theme }, r.palette);
-  } catch (err) {
-    showError(err.message);
-  } finally {
-    done();
-  }
-});
 
 async function saveEdit(remove = false) {
   showError('');

@@ -55,7 +55,24 @@ export async function readLink(text, { fetchHtml = fetchEmbedHtml, fetchImage = 
     const t = covered.theme;
     palette = [...new Set([t.backgroundColor, t.textColor, t.buttonColor, ...(t.meshColors ?? [])].map(c => c.toUpperCase()))];
   }
-  return { link, source, theme: covered.theme, themeNote: fetchNote + covered.note, palette };
+  return { link, source, theme: covered.theme, themeNote: fetchNote + covered.note, palette, image: imageData(imageBytes) };
+}
+
+// The cover as a data: URL the page can show (the page itself never
+// reaches Spotify), or null
+const imageData = bytes => bytes ? `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}` : null;
+
+// Where colours came from, for the page's "Colours from" row
+function sourceOf({ link, source, theme, palette, image }) {
+  return {
+    cover: theme?.cover ?? null,
+    name: cleanName(source.name) || 'No name',
+    kind: { album: 'album cover', playlist: 'playlist cover', artist: 'artist photo' }[link.type],
+    artist: cleanName(source.artist),
+    image,
+    theme,
+    palette
+  };
 }
 
 // What the page shows after Look Up: the list as it would be added, and what
@@ -81,7 +98,8 @@ function freeKey(data, artist, name, formatArtistName) {
   return usedBy && suffix ? { key: `${base}_${suffix}`, usedBy } : { key: base, usedBy: null };
 }
 
-async function describe({ link, source, theme, themeNote, palette }, root) {
+async function describe(read, root) {
+  const { link, source, theme, themeNote, palette } = read;
   const formatArtistName = await loadFormat();
   const data = loadData(root);
   const artist = cleanName(source.artist);
@@ -105,6 +123,7 @@ async function describe({ link, source, theme, themeNote, palette }, root) {
     theme,
     themeNote,
     palette,
+    colourSource: sourceOf(read),
     artists: Object.keys(data).map(k => formatArtistName(k))
   };
 }
@@ -128,6 +147,7 @@ export function forPage(message) {
 // The server. fetchHtml and fetchImage are swapped out in tests.
 export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fetchLive } = {}) {
   const looked = new Map(); // "album/<id>" -> readLink result, so Add needs no second fetch
+  const covers = new Map(); // "album/<id>" -> promise of sourceOf(...), for /api/cover
   // What the Adds since the last Commit wrote: { files, messages, handEdits }.
   // handEdits: files that had changes before the first Add; the commit
   // includes those too.
@@ -188,6 +208,22 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
     }
     if (typeof body?.link !== 'string') throw new Error('No link given.');
     if (path === '/api/lookup') return describe(await lookup(body.link), root);
+    // Colours (and a thumbnail) from any album, playlist or artist link, for
+    // "Colours from"; kept, so showing an artist's covers again is quick
+    if (path === '/api/cover') {
+      const link = parseSpotifyLink(body.link);
+      const id = link ? `${link.type}/${link.id}` : body.link;
+      // A read still running is shared; a failed one can be tried again
+      if (!covers.has(id)) {
+        const p = readLink(body.link, { fetchHtml, fetchImage }).then(read => {
+          if (!read.theme) throw new Error('No colours could be made from this link.');
+          return sourceOf(read);
+        });
+        p.catch(() => covers.delete(id));
+        covers.set(id, p);
+      }
+      return covers.get(id);
+    }
     if (path === '/api/add') return oneAtATime(() => add(body));
     return null;
   }
@@ -241,6 +277,9 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
       const t = body.theme;
       const hand = { ...read.theme };
       for (const k of Object.values(SLOTS)) hand[k] = String(t?.[k] ?? '').toUpperCase();
+      // Colours taken from another cover bring its backdrop and cover link
+      if (Array.isArray(t?.meshColors) && t.meshColors.length === 4) hand.meshColors = t.meshColors.map(c => String(c).toUpperCase());
+      if (typeof t?.cover === 'string' && /^(?:album|playlist|artist)\/[A-Za-z0-9]{22}$/.test(t.cover)) hand.cover = t.cover;
       const problems = themeProblems(hand);
       if (problems.length) throw new Error(`Those colours do not work: ${problems.join('; ')}.`);
       theme = hand;
