@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Add a list</title>
-<!-- The local add page. scripts/add-server.mjs serves it at /add; opened any
-     other way (or on the live site) it says how to start it. -->
+<!-- The local add page, served at /add by scripts/add-server.mjs. Opened
+     any other way (or on the live site) it says how to start it. -->
 <link rel="stylesheet" href="../styles/backdrop.css">
 <style>
 :root {
@@ -33,7 +33,7 @@ button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; paddi
 button.ghost { background: transparent; color: var(--text); border: 1px solid color-mix(in srgb, var(--text) 40%, transparent); }
 button:disabled { opacity: .5; cursor: default; }
 .head { display: flex; gap: 14px; align-items: center; }
-/* The five theme colours: hover one to see what it colours, click to change it */
+/* The five theme colours: hover one to light up what it colours */
 .chips { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 14px 0 4px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 400; font-size: .85em; padding: 4px 11px 4px 4px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); background: transparent; color: var(--text); cursor: pointer; }
 .chip i, .fields i { display: inline-block; width: 20px; height: 20px; border-radius: 50%; border: 1px solid #0005; flex: none; }
@@ -113,16 +113,16 @@ code { font-size: .95em; }
 <body>
 <div class="backdrop" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
 <main>
-  <h1>Add a list</h1>
-  <p class="sub">Paste a Spotify album, playlist or artist link. This page runs on your computer only; close the black window to stop it.</p>
+  <h1>Add a List</h1>
+  <p class="sub">Paste a Spotify album, playlist or artist link. Runs on this computer only; close the black window to stop.</p>
 
   <div class="tabs" id="tabs" role="group" aria-label="What to do">
     <button type="button" id="tabAdd" aria-pressed="true">Add from Spotify</button>
-    <button type="button" id="tabEdit" aria-pressed="false">Edit a list</button>
+    <button type="button" id="tabEdit" aria-pressed="false">Edit a List</button>
   </div>
 
   <div class="card" id="offline" hidden>
-    <p>This page only works on your own computer. In the repo folder, double-click <code>add-list.bat</code> (or run <code>npm run add:page</code>), and it opens here.</p>
+    <p>Works only on your own computer. In the repo folder, double-click <code>add-list.bat</code> or run <code>npm run add:page</code>.</p>
   </div>
 
   <div id="addMode">
@@ -130,7 +130,7 @@ code { font-size: .95em; }
     <label for="link">Spotify link</label>
     <div class="row">
       <input id="link" type="text" autocomplete="off" spellcheck="false" placeholder="https://open.spotify.com/album/...">
-      <button id="lookupButton" type="submit">Look up</button>
+      <button id="lookupButton" type="submit">Look Up</button>
     </div>
   </form>
 
@@ -141,7 +141,7 @@ code { font-size: .95em; }
       <div><h2 id="listTitle" data-uses="text"></h2><p id="listMeta"></p></div>
     </div>
     <div id="previewColourSlot"><div id="colourBox">
-      <div class="chips" id="chipRow"><div class="chips" id="chips" role="group" aria-label="Colours"></div><button type="button" class="chip" id="undoColour" hidden>↶ Undo colour</button></div>
+      <div class="chips" id="chipRow"><div class="chips" id="chips" role="group" aria-label="Colours"></div><button type="button" class="chip" id="undoColour" hidden>↶ Undo Colour</button></div>
       <p class="note" id="slotTip"></p>
       <div class="picker" id="picker" hidden>
         <h3 id="pickerTitle"></h3>
@@ -150,10 +150,10 @@ code { font-size: .95em; }
         <div class="dots" id="coverDots"></div>
         <span class="label">Darker, lighter, softer, stronger</span>
         <div class="dots" id="shadeDots"></div>
-        <div class="foot"><p class="note">Crossed out: text would be hard to read.</p><button type="button" class="link" id="resetColours">Reset all</button></div>
+        <div class="foot"><p class="note">Crossed out: text would be hard to read.</p><button type="button" class="link" id="resetColours">Reset All</button></div>
       </div>
       <div class="fields" id="fields"></div>
-      <div class="sample" id="sample" data-uses="page" aria-label="How the sorter looks in these colours">
+      <div class="sample" id="sample" data-uses="page" aria-label="Sorter preview in these colours">
         <p class="album" id="sampleAlbum"></p>
         <p data-uses="text">Which song do you like more?</p>
         <div class="songs">
@@ -170,21 +170,21 @@ code { font-size: .95em; }
       </div>
       <datalist id="knownArtists"></datalist>
       <p class="note" id="artistNote" hidden></p>
-      <span class="label" id="songsLabel" style="margin-top:1em">Songs (untick to leave one out)</span>
+      <span class="label" id="songsLabel" style="margin-top:1em">Songs (untick to leave out)</span>
       <ol id="songs" aria-labelledby="songsLabel"></ol>
       <ul class="notes" id="lookupNotes"></ul>
       <details id="more">
-        <summary>More options</summary>
+        <summary>More Options</summary>
         <label for="key">Key in artist_data.json</label>
         <input id="key" type="text" autocomplete="off" spellcheck="false">
-        <label class="check"><input id="replace" type="checkbox"> Overwrite the list if this key already exists</label>
+        <label class="check"><input id="replace" type="checkbox"> Overwrite if this key exists</label>
         <p class="note" id="keyNote" hidden></p>
       </details>
     </div>
-    <p class="note" id="artistPhotoNote" hidden>Artist links only set the artist's colours. These are used by the discography list and by lists without a cover.</p>
+    <p class="note" id="artistPhotoNote" hidden>Artist links set only the artist colours, used by the discography list and lists without a cover.</p>
     <div class="actions">
       <button id="addButton" type="submit" data-uses="button buttonText">Add</button>
-      <button id="themeButton" type="button" class="ghost">Only redo the colours</button>
+      <button id="themeButton" type="button" class="ghost">Only Redo the Colours</button>
     </div>
   </form>
 
@@ -205,18 +205,18 @@ code { font-size: .95em; }
       <div id="editBody">
         <div id="editNameBox"><label for="editName">Name on the site</label><input id="editName" type="text" autocomplete="off"></div>
         <div id="editColourSlot"></div>
-        <div class="actions" id="redoBox"><button type="button" class="ghost" id="redoCover">Redo colours from the cover</button></div>
+        <div class="actions" id="redoBox"><button type="button" class="ghost" id="redoCover">Redo Colours from the Cover</button></div>
         <span class="label" id="editSongsLabel" style="margin-top:1em">Songs</span>
         <ol class="ed" id="editSongs" aria-labelledby="editSongsLabel"></ol>
         <div class="row" style="margin-top:8px">
           <input id="newSong" type="text" autocomplete="off" placeholder="Add a song">
           <button type="button" class="ghost" id="newSongButton">Add</button>
         </div>
-        <p class="note">Saved sorts of this list in a browser start over once its songs change.</p>
+        <p class="note">Changing the songs resets saved sorts of this list.</p>
         <div class="actions">
           <button type="submit" id="saveButton" data-uses="button buttonText">Save</button>
-          <button type="button" class="ghost" id="undoEdits">Undo all</button>
-          <button type="button" class="ghost danger" id="deleteList">Delete list</button>
+          <button type="button" class="ghost" id="undoEdits">Undo All</button>
+          <button type="button" class="ghost danger" id="deleteList">Delete List</button>
         </div>
       </div>
     </form>
@@ -230,9 +230,9 @@ code { font-size: .95em; }
     <p class="note" id="doneSaved"></p>
     <ul class="notes" id="doneNotes"></ul>
     <div class="actions">
-      <a class="button" id="openSorter" target="_blank" rel="noopener">Open it in the sorter</a>
+      <a class="button" id="openSorter" target="_blank" rel="noopener">Open in Sorter</a>
       <button id="commitButton" type="button">Commit</button>
-      <button id="againButton" type="button" class="ghost">Add another</button>
+      <button id="againButton" type="button" class="ghost">Add Another</button>
     </div>
     <p class="note" id="commitNote"></p>
   </div>
@@ -255,7 +255,7 @@ import { SLOTS, colourChoices } from '../scripts/cover-theme.mjs';
 const $ = id => document.getElementById(id);
 // The site's own first theme (Bloodless), until a link is looked up
 const DEFAULT_THEME = { backgroundColor: '#292929', textColor: '#EEEEEE', buttonColor: '#949A9B', buttonHoverColor: '#A7ACAD', buttonTextColor: '#050505', meshColors: ['#6B6E71', '#4B4D52', '#949A9B', '#323135'] };
-let found = null; // the last Look up answer
+let found = null; // the last Look Up answer
 let theme = null; // the colours being looked at, as changed on the page
 // What the colour chips work on: { original (theme), palette, name,
 // songs (titles for the sample), card (the card holding the chips), onChange }
@@ -320,17 +320,17 @@ setTheme(null);
 
 const SLOT_NAMES = { page: 'Page', text: 'Text', button: 'Button', hover: 'Hover', buttonText: 'Button text' };
 const SLOT_TIPS = {
-  page: 'Page: behind everything. The cards and the backdrop are mixed with it.',
+  page: 'Page: the background. Cards and backdrop blend with it.',
   text: 'Text: titles, questions, song names and the ranking.',
   button: 'Button: the song buttons and other buttons',
   hover: 'Hover: a song button under the mouse.',
-  buttonText: 'Button text: the words on the buttons.'
+  buttonText: 'Button text: words on the buttons.'
 };
-const TIP = 'Hover a colour to see what it changes; click it to pick another.';
+const TIP = 'Hover a colour to see what it changes; click to change it.';
 let openSlot = null;
 
 // What each colour is used for, in the sample: the album name and progress
-// bar take the button colour only when it stands out enough from the page
+// bar take the button colour only when it contrasts enough with the page
 function usesOf(slot, accentIsButton) {
   const lit = [...ctx.card.querySelectorAll('[data-uses]')].filter(e => e.dataset.uses.split(' ').includes(slot));
   if (slot === (accentIsButton ? 'button' : 'text')) lit.push($('sampleAlbum'), $('sampleBar'));
@@ -385,7 +385,7 @@ function lightUp(slot) {
   const lit = new Set(usesOf(slot, accentIsButton));
   if (slot !== 'page') all.forEach(e => e.classList.add(lit.has(e) ? 'lit' : 'dim'));
   else $('sample').classList.add('lit');
-  const extra = slot === 'button' ? (accentIsButton ? ', the progress bar and the album name.' : '. The progress bar and album name use the text colour, as this button is too close to the page.')
+  const extra = slot === 'button' ? (accentIsButton ? ', the progress bar and the album name.' : '. The progress bar and album name use the text colour: this button is too close to the page colour.')
     : slot === 'text' && !accentIsButton ? ' Also the progress bar and album name here.' : '';
   $('slotTip').textContent = `${SLOT_TIPS[slot]}${extra} Click to change.`;
 }
@@ -395,7 +395,7 @@ function showPicker() {
   if (!openSlot) return;
   const choices = colourChoices(theme, openSlot, ctx.palette || []);
   $('pickerTitle').textContent = `${SLOT_NAMES[openSlot]} colour`;
-  const follow = { page: 'The text and buttons follow if they would not read.', text: 'The buttons follow.', button: 'The hover and button text follow.' }[openSlot];
+  const follow = { page: 'Text and buttons adjust if they would not read.', text: 'Buttons adjust to match.', button: 'Hover and button text adjust to match.' }[openSlot];
   $('pickerNote').textContent = follow || '';
   $('pickerNote').hidden = !follow;
   const dot = c => {
@@ -426,7 +426,7 @@ function undoColour() {
   ({ theme, palette: ctx.palette } = undoStack.pop());
   showColours();
 }
-// Leaving a list's colours (after Add, Add another, a tab switch): no steps left
+// Leaving a list's colours (after Add, Add Another, a tab switch): no steps left
 function forgetColours() {
   undoStack.length = 0;
   $('undoColour').hidden = true;
@@ -462,8 +462,8 @@ function el(tag, props = {}, ...kids) {
 async function api(path, body) {
   const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   let out;
-  try { out = await res.json(); } catch { throw new Error(`The add server answered ${res.status}. Is the black window still open?`); }
-  if (!res.ok) throw new Error(out.error || `The add server answered ${res.status}.`);
+  try { out = await res.json(); } catch { throw new Error(`Add server returned ${res.status}. Is the black window still open?`); }
+  if (!res.ok) throw new Error(out.error || `Add server returned ${res.status}.`);
   return out;
 }
 
@@ -483,12 +483,12 @@ const ticked = () => [...$('songs').querySelectorAll('input')].filter(i => i.che
 function updateAddButton() {
   if (!found) return;
   if (found.type === 'artist') {
-    $('addButton').textContent = 'Set the artist colours';
+    $('addButton').textContent = 'Set the Artist Colours';
     $('addButton').disabled = !found.theme;
     return;
   }
   const n = ticked();
-  $('addButton').textContent = `Add ${n} song${n === 1 ? '' : 's'}`;
+  $('addButton').textContent = `Add ${n} Song${n === 1 ? '' : 's'}`;
   $('addButton').disabled = n < 2;
 }
 
@@ -521,12 +521,12 @@ function showPreview(r) {
   $('replace').checked = false;
   $('knownArtists').replaceChildren(...r.artists.map(a => el('option', { value: a })));
   const artistNote = r.artistUnclear ? `Spotify lists this album under "${r.artist}". Type which artist it goes under.`
-    : r.type === 'playlist' ? 'Playlists have no artist on Spotify. Type which artist this list goes under.'
-    : r.artistKnown ? '' : `${r.artist} is not on the site yet; adding this list adds them.`;
+    : r.type === 'playlist' ? 'Playlists have no artist. Type the artist to file it under.'
+    : r.artistKnown ? '' : `${r.artist} is new to the site; this list adds them.`;
   $('artistNote').textContent = artistNote;
   $('artistNote').hidden = !artistNote;
-  $('keyNote').textContent = r.keyTaken ? `${r.artist} already has a list with the key "${r.key}". Tick overwrite to replace it, or change the key.`
-    : r.keyUsedBy ? `${r.keyUsedBy} already has a list called that, so this one gets the key "${r.key}".` : '';
+  $('keyNote').textContent = r.keyTaken ? `${r.artist} already has a list with key "${r.key}". Tick Overwrite to replace it, or change the key.`
+    : r.keyUsedBy ? `${r.keyUsedBy} already has a list with that key, so this one gets "${r.key}".` : '';
   $('keyNote').hidden = !$('keyNote').textContent;
   $('more').open = r.keyTaken;
 
@@ -542,7 +542,7 @@ function showPreview(r) {
   }));
   const notes = [];
   if (r.repeats.length) notes.push(`Left out repeats: ${r.repeats.join(', ')}.`);
-  if (r.cutShort) notes.push('Spotify only shows the first 100 songs of a playlist, so the list may be cut short.');
+  if (r.cutShort) notes.push("Spotify shows only a playlist's first 100 songs; the list may be cut short.");
   $('lookupNotes').replaceChildren(...notes.map(n => el('li', { textContent: n })));
   updateAddButton();
 
@@ -611,15 +611,15 @@ function showDone(r, { title, saved, notes, key }) {
   $('doneNotes').replaceChildren(...notes.map(n => el('li', { textContent: n })));
   $('openSorter').hidden = key === false;
   $('openSorter').href = key ? `/?list=${encodeURIComponent(key)}` : '/';
-  $('againButton').textContent = mode === 'edit' ? 'Edit another' : 'Add another';
+  $('againButton').textContent = mode === 'edit' ? 'Edit Another' : 'Add Another';
   lastKey = key || null;
   // No files to commit: the folder is not a git folder
   const n = r.commitFiles.length;
   $('commitButton').hidden = !n;
   $('commitButton').disabled = false;
-  $('commitNote').textContent = !n ? 'This folder is not a git folder, so there is nothing to commit from here.'
+  $('commitNote').textContent = !n ? 'Not a git folder; nothing to commit.'
     : `Commit saves ${n === 1 ? r.commitFiles[0] : r.commitFiles.join(' and ')} to git in this folder as "${r.commitMessage}". Nothing goes to GitHub until you push.`
-      + (r.handEdits.length ? ` ${r.handEdits.join(' and ')} also had changes from before; the commit takes those in too.` : '');
+      + (r.handEdits.length ? ` ${r.handEdits.join(' and ')} had earlier changes; the commit includes them.` : '');
   $('doneStep').hidden = false;
   $('done').hidden = false;
   $('done').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -670,7 +670,7 @@ $('commitButton').addEventListener('click', async () => {
   try {
     const c = await api('/api/commit', {});
     $('commitButton').hidden = true;
-    $('commitNote').textContent = `Committed as ${c.hash}. Push it below when you're ready.`;
+    $('commitNote').textContent = `Committed as ${c.hash}. Push below when ready.`;
     await showPending();
   } catch (err) {
     $('commitNote').textContent = err.message;
@@ -695,7 +695,7 @@ $('pushButton').addEventListener('click', async () => {
   const n = r.pushed.length;
   $('pushTitle').textContent = `Pushed ${n} commit${n === 1 ? '' : 's'} to main`;
   $('pushButton').hidden = true;
-  pushNote('Waiting for GitHub to put it on the live site...');
+  pushNote('Waiting for GitHub to update the live site...');
   // GitHub rebuilds the site after a push; ask every 10 seconds for 5 minutes
   const started = Date.now();
   const check = async () => {
@@ -703,12 +703,12 @@ $('pushButton').addEventListener('click', async () => {
     try { live = await api('/api/live', { head: r.head }); } catch { live = { live: false }; }
     if (live.live) {
       const url = live.site + (lastKey ? `?list=${encodeURIComponent(lastKey)}` : '');
-      pushNote(el('span', {}, 'Live now. ', el('a', { href: url, target: '_blank', rel: 'noopener', textContent: 'Open the live site' }),
-        `. If it still shows the old lists, press Ctrl+F5.`));
+      pushNote(el('span', {}, 'Live now. ', el('a', { href: url, target: '_blank', rel: 'noopener', textContent: 'Open live site' }),
+        '. If the old lists still show, press Ctrl+F5.'));
       return;
     }
-    if (!live.site && live.site !== undefined) { pushNote('Pushed. This folder\'s GitHub address is not a github.com one, so the live site is not checked.'); return; }
-    if (Date.now() - started > 5 * 60000) { pushNote('Not on the live site after 5 minutes. GitHub is usually faster; look again in a few minutes.', true); return; }
+    if (!live.site && live.site !== undefined) { pushNote('Pushed. The remote is not on github.com, so the live site is not checked.'); return; }
+    if (Date.now() - started > 5 * 60000) { pushNote('Not live after 5 minutes. GitHub is usually faster; check again later.', true); return; }
     liveTimer = setTimeout(check, 10000);
   };
   liveTimer = setTimeout(check, 10000);
@@ -777,7 +777,7 @@ function fillLists(want) {
   if (!a) return;
   const opts = a.lists.map(l => el('option', { value: `list:${l.key}`, textContent: l.shown ? l.name : `${l.name} (not shown on its own)` }));
   opts.push(a.discography ? el('option', { value: 'disco', textContent: a.discography.name || `${a.name} Discography` })
-    : el('option', { value: 'start', textContent: 'Start a discography' }));
+    : el('option', { value: 'start', textContent: 'Start a Discography' }));
   $('editList').replaceChildren(...opts);
   if (want && opts.some(o => o.value === want)) $('editList').value = want;
 }
@@ -816,20 +816,20 @@ function showEdit() {
   $('editName').value = edit.kind === 'list' ? edit.list.name : '';
   $('deleteList').hidden = edit.kind !== 'list' || edit.list.inCode;
   $('editName').disabled = edit.kind === 'list' && edit.list.sharedWith.length > 0;
-  $('deleteList').textContent = 'Delete list';
+  $('deleteList').textContent = 'Delete List';
   $('deleteList').classList.remove('sure');
-  $('newSong').placeholder = edit.kind === 'list' ? 'Add a song' : 'Add a song that is on no album';
+  $('newSong').placeholder = edit.kind === 'list' ? 'Add a song' : 'Add a song on no album';
   $('editSongsLabel').textContent = edit.kind === 'list' ? 'Songs' : 'In order';
   const about = edit.kind === 'list'
-    ? [`Key: ${edit.list.key}. It stays the same, so links to this list keep working.`,
-      edit.list.shown ? '' : 'This list is not shown on its own on the site.',
-      edit.list.theme ? '' : 'It has no colours of its own and uses the artist colours; saving new ones gives it its own.',
-      edit.list.inCode ? 'SongListFactory.js uses this list in its code (a discography, or the site\'s default colours, which come from Bloodless), so it can\'t be deleted here, and new colours here change those too.' : '',
-      edit.list.sharedWith.length ? `Another artist has a list with this key, so its name can only be changed by hand.` : '']
-    : [edit.kind === 'start' ? `A new list of ${a.name}'s albums in order. Move or remove albums, add songs that are on no album, then start it.` : '',
-      'Albums come in whole and follow their own list, so a song added to an album shows up here too. Songs typed here belong to this list only.',
-      'These are the artist colours, also used by their lists without colours of their own.',
-      a.start?.leftOut?.length && edit.kind === 'start' ? `Crossed out: ${a.start.leftOut.map(l => l.name).join(', ')}, which repeat songs from an earlier album. Each song can be in the list once; type its new songs in instead.` : ''];
+    ? [`Key: ${edit.list.key} (fixed, so links keep working).`,
+      edit.list.shown ? '' : 'Not shown on its own on the site.',
+      edit.list.theme ? '' : 'Uses the artist colours; saving new ones gives it its own.',
+      edit.list.inCode ? 'Used in SongListFactory.js code (a discography, or the site default colours from Bloodless): it can\'t be deleted here, and new colours change those too.' : '',
+      edit.list.sharedWith.length ? 'Another artist has a list with this key; change its name by hand.' : '']
+    : [edit.kind === 'start' ? `A new list of ${a.name}'s albums in order. Move or remove albums, add songs on no album, then start it.` : '',
+      'Albums come in whole and follow their own list: a song added to an album shows up here too. Songs typed here belong to this list only.',
+      'Artist colours, also used by their lists that have none of their own.',
+      a.start?.leftOut?.length && edit.kind === 'start' ? `Crossed out: ${a.start.leftOut.map(l => l.name).join(', ')}, which repeat songs from an earlier album. A song can appear once; type in its new songs instead.` : ''];
   const error = edit.kind === 'disco' && a.discography.error;
   $('editAbout').textContent = error || about.filter(Boolean).join(' ');
   $('editBody').hidden = Boolean(error);
@@ -911,10 +911,10 @@ function showEditCount() {
     `${edit.rows.filter(r => !r.gone).reduce((t, r) => t + (r.album !== undefined ? r.count : 1), 0)} songs`,
     n ? `${n} change${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
   if (edit.kind === 'start') {
-    $('saveButton').textContent = 'Start the discography';
+    $('saveButton').textContent = 'Start the Discography';
     $('saveButton').disabled = false;
   } else {
-    $('saveButton').textContent = n ? `Save ${n} change${n === 1 ? '' : 's'}` : 'Save';
+    $('saveButton').textContent = n ? `Save ${n} Change${n === 1 ? '' : 's'}` : 'Save';
     $('saveButton').disabled = !n;
   }
   $('undoEdits').hidden = !n;
@@ -989,7 +989,7 @@ $('editCard').addEventListener('submit', e => { e.preventDefault(); saveEdit(); 
 $('deleteList').addEventListener('click', () => {
   if (!deleteArmed) {
     deleteArmed = true;
-    $('deleteList').textContent = `Delete ${edit.list.name}? Press again`;
+    $('deleteList').textContent = `Delete ${edit.list.name}? Click again`;
     $('deleteList').classList.add('sure');
     return;
   }

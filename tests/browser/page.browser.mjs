@@ -187,7 +187,7 @@ test('the keyboard alone can answer, reach every control and use the import dial
   assert.equal(await focused(), 'pair-button');
   for (let i = 1; i <= 3; i++) {
     await page.keyboard.press('Enter');
-    await page.waitForFunction(done => document.getElementById('comparison').textContent.startsWith(`${done} done`), i);
+    await page.waitForFunction(done => document.getElementById('comparison').textContent.startsWith(`${done} of `), i);
     assert.equal(await focused(), 'pair-button', `focus is lost after keyboard answer ${i}`);
   }
 
@@ -245,7 +245,7 @@ test('a sort left part-way comes back after a reload and ends in the right ranki
   assert.equal(await page.locator('#listSelector').inputValue(), listId);
   assert.equal(await page.locator('#startButton').isHidden(), true, 'Start shows beside the resume box');
   await page.click('#resumeButton');
-  await page.waitForFunction(() => /^[1-9]\d* done/.test(document.getElementById('comparison').textContent));
+  await page.waitForFunction(() => /^[1-9]\d* of .* done$/.test(document.getElementById('comparison').textContent));
   await answer(page, truth);
   assert.deepEqual(await ranking(page), truth);
   await page.click('#restartButton');
@@ -379,7 +379,7 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     await page.click('#copyHistoryButton');
     const copied = await page.evaluate(() => window.__copied.at(-1));
     for (const pair of droppedPairs) assert.ok(!copied.includes(pair), `copied a dropped answer: ${pair}`);
-    // Copy ranking gives song names only, without the move arrows
+    // Copy Ranking gives song names only, without the move arrows
     await page.click('#copyButton');
     const copiedRanking = await page.evaluate(() => window.__copied.at(-1));
     assert.deepEqual(copiedRanking.split('\n').filter(l => /^\d+\. /.test(l)), after.map((s, i) => `${i + 1}. ${s}`));
@@ -435,7 +435,7 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     const truth = [...songs].sort((a, b) => a.length - b.length || a.localeCompare(b));
     await page.click('#startButton');
     await answer(page, truth, 3);
-    assert.match(await page.locator('#comparison').textContent(), /^3 done of /);
+    assert.match(await page.locator('#comparison').textContent(), /^3 of .* done$/);
     // To one question at a time
     await page.click('#sortFocusModeLabel');
     await page.waitForSelector('#choices', { state: 'visible' });
@@ -456,7 +456,7 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     const rows = await page.locator('.pair-row').count();
     assert.ok(rows > 1);
     assert.equal(await page.locator('.pair-row.fresh').count(), rows);
-    assert.match(await page.locator('#comparison').textContent(), /^6 done of /);
+    assert.match(await page.locator('#comparison').textContent(), /^6 of .* done$/);
     assert.equal(await sideScroll(page), 0);
     await answer(page, truth);
     assert.deepEqual(await ranking(page), truth);
@@ -526,11 +526,11 @@ test('list view: a new question takes the answered row\'s place and waits before
   await page.mouse.click(...point);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.deepEqual(await ids(), after);
-  assert.match(await page.locator('#comparison').textContent(), /^1 done of /);
+  assert.match(await page.locator('#comparison').textContent(), /^1 of .* done$/);
   // After the wait it can be answered
   await page.waitForFunction(() => !document.querySelector('.pair-row.fresh'));
   await page.mouse.click(...point);
-  await page.waitForFunction(() => document.getElementById('comparison').textContent.startsWith('2 done of '));
+  await page.waitForFunction(() => document.getElementById('comparison').textContent.startsWith('2 of '));
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -670,7 +670,7 @@ test('answer numbers in the decision history stay on one line', async () => {
   await context.close();
 });
 
-// Edit a list on the local add page, on a copy of this folder
+// Edit a List on the local add page, on a copy of this folder
 for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
   test(`add page: edit a list and start a discography, then commit (${name})`, async () => {
     const { createAddServer } = await import('../../scripts/add-server.mjs');
@@ -705,7 +705,7 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       await page.locator('#editSongs li').nth(1).getByRole('button', { name: `Remove ${before[1]}` }).click();
       await page.fill('#newSong', 'A New Song');
       await page.press('#newSong', 'Enter');
-      assert.equal(await page.locator('#saveButton').textContent(), 'Save 3 changes');
+      assert.equal(await page.locator('#saveButton').textContent(), 'Save 3 Changes');
       assert.equal(await page.locator('#editSongs li.gone').count(), 1);
       assert.equal(await page.locator('#editSongs li').nth(0).locator('.tag').textContent(), 'renamed');
       assert.equal(await sideScroll(page), 0, 'edit page scrolls sideways');
@@ -716,9 +716,9 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       const after = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).samia.songs.honey;
       assert.deepEqual(after, [`${before[0]} (Live)`, ...before.slice(2), 'A New Song']);
       assert.match(await page.locator('#commitNote').textContent(), /as "Edit Honey \(Samia\): 1 renamed, 1 removed, 1 added"/);
-      assert.equal(await page.locator('#againButton').textContent(), 'Edit another');
+      assert.equal(await page.locator('#againButton').textContent(), 'Edit Another');
 
-      // Start a discography for an artist without one
+      // Start a Discography for an artist without one
       await page.click('#againButton');
       await page.selectOption('#editArtist', 'lorde');
       await page.selectOption('#editList', 'start');
@@ -820,9 +820,9 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       assert.equal(await page.locator('#songs li').count(), 13);
       // The 15-second intro starts unticked
       assert.equal(await page.locator('#songs li').first().locator('input').isChecked(), false);
-      assert.equal(await page.locator('#addButton').textContent(), 'Add 12 songs');
+      assert.equal(await page.locator('#addButton').textContent(), 'Add 12 Songs');
       await page.locator('#songs li').nth(1).locator('label').click();
-      assert.equal(await page.locator('#addButton').textContent(), 'Add 11 songs');
+      assert.equal(await page.locator('#addButton').textContent(), 'Add 11 Songs');
       await page.fill('#name', 'Bloodless (Phoebe)');
       // The page sits on the site's moving backdrop, in the list's colours
       assert.equal(await page.locator('.backdrop.backdrop-canvas canvas').count(), 1);

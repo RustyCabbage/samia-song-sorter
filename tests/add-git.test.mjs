@@ -135,7 +135,7 @@ test('with GitHub ahead, Push stops while files have changes not committed, and 
   const head = run(work, 'rev-parse', 'HEAD');
   const p = await post('/api/push');
   assert.equal(p.status, 400);
-  assert.match(p.json.error, /^Not pushed: GitHub has 1 newer commit than this folder, and these files have changes not committed: (README\.md, notes\.txt|notes\.txt, README\.md)\./);
+  assert.match(p.json.error, /^Not pushed: GitHub has 1 commit this folder lacks, and these files have uncommitted changes: (README\.md, notes\.txt|notes\.txt, README\.md)\./);
   assert.equal(run(work, 'rev-parse', 'HEAD'), head);
   assert.match(run(work, 'status', '--porcelain'), /^A  notes\.txt$/m);
   assert.match(run(work, 'status', '--porcelain'), /^ M README\.md$/m);
@@ -172,7 +172,7 @@ test('a clash with GitHub pushes nothing and leaves the commit in the folder', a
   const before = run(work, 'rev-parse', 'HEAD');
   const p = await post('/api/push');
   assert.equal(p.status, 400);
-  assert.match(p.json.error, /^Not pushed: GitHub has 1 newer commit than this folder, and they change the same lines of artist_data\.json\. Your commits are still here\./);
+  assert.match(p.json.error, /^Not pushed: GitHub has 1 commit this folder lacks, and they change the same lines of artist_data\.json\. Your commits are still here\./);
   assert.equal(run(work, 'diff', '--name-only', '--diff-filter=U'), '');
   assert.equal(run(work, 'status', '--porcelain', '--untracked-files=no'), '');
   assert.equal(run(work, 'rev-parse', 'HEAD'), before);

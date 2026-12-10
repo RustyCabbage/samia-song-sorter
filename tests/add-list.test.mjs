@@ -276,8 +276,8 @@ test('keys that would clash with a hand-built discography or are not plain names
   try {
     await assert.rejects(plain(dir, ['--artist', 'X', '--name', 'Mix', '--key', 'samia_discography']), /_discography/);
     await assert.rejects(plain(dir, ['--artist', 'Conan Gray', '--name', 'Conan Gray Discography']), /_discography/);
-    await assert.rejects(plain(dir, ['--artist', 'Samia', '--name', 'Mix', '--key', 'constructor']), /can't be a key/);
-    await assert.rejects(plain(dir, ['--artist', 'Samia', '--name', 'Mix', '--key', 'my key']), /can't be a key/);
+    await assert.rejects(plain(dir, ['--artist', 'Samia', '--name', 'Mix', '--key', 'constructor']), /Invalid key/);
+    await assert.rejects(plain(dir, ['--artist', 'Samia', '--name', 'Mix', '--key', 'my key']), /Invalid key/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

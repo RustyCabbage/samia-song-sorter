@@ -1,9 +1,8 @@
 // Git steps for the local add page (scripts/add-server.mjs): commit the files
-// an Add changed, list the commits GitHub does not have yet, push them to
-// main, and check when the live site has them. Git runs as a program with
-// its arguments as a list (no shell), in the repo folder, and never asks for
-// a password in the window: if GitHub needs a sign-in, the push fails with a
-// message instead of waiting.
+// an Add changed, list the commits GitHub lacks, push them to main, and check
+// when the live site has them. Git runs with its arguments as a list (no
+// shell), in the repo folder, and never prompts: if GitHub needs a sign-in,
+// the push fails with a message instead of waiting unseen.
 
 import { execFile } from 'node:child_process';
 
@@ -23,7 +22,7 @@ export function git(root, args, { timeout = 60000 } = {}) {
       env: { GIT_SSH_COMMAND: 'ssh -o BatchMode=yes', ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', LC_ALL: 'C' }
     }, (err, stdout, stderr) => {
       if (err) {
-        if (err.code === 'ENOENT') return reject(new Error('Git is not installed, or not on the PATH. Install Git for Windows, then try again.'));
+        if (err.code === 'ENOENT') return reject(new Error('Git not found on the PATH. Install Git for Windows and try again.'));
         const text = String(stderr || stdout || err.message).trim();
         const e = new Error(text.split('\n').filter(Boolean).slice(-3).join(' '));
         e.stderr = String(stderr);
@@ -56,13 +55,13 @@ async function branchOf(root) {
 export async function commitFiles(root, files, message) {
   if (!files.length || files.some(f => !ADD_FILES.includes(f))) throw new Error('Only artist_data.json and SongListFactory.js can be committed from here.');
   const changed = (await git(root, ['status', '--porcelain', '--', ...files])).trim();
-  if (!changed) throw new Error('Nothing to commit: these files have no changes. Were they committed already?');
+  if (!changed) throw new Error('Nothing to commit: these files have no changes. Already committed?');
   try {
     // --only: the named files alone, whatever else is staged
     await git(root, ['commit', '--only', '-m', message, '--', ...files]);
   } catch (e) {
     if (/user\.email|user\.name|tell me who you are/i.test(e.stderr ?? e.message)) {
-      throw new Error('Git does not know your name yet. In the repo folder run: git config user.name "Your Name" and git config user.email "you@example.com", then try again.');
+      throw new Error('Git needs your name and email. In the repo folder run git config user.name "Your Name" and git config user.email "you@example.com", then try again.');
     }
     throw new Error(`Commit failed: ${e.message}`);
   }
@@ -88,21 +87,21 @@ export async function pendingCommits(root) {
 }
 
 // Pushes this folder's main to GitHub. If GitHub has commits this folder
-// lacks, they are fetched and this folder's commits are put on top of them
-// first. That needs no uncommitted changes in the folder (they could clash
-// and be left half-merged), so with any it stops and says which; if putting
-// the commits on top clashes, it is undone and nothing is pushed.
+// lacks, they are fetched and this folder's commits rebased on top first.
+// That needs a clean folder (uncommitted changes could clash and be left
+// half-merged), so with any it stops and names them; a rebase that clashes
+// is aborted and nothing is pushed.
 export async function pushMain(root) {
   const branch = await branchOf(root);
   if (branch !== BRANCH) throw new Error(`This folder is on the branch "${branch}", not main. Switch to main to push from here.`);
   try { await git(root, ['fetch', 'origin', BRANCH], { timeout: 120000 }); }
   catch (e) { throw new Error(`Could not reach GitHub: ${e.message}`); }
   const behind = Number((await git(root, ['rev-list', '--count', `HEAD..origin/${BRANCH}`])).trim());
-  const newer = `GitHub has ${behind} newer commit${behind === 1 ? '' : 's'} than this folder`;
+  const newer = `GitHub has ${behind} commit${behind === 1 ? '' : 's'} this folder lacks`;
   if (behind > 0) {
     const dirty = await uncommitted(root);
     if (dirty.length) {
-      throw new Error(`Not pushed: ${newer}, and these files have changes not committed: ${dirty.join(', ')}. Commit them, or run "git stash", push, then "git stash pop".`);
+      throw new Error(`Not pushed: ${newer}, and these files have uncommitted changes: ${dirty.join(', ')}. Commit them, or run "git stash", push, then "git stash pop".`);
     }
     try {
       await git(root, ['rebase', `origin/${BRANCH}`]);
@@ -110,7 +109,7 @@ export async function pushMain(root) {
       const clashes = (await git(root, ['diff', '--name-only', '--diff-filter=U']).catch(() => '')).split('\n').filter(Boolean);
       await git(root, ['rebase', '--abort']).catch(() => {});
       if (clashes.length) {
-        throw new Error(`Not pushed: ${newer}, and they change the same lines of ${clashes.join(', ')}. Your commits are still here. Run "git pull --rebase" in the repo folder, sort out the clash, then push again.`);
+        throw new Error(`Not pushed: ${newer}, and they change the same lines of ${clashes.join(', ')}. Your commits are still here. Run "git pull --rebase" in the repo folder, resolve the conflict, then push again.`);
       }
       throw new Error(`Not pushed: ${newer}, and putting yours on top failed: ${e.message}`);
     }

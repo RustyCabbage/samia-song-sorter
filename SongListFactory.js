@@ -8,12 +8,11 @@ class SongList {
     this._id = id;
     this._artist = artist;
     this._name = name;
-    this._songs = [...songs]; // Create a copy to avoid direct reference
-    this._theme = theme; // Store theme references directly
-    this._songCount = songs.length; // Pre-calculate song count
+    this._songs = [...songs]; // copy, so callers cannot mutate it
+    this._theme = theme;
+    this._songCount = songs.length;
   }
 
-  // Getters
   get id() {
     return this._id;
   }
@@ -88,7 +87,7 @@ class SongListRepository {
   }
 }
 
-// Generic method to add any artist from ARTIST_DATA
+// Adds any artist from ARTIST_DATA.
 function addArtistToRepo(repository, artistKey, config = {}) {
   const artistData = ARTIST_DATA[artistKey];
   if (!artistData) {
@@ -97,9 +96,9 @@ function addArtistToRepo(repository, artistKey, config = {}) {
 
   const {
     displayName = null,
-    includeAlbums = null, // Array of album keys to include, or null for all
-    excludeAlbums = [], // Array of album keys to exclude
-    discography = null, // Discography configuration
+    includeAlbums = null, // album keys to include; null for all
+    excludeAlbums = [], // album keys to leave out
+    discography = null,
     fallbackTheme = null // Theme for lists without their own, before the artist's
   } = config;
 
@@ -112,7 +111,6 @@ function addArtistToRepo(repository, artistKey, config = {}) {
   // without a cover takes the artist's; an artist without a photo, Bloodless.
   const defaultTheme = fallbackTheme || artistData.theme || DEFAULT_THEME;
 
-  // Determine which albums to include
   let albumsToInclude = Object.keys(songs);
 
   if (includeAlbums) {
@@ -121,7 +119,6 @@ function addArtistToRepo(repository, artistKey, config = {}) {
 
   albumsToInclude = albumsToInclude.filter(albumKey => !excludeAlbums.includes(albumKey)).reverse();
 
-  // Create individual album/collection lists
   albumsToInclude.forEach(albumKey => {
     const albumSongs = songs[albumKey];
     if (Array.isArray(albumSongs) && albumSongs.length > 0) {
@@ -134,7 +131,6 @@ function addArtistToRepo(repository, artistKey, config = {}) {
     }
   });
 
-  // Create discography list if configuration is provided
   if (discography) {
     const { songs: discographySongs, theme: discographyTheme = defaultTheme } = discography;
     repository.addList(
@@ -149,13 +145,10 @@ function addArtistToRepo(repository, artistKey, config = {}) {
   }
 }
 
-// Helper function to format artist names
 export function formatArtistName(artistKey) {
-  // Convert snake_case to Title Case
   return artistKey.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
 }
 
-// Helper function to format album names
 export function formatAlbumName(albumKey) {
   const albumMap = {
     'preBaby': 'Pre-Baby',
@@ -176,10 +169,10 @@ export function formatAlbumName(albumKey) {
     'soundtrack': 'Soundtrack',
   };
   return albumMap[albumKey] || albumKey
-    .replace(/_/g, ' ')  // Replace underscores with spaces
-    .replace(/([a-z])([A-Z])/g, '$1 $2')  // Add space before capitals only when preceded by lowercase
-    .trim()  // Remove leading/trailing spaces
-    .replace(/\b\w/g, l => l.toUpperCase());  // Capitalize first letter of each word
+    .replace(/_/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')  // only after a lowercase letter
+    .trim()
+    .replace(/\b\w/g, l => l.toUpperCase());
 }
 
 function initializeSongLists() {
@@ -270,5 +263,4 @@ function initializeSongLists() {
   return repo;
 }
 
-// Initialize the repository when the script loads
 export const songListRepo = initializeSongLists();

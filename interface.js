@@ -1,4 +1,3 @@
-// ES6 Module: interface.js
 import {songListRepo} from './SongListFactory.js';
 import {songSorterFactory} from './sorter/SongSorterFactory.js';
 import notificationManager from './NotificationManager.js';
@@ -7,7 +6,7 @@ import {accentTextColor, contrastRatio, meshColors, mutedTextColor, pageColor, t
 import {canSave, clearSort, latestSavedListId, loadSort, saveSort} from './SavedSort.js';
 import {answerChain, answerModels, fewestToDrop, movedSongs} from './sorter/FixMistakes.js';
 
-// Cache DOM elements with error handling
+// Elements by id, looked up once
 const DOM = (() => {
   const elements = {
     appTitle: "appTitle",
@@ -134,7 +133,7 @@ function pickAccent(buttonColor, backgroundColor, textColor) {
   }
 }
 
-// Theme management with caching
+// Sets the list's colours as CSS variables, worked out once per list
 function applyTheme() {
   let songListId = state.currentSongList?.id;
   if (state.currentThemeId === songListId) return;
@@ -158,7 +157,7 @@ function applyTheme() {
       });
       page = pageColor(state.currentSongList._theme);
     } catch (e) {
-      // Bad theme data: plain fields from the theme, so the last album's stay out
+      // Bad theme data: use the plain theme fields so the last album's colours do not stay
       ['--button-color', '--button-hover-color', '--button-color', '--button-hover-color'].forEach((v, i) => {
         state.themeCache[songListId][`--mesh-${i + 1}`] = `var(${v})`;
       });
@@ -219,11 +218,9 @@ function updateTitles(interfaceType) {
   const defaultTitle = "Yet Another Song Sorter";
 
   if (interfaceType === "selection") {
-    // Reset to default titles for selection interface
     document.title = defaultTitle;
     DOM.appTitle.textContent = defaultTitle;
   } else if ((interfaceType === "sorting" || interfaceType === "results") && state.currentArtist) {
-    // Update titles with artist name for sorting and results interfaces
     const artistTitle = `${state.currentArtist} Song Sorter`;
     document.title = artistTitle;
     DOM.appTitle.textContent = artistTitle;
@@ -243,12 +240,10 @@ function populateArtistListSelector() {
 }
 
 function populateSongListSelectorByArtist(artist) {
-  // Clear existing options completely
   DOM.listSelector.innerHTML = '';
 
   const fragment = document.createDocumentFragment();
 
-  // Add artist-specific lists
   for (const list of songListRepo.getListsByArtist(artist)) {
     const option = document.createElement("option");
     option.value = list.id;
@@ -258,13 +253,12 @@ function populateSongListSelectorByArtist(artist) {
 
   DOM.listSelector.appendChild(fragment);
 
-  // Clear current song list when artist changes
   state.currentSongList = null;
 }
 
-// Help hints: each "?" button shows its hint under the row. A tap or click
-// toggles it; keyboard focus opens it and moving focus away closes it again
-// (unless it was opened by a click); Escape closes it.
+// Each "?" button shows its hint under the row. A tap or click toggles it.
+// Keyboard focus opens it and leaving closes it, unless a click opened it.
+// Escape closes it.
 function setupHelpHints() {
   for (const button of document.querySelectorAll('.help-button')) {
     const hint = document.getElementById(button.getAttribute('aria-controls'));
@@ -293,9 +287,9 @@ function setupHelpHints() {
   }
 }
 
-// Saving a sort in progress (SavedSort.js), so it survives a refresh or a
-// closed tab. Storage can be blocked, in which case nothing is saved and the
-// sorting screen says so.
+// Saving a sort in progress (SavedSort.js) so it survives a refresh or a
+// closed tab. If storage is blocked, nothing is saved and the sorting screen
+// says so.
 const storage = (() => {
   try {
     return window.localStorage;
@@ -306,8 +300,8 @@ const storage = (() => {
 const savingWorks = storage !== null && canSave(storage);
 const saving = {listId: null, timer: null};
 
-// Many answers can land in one moment (several open questions, or a resume
-// giving its saved answers again), so save once after them
+// Many answers can land at once (several open questions, or a resume giving
+// its saved answers again), so save once after them
 function scheduleSave() {
   if (!savingWorks || saving.timer !== null) return;
   saving.timer = setTimeout(saveNow, 0);
@@ -329,8 +323,7 @@ function saveNow() {
   return saved;
 }
 
-// The sorting screen says whether answers are being saved, and offers to
-// stop and finish later only when they are
+// "Finish Later" is offered only when answers are being saved
 function showSaveState(works) {
   DOM.saveNote.textContent = works
     ? 'Saved in this browser. Safe to close the tab.'
@@ -348,8 +341,7 @@ const savedTimeFormat = new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
 });
 
-// Show "You have a sort in progress" in place of Start Ranking when the
-// chosen list has a saved sort
+// The resume box replaces Start when the chosen list has a saved sort
 function updateResumeBox() {
   const list = state.currentSongList;
   const saved = savingWorks && list ? loadSort(storage, list) : null;
@@ -366,10 +358,10 @@ function updateResumeBox() {
   name.textContent = list.name;
   DOM.resumeDetail.replaceChildren(name,
     `: ${answerText}, about ${saved.percent}% done. Last answer ${savedTimeFormat.format(new Date(saved.savedAt))}. ` +
-    'Keeps its song order and sort type.');
+    'Same song order and sort type.');
   DOM.startOverButton.textContent = imported > 0
-    ? 'Start over (clears all)'
-    : `Start over (clears ${plural(answers, 'answer')})`;
+    ? 'Start Over (Clears All)'
+    : `Start Over (Clears ${plural(answers, 'Answer')})`;
 }
 
 function resumeSort() {
@@ -386,7 +378,7 @@ function startOver() {
   startSortingProcess();
 }
 
-// Stop here and finish later: save now and go back to the list screen
+// "Finish Later": save now and go back to the list screen
 function leaveSort() {
   // A save that fails now would lose the answers: stay, and say so
   if (!saveNow()) return;
@@ -399,17 +391,17 @@ function leaveSort() {
   (DOM.resumeBox.hidden ? DOM.startButton : DOM.resumeButton).focus();
 }
 
-// Event handlers map for delegation
+// Handlers by element id, for the delegated listeners in setupEventListeners
 const eventHandlers = {
   click: {
     startButton: () => startSortingProcess(),
     resumeButton: resumeSort,
     startOverButton: startOver,
     leaveButton: leaveSort,
-    // A keyboard press (detail 0) keeps its focus for the next question; a
-    // tap or click drops it so the button does not stay highlighted
     // Each answers the question it shows; a second click before the next
-    // question is drawn does nothing
+    // question is drawn does nothing. A keyboard press (detail 0) keeps focus
+    // for the next question; a tap or click drops it so the button does not
+    // stay highlighted.
     btnA: (e) => {
       songSorterFactory.answerShown(true);
       if (e.detail !== 0) DOM.btnA.blur();
@@ -451,9 +443,7 @@ const eventHandlers = {
   }
 };
 
-// Event setup
 function setupEventListeners() {
-  // Event delegation
   document.addEventListener('click', e => eventHandlers.click[e.target.id]?.(e));
   document.addEventListener('change', e => eventHandlers.change[e.target.id]?.(e));
 
@@ -470,7 +460,6 @@ function setupEventListeners() {
   });
 }
 
-// Interface management
 const interfaces = {
   selection: 'selectionInterface', sorting: 'sortingInterface', results: 'resultsInterface'
 };
@@ -480,7 +469,6 @@ function showInterface(type) {
     DOM[elementKey].hidden = name !== type;
   }
 
-  // Update titles based on interface type
   updateTitles(type);
 }
 
@@ -493,11 +481,10 @@ const freshTimers = new WeakMap();
 function renderOpenQuestions(shown, openCount) {
   if (!state.listView) return;
 
-  // Rows still open stay where they are. A new question takes the place of
-  // an answered row, so nothing moves under the pointer; any left over join
-  // at the end. A row that is new in its place, or had to move up because no
-  // question was left to fill a gap, ignores taps for a moment (FRESH_ROW_MS)
-  // so a fast second tap cannot answer a question nobody has read.
+  // Open rows stay put. A new question takes an answered row's place, so
+  // nothing moves under the pointer; any left over join at the end. A row
+  // that is new in its place, or moved up to close a gap, ignores taps for
+  // FRESH_ROW_MS so a fast second tap cannot answer an unread question.
   const keep = new Set(shown.map(q => String(q.id)));
   const before = [...DOM.pairList.children];
   const slots = before.map(row => keep.has(row.dataset.id) ? row : null);
@@ -623,8 +610,8 @@ function startSortingProcess(saved = null) {
 }
 
 // Fixing mistakes after a sort (sorter/FixMistakes.js). `log` holds every
-// answer shown in the history, in order, including dropped ones; the sorter
-// holds only the answers still kept.
+// answer in the history, in order, dropped ones included; the sorter holds
+// only the kept ones.
 const fix = {
   log: [],
   marked: new Set(),
@@ -815,14 +802,14 @@ function whyPanel(above, below) {
   othersNote.className = 'muted';
   othersNote.hidden = !others;
   othersNote.textContent = `Other answers also put ${above} above ${below}, so this redo may not move it. ` +
-    'Picking below drops all that is needed.';
+    'Picking below drops enough answers to move it.';
 
   const actions = document.createElement('div');
   actions.className = 'actions';
   const redoButton = document.createElement('button');
   redoButton.type = 'button';
   redoButton.className = 'button small-button why-redo';
-  redoButton.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'answer')}` : 'Tick answers to redo';
+  redoButton.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'Answer')}` : 'Tick Answers to Redo';
   redoButton.disabled = fix.marked.size === 0;
   const cancel = document.createElement('button');
   cancel.type = 'button';
@@ -893,7 +880,7 @@ function updateWhyPanel() {
   if (!panel) return;
   const button = panel.querySelector('.why-redo');
   button.disabled = fix.marked.size === 0;
-  button.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'answer')}` : 'Tick answers to redo';
+  button.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'Answer')}` : 'Tick Answers to Redo';
   // Picking now drops the ticked answers too, so its count changes
   estimateChoice(fix.target, fix.moving, panel.querySelector('.pick-cost'));
 }
@@ -971,8 +958,8 @@ async function estimateChoice(above, below, target) {
     (result.max === 0 ? '. No other questions.' : `, then ${questionsText(result)}.`);
 }
 
-// "Choose between the two": the person now prefers `below`. Drop the fewest
-// answers that put `above` over it, record the new answer, then redo.
+// "Pick again" chose `below`: drop the fewest answers that put `above` over
+// it, record the new answer, then redo.
 function chooseInstead(above, below) {
   const drop = fewestToDrop(keptAnswers().filter(e => !fix.marked.has(e)), above, below);
   const added = {comparison: lastNumber() + 1, chosen: below, rejected: above, type: 'decision', elapsedTime: null};
@@ -1029,7 +1016,6 @@ function resetInterface() {
   faviconManager.reset();
 }
 
-// Initialize application
 function initializeApp() {
   state.shouldShuffle = DOM.shuffleToggle.checked;
   state.shouldMergeInsert = DOM.mergeTypeToggle.checked;
@@ -1042,12 +1028,11 @@ function initializeApp() {
   showInterface("selection");
   populateArtistListSelector();
 
-  // Set default to first artist
+  // Default: the first artist and its first list
   const firstArtist = songListRepo.getAllArtists()[0];
   if (firstArtist) {
     DOM.artistSelector.value = firstArtist;
     state.currentArtist = firstArtist;
-    // Set default song list to first available for the artist
     const firstList = songListRepo.getListsByArtist(firstArtist)[0];
     if (firstList) {
       DOM.listSelector.value = firstList.id;
@@ -1080,17 +1065,16 @@ function initializeApp() {
 
   setupEventListeners();
 
-  // Initialize ImportExportManager after interface is set up
+  // Loaded late: it imports DOM and state from this module
   import('./ImportExportManager.js').then(({importExportManager}) => {
     importExportManager.initialize();
   });
   notificationManager.initialize(DOM.copyStatus);
 }
 
-// Initialize when DOM is ready
 document.addEventListener("DOMContentLoaded", initializeApp);
 
-// Export the main interface functions that might be needed by other modules
+// DOM and state are used by ImportExportManager.js
 export {
   DOM, state, initializeApp, showInterface, resetInterface
 };
