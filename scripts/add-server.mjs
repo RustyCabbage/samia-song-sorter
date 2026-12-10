@@ -10,7 +10,7 @@
 
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -20,6 +20,7 @@ import {
 } from './add-list.mjs';
 import { paletteFromPixels, themeProblems, SLOTS } from './cover-theme.mjs';
 import { jpegBlockColours } from './jpeg-thumb.mjs';
+import { listsForPage, planEdit, planDiscography, defaultTheme } from './edit-list.mjs';
 import { ADD_FILES, commitMessage, commitFiles, pendingCommits, pushMain, isLive, uncommitted } from './add-git.mjs';
 
 const DEFAULT_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -153,6 +154,34 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
       });
     }
     if (path === '/api/pending') return oneAtATime(() => pendingCommits(root));
+    // Edit a list: every list on the site, then a change to one
+    if (path === '/api/lists') {
+      return oneAtATime(() => {
+        const [d, f] = [readText('artist_data.json'), readText('SongListFactory.js')];
+        return { artists: listsForPage(d, f), defaultTheme: defaultTheme(d, f) };
+      });
+    }
+    if (path === '/api/edit' || path === '/api/discography') {
+      return oneAtATime(async () => {
+        const args = {
+          artistKey: String(body?.artistKey ?? ''),
+          key: String(body?.key ?? ''),
+          name: typeof body?.name === 'string' ? body.name : undefined,
+          songs: body?.songs,
+          renames: Array.isArray(body?.renames) ? body.renames.filter(r => Array.isArray(r) && r.length === 2) : [],
+          items: body?.items,
+          theme: body?.theme ?? null,
+          remove: body?.remove === true
+        };
+        const plan = path === '/api/edit'
+          ? planEdit(readText('artist_data.json'), readText('SongListFactory.js'), args)
+          : planDiscography(readText('artist_data.json'), readText('SongListFactory.js'), args);
+        const before = await beforeChange();
+        if (plan.files.includes('artist_data.json')) writeFileSync(join(root, 'artist_data.json'), plan.dataText);
+        if (plan.files.includes('SongListFactory.js')) writeFileSync(join(root, 'SongListFactory.js'), plan.factoryText);
+        return { summary: plan.summary, notes: plan.notes, written: plan.files, ...record(before, plan.files, plan.message) };
+      });
+    }
     if (path === '/api/push') return oneAtATime(() => pushMain(root));
     if (path === '/api/live') {
       if (typeof body?.head !== 'string' || !/^[0-9a-f]{40}$/.test(body.head)) throw new Error('No commit given.');
@@ -162,6 +191,29 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
     if (path === '/api/lookup') return describe(await lookup(body.link), root);
     if (path === '/api/add') return oneAtATime(() => add(body));
     return null;
+  }
+
+  const readText = name => readFileSync(join(root, name), 'utf8');
+
+  // Before a change: forget a commit list someone committed outside the
+  // page, and note changes already in the files (null: not a git folder)
+  async function beforeChange() {
+    if (lastAdd && !(await uncommitted(root, lastAdd.files).catch(() => [])).length) lastAdd = null;
+    return lastAdd ? null : await uncommitted(root, ADD_FILES).catch(() => null);
+  }
+
+  // After a change: add its files and message to what Commit will commit
+  function record(before, files, message) {
+    if (lastAdd || before) {
+      lastAdd = lastAdd ?? { files: [], messages: [], handEdits: before };
+      lastAdd.files = ADD_FILES.filter(f => lastAdd.files.includes(f) || files.includes(f));
+      lastAdd.messages.push(message);
+    }
+    return {
+      commitFiles: lastAdd?.files ?? [],
+      commitMessage: lastAdd?.messages.join('; ') ?? '',
+      handEdits: lastAdd?.handEdits ?? []
+    };
   }
 
   // Add writes the files, so it waits for any commit or push to finish
@@ -197,23 +249,12 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
     const files = read.link.type === 'artist' || opts.themeOnly ? ['artist_data.json'] : ADD_FILES;
     // Changes already in these files before the first Add since a commit
     // (not a git folder: no commit offered, the add still works)
-    // A commit made outside the page since the last Add starts afresh
-    if (lastAdd && !(await uncommitted(root, lastAdd.files).catch(() => [])).length) lastAdd = null;
-    const before = lastAdd ? null : await uncommitted(root, ADD_FILES).catch(() => null);
+    const before = await beforeChange();
     const result = await addFromSource({ ...read, theme, opts, root });
     // The next Look up of this link reads Spotify again
     looked.delete(`${read.link.type}/${read.link.id}`);
-    if (result.written && (lastAdd || before)) {
-      lastAdd = lastAdd ?? { files: [], messages: [], handEdits: before };
-      lastAdd.files = ADD_FILES.filter(f => lastAdd.files.includes(f) || files.includes(f));
-      lastAdd.messages.push(commitMessage(result));
-    }
-    return {
-      ...result,
-      commitFiles: lastAdd?.files ?? [],
-      commitMessage: lastAdd?.messages.join('; ') ?? '',
-      handEdits: lastAdd?.handEdits ?? []
-    };
+    if (!result.written) return { ...result, commitFiles: [], commitMessage: '', handEdits: [] };
+    return { ...result, ...record(before, files, commitMessage(result)) };
   }
 
   return createServer(async (req, res) => {

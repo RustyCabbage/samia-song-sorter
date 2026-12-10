@@ -225,3 +225,24 @@ test('Look up gives the cover colours for the picker, and Add takes colours chan
   assert.match(notHex.json.error, /not #RRGGBB/);
   assert.equal(JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).phoebe_bridgers.songs.bad_colours, undefined);
 });
+
+test('Edit a list: the lists come from the files, and edits are written and checked', async () => {
+  const lists = await post('/api/lists', {});
+  assert.equal(lists.status, 200, lists.text);
+  const lorde = lists.json.artists.find(a => a.key === 'lorde');
+  assert.ok(lorde.lists.some(l => l.key === 'virgin'));
+  const songs = lorde.lists.find(l => l.key === 'virgin').songs;
+  const r = await post('/api/edit', { artistKey: 'lorde', key: 'virgin', name: 'Virgin', songs: [...songs].reverse() });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.summary, 'Saved Virgin: new order.');
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).lorde.songs.virgin, [...songs].reverse());
+  // Not a git folder: nothing to commit
+  assert.deepEqual(r.json.commitFiles, []);
+  const bad = await post('/api/edit', { artistKey: '__proto__', key: 'toString', songs: ['a', 'b'] });
+  assert.equal(bad.status, 400);
+  assert.match(bad.json.error, /There is no list/);
+  const twice = await post('/api/discography', { artistKey: 'lorde', items: [{ album: 'virgin' }, { song: songs[0] }] });
+  assert.match(twice.json.error, /has a song twice/);
+  // Other sites still can't drive it
+  assert.equal((await post('/api/edit', { artistKey: 'lorde' }, { origin: 'https://evil.example' })).status, 403);
+});

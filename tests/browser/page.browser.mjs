@@ -609,6 +609,91 @@ test('answer numbers in the decision history stay on one line', async () => {
   await context.close();
 });
 
+// Edit a list on the local add page, on a copy of this folder
+for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
+  test(`add page: edit a list and start a discography, then commit (${name})`, async () => {
+    const { createAddServer } = await import('../../scripts/add-server.mjs');
+    const { cpSync, mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { execFileSync } = await import('node:child_process');
+    const dir = mkdtempSync(join(tmpdir(), 'edit-page-'));
+    cpSync(ROOT, dir, { recursive: true, filter: src => !/[\\/](\.git|node_modules|tests|reports)$/.test(src) });
+    const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+    git('init', '-q', '-b', 'main');
+    for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.com'], ['commit.gpgsign', 'false']]) git('config', k, v);
+    git('add', '.');
+    git('commit', '-q', '-m', 'Start');
+    const editServer = createAddServer({ root: dir });
+    await new Promise(r => editServer.listen(0, '127.0.0.1', r));
+    const base = `http://localhost:${editServer.address().port}`;
+    const context = await browser.newContext({ viewport });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    try {
+      await page.goto(`${base}/add`);
+      await page.click('#tabEdit');
+      await page.waitForSelector('#editCard:not([hidden])');
+      await page.selectOption('#editArtist', 'samia');
+      await page.selectOption('#editList', 'list:honey');
+      const before = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).samia.songs.honey;
+      assert.equal(await page.locator('#editSongs li').count(), before.length);
+      assert.equal(await page.locator('#saveButton').isDisabled(), true);
+      // Rename the first song, remove the second, add one, move the last up
+      await page.locator('#editSongs li').nth(0).locator('input').fill(`${before[0]} (Live)`);
+      await page.locator('#editSongs li').nth(1).getByRole('button', { name: `Remove ${before[1]}` }).click();
+      await page.fill('#newSong', 'A New Song');
+      await page.press('#newSong', 'Enter');
+      assert.equal(await page.locator('#saveButton').textContent(), 'Save 3 changes');
+      assert.equal(await page.locator('#editSongs li.gone').count(), 1);
+      assert.equal(await page.locator('#editSongs li').nth(0).locator('.tag').textContent(), 'renamed');
+      assert.equal(await sideScroll(page), 0, 'edit page scrolls sideways');
+      await page.screenshot({ path: join(tmpdir(), `edit-page-list-${name}.png`), fullPage: true });
+      await page.click('#saveButton');
+      await page.waitForSelector('#done:not([hidden])');
+      assert.equal(await page.locator('#doneTitle').textContent(), 'Saved Honey: 1 renamed, 1 removed, 1 added.');
+      const after = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).samia.songs.honey;
+      assert.deepEqual(after, [`${before[0]} (Live)`, ...before.slice(2), 'A New Song']);
+      assert.match(await page.locator('#commitNote').textContent(), /as "Edit Honey \(Samia\): 1 renamed, 1 removed, 1 added"/);
+      assert.equal(await page.locator('#againButton').textContent(), 'Edit another');
+
+      // Start a discography for an artist without one
+      await page.click('#againButton');
+      await page.selectOption('#editArtist', 'lorde');
+      await page.selectOption('#editList', 'start');
+      assert.equal(await page.locator('#editTitle').textContent(), 'Lorde Discography');
+      assert.equal(await page.locator('#editSongs li .album').count(), 4);
+      await page.fill('#newSong', 'Royals (Remix)');
+      await page.click('#newSongButton');
+      await page.click('#saveButton');
+      await page.waitForSelector('#done:not([hidden])');
+      assert.equal(await page.locator('#doneTitle').textContent(), 'Started Lorde Discography.');
+      assert.match(await page.locator('#commitNote').textContent(), /as "Edit Honey \(Samia\): 1 renamed, 1 removed, 1 added; Start Lorde Discography"/);
+      await page.click('#commitButton');
+      await page.waitForFunction(() => /^Committed as/.test(document.getElementById('commitNote').textContent));
+      assert.deepEqual(git('show', '--name-only', '--format=', 'HEAD').split('\n').sort(), ['SongListFactory.js', 'artist_data.json']);
+      // The sorter shows the new discography
+      const [sorter] = await Promise.all([context.waitForEvent('page'), page.click('#openSorter')]);
+      sorter.on('pageerror', e => errors.push(e.message));
+      await sorter.waitForSelector('#listSelector option', { state: 'attached' });
+      assert.equal(await sorter.locator('#listSelector').inputValue(), 'lorde_discography');
+      assert.equal(await sorter.locator('#listSelector option:checked').textContent(), 'Lorde Discography');
+      // Reopened, the discography reads back as saved
+      await page.click('#againButton');
+      await page.selectOption('#editArtist', 'lorde');
+      await page.selectOption('#editList', 'disco');
+      assert.equal(await page.locator('#editSongs li').count(), 5);
+      assert.equal(await page.locator('#editSongs li').nth(4).locator('input').inputValue(), 'Royals (Remix)');
+      assert.equal(await page.locator('#deleteList').isHidden(), true);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+      editServer.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
 // The local add page (scripts/add-server.mjs) on a copy of this folder, with
 // Spotify's replies taken from tests/fixtures.
 for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
