@@ -37,6 +37,8 @@ button:disabled { opacity: .5; cursor: default; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 14px 0 4px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 400; font-size: .85em; padding: 4px 11px 4px 4px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); background: transparent; color: var(--text); cursor: pointer; }
 .chip i, .fields i { display: inline-block; width: 20px; height: 20px; border-radius: 50%; border: 1px solid #0005; flex: none; }
+#chipRow { margin: 14px 0 4px; }
+#chipRow #chips { margin: 0; display: contents; }
 .chip[aria-expanded=true] { outline: 2px solid var(--text); outline-offset: 1px; }
 .fields { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: .85em; color: var(--muted); margin: 6px 0 0; }
 .fields i { width: 16px; height: 16px; }
@@ -139,7 +141,7 @@ code { font-size: .95em; }
       <div><h2 id="listTitle" data-uses="text"></h2><p id="listMeta"></p></div>
     </div>
     <div id="previewColourSlot"><div id="colourBox">
-      <div class="chips" id="chips" role="group" aria-label="Colours"></div>
+      <div class="chips" id="chipRow"><div class="chips" id="chips" role="group" aria-label="Colours"></div><button type="button" class="chip" id="undoColour" hidden>↶ Undo colour</button></div>
       <p class="note" id="slotTip"></p>
       <div class="picker" id="picker" hidden>
         <h3 id="pickerTitle"></h3>
@@ -356,6 +358,7 @@ function showColours() {
   $('sampleSong1').textContent = ctx.songs[0] ?? 'Song A';
   $('sampleSong2').textContent = ctx.songs[1] ?? 'Song B';
   $('resetColours').hidden = !coloursChanged();
+  $('undoColour').hidden = !undoStack.length;
   showPicker();
   ctx.onChange?.();
 }
@@ -365,6 +368,7 @@ const coloursChanged = () => Boolean(theme && ctx?.original && Object.values(SLO
 // Puts the colour chips in a card, for a theme. c: see ctx above.
 function useColours(c, slotId) {
   ctx = c;
+  undoStack.length = 0;
   $(slotId).append($('colourBox'));
   theme = c.original ? { ...c.original } : null;
   openSlot = null;
@@ -397,7 +401,7 @@ function showPicker() {
   const dot = c => {
     const b = el('button', { type: 'button', className: 'dot', style: `background:${c.hex}`, disabled: !c.ok, title: c.ok ? c.hex : `${c.hex}: ${c.why}` });
     b.setAttribute('aria-label', c.ok ? `Use ${c.hex}` : `${c.hex}, ${c.why}`);
-    b.addEventListener('click', () => { theme = c.theme; showColours(); });
+    b.addEventListener('click', () => setColours(c.theme));
     return b;
   };
   const current = el('button', { type: 'button', className: 'dot current', style: `background:${choices.current}`, title: `${choices.current} (now)` });
@@ -406,7 +410,40 @@ function showPicker() {
   $('shadeDots').replaceChildren(current, ...choices.shades.map(dot));
 }
 
-$('resetColours').addEventListener('click', () => { theme = { ...ctx.original }; showColours(); });
+// Every colour change can be taken back, one at a time
+const undoStack = [];
+const sameColours = (a, b) => JSON.stringify([...Object.values(SLOTS), 'meshColors'].map(k => a?.[k])) === JSON.stringify([...Object.values(SLOTS), 'meshColors'].map(k => b?.[k]));
+// A step keeps the colours and the cover colours the picker offered
+function setColours(t, palette = ctx.palette) {
+  if (sameColours(t, theme) && palette === ctx.palette) return;
+  undoStack.push({ theme, palette: ctx.palette });
+  theme = t;
+  ctx.palette = palette;
+  showColours();
+}
+function undoColour() {
+  if (!undoStack.length) return;
+  ({ theme, palette: ctx.palette } = undoStack.pop());
+  showColours();
+}
+// Leaving a list's colours (after Add, Add another, a tab switch): no steps left
+function forgetColours() {
+  undoStack.length = 0;
+  $('undoColour').hidden = true;
+}
+$('undoColour').addEventListener('click', undoColour);
+// Ctrl+Z (Cmd+Z on a Mac) too, outside the text boxes, which keep their own undo
+document.addEventListener('keydown', e => {
+  // Only with nothing else in focus, or the colour controls, while the
+  // colours are on screen: elsewhere Ctrl+Z is not about colours
+  const at = document.activeElement;
+  const free = !at || at === document.body || $('colourBox').contains(at);
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && free && undoStack.length && ctx?.card && !ctx.card.hidden && !$('colourBox').hidden) {
+    e.preventDefault();
+    undoColour();
+  }
+});
+$('resetColours').addEventListener('click', () => setColours({ ...ctx.original }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && openSlot) { openSlot = null; showColours(); } });
 
 const fmtTime = ms => {
@@ -564,6 +601,7 @@ async function add(themeOnly) {
   });
   $('preview').hidden = true;
   $('checkStep').hidden = true;
+  forgetColours();
 }
 
 // The Done card, after an Add or an edit: what was saved, and Commit
@@ -687,6 +725,7 @@ $('againButton').addEventListener('click', () => {
     return;
   }
   found = null;
+  forgetColours();
   $('done').hidden = true;
   $('doneStep').hidden = true;
   $('link').value = '';
@@ -704,6 +743,7 @@ let deleteArmed = false;
 
 function setMode(m) {
   mode = m;
+  forgetColours();
   $('tabAdd').setAttribute('aria-pressed', String(m === 'add'));
   $('tabEdit').setAttribute('aria-pressed', String(m === 'edit'));
   $('addMode').hidden = m !== 'add';
@@ -898,9 +938,7 @@ $('redoCover').addEventListener('click', async () => {
   try {
     const r = await api('/api/lookup', { link: `https://open.spotify.com/${edit.theme.cover}` });
     if (!r.theme) throw new Error('No colours could be made from this cover.');
-    ctx.palette = r.palette;
-    theme = { ...r.theme };
-    showColours();
+    setColours({ ...r.theme }, r.palette);
   } catch (err) {
     showError(err.message);
   } finally {
@@ -942,6 +980,7 @@ async function saveEdit(remove = false) {
   });
   $('editCard').hidden = true;
   $('editStep').hidden = true;
+  forgetColours();
   await loadLists();
   $('editCard').hidden = true;
   $('editStep').hidden = true;
