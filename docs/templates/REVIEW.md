@@ -1,10 +1,10 @@
 # Independent review
 
-Run by one fresh, read-only agent that did not do the work. Model per `docs/templates/COORDINATOR.md`.
+One fresh, read-only agent that did not do the work runs it. Model per `docs/templates/COORDINATOR.md`.
 
 ## Brief to give the reviewer
 
-Give it the diff written to a file (`git diff origin/main...HEAD > /tmp/review.diff`), the PR's stated goal, and pointers to `CLAUDE.md` and `docs/how-it-works.md`. Do not give it the author's conclusions.
+Give it the diff in a file (`git diff origin/main...HEAD > /tmp/review.diff`), the PR's goal, and pointers to `CLAUDE.md` and `docs/how-it-works.md`. Do not give it the author's conclusions.
 
 > Review the diff in `<path>` for this repo. Goal of the change: `<goal>`. Read `CLAUDE.md` and `docs/how-it-works.md` for the rules. Read any surrounding code you need. Do not edit files. Check each item below. Report at most 15 findings, worst first, one per line as `file:line | what is wrong | evidence`. Say "no findings" if there are none.
 
@@ -21,4 +21,4 @@ Give it the diff written to a file (`git diff origin/main...HEAD > /tmp/review.d
 
 ## After
 
-Fix each finding or say in the PR why not. Put "N findings, M fixed" in the PR body. Fixes are not reviewed again.
+Fix each finding or say in the PR why not. Put "N findings, M fixed" in the PR body. Fixes are not re-reviewed.

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// The local add page: a small web server on this computer that does what
+// The local add page: a web server on this computer that does what
 // `npm run add` does, from a page with a paste box. Start it with
-// add-list.bat (Windows, double-click) or `npm run add:page`, then open
-// http://localhost:8017/add. It also serves this folder's copy of the site, so
-// a new list can be tried at once. It listens on this computer only and is
-// never part of the live site (GitHub Pages serves files, not this server).
+// add-list.bat or `npm run add:page`; it serves http://localhost:8017/add.
+// It also serves this folder's copy of the site, so a new list can be tried
+// at once. It listens on this computer only and is never part of the live
+// site (GitHub Pages serves files, not this server).
 //
 //   node scripts/add-server.mjs [--port 8017] [--open]
 
@@ -31,15 +31,14 @@ const TYPES = {
 };
 const MAX_BODY = 64 * 1024;
 
-// Reads a link: the Spotify page, then the cover. Throws with a message fit
-// to show on the page.
+// Reads the Spotify page, then the cover. Errors are worded for the page.
 export async function readLink(text, { fetchHtml = fetchEmbedHtml, fetchImage = fetchCover } = {}) {
   const link = parseSpotifyLink(text);
-  if (!link) throw new Error('That is not a Spotify album, playlist or artist link.');
+  if (!link) throw new Error('Not a Spotify album, playlist or artist link.');
   if (link.type === 'track') throw new Error('Spotify track links only show one song. Use an album or playlist link.');
   let html;
   try { html = await fetchHtml(link); }
-  catch (e) { throw new Error(`Could not reach Spotify (${e.message}). Check the internet connection and try again.`); }
+  catch (e) { throw new Error(`Could not reach Spotify (${e.message}). Check your connection and try again.`); }
   const source = parseEmbedHtml(html);
   let imageBytes = null, fetchNote = '';
   if (source.image) {
@@ -47,8 +46,7 @@ export async function readLink(text, { fetchHtml = fetchEmbedHtml, fetchImage = 
     catch (e) { fetchNote = `Could not fetch the cover (${e.message}). `; }
   }
   const covered = coverTheme(source, imageBytes, link);
-  // The cover's colours, for the colour picker; without a readable cover,
-  // the theme's own colours
+  // Colours for the picker: the cover's, else the theme's own
   let palette = [];
   if (imageBytes) {
     try { palette = paletteFromPixels(jpegBlockColours(imageBytes).pixels).map(p => p.hex); } catch {}
@@ -72,7 +70,7 @@ function findArtist(data, artist, formatArtistName) {
 
 // The key for a list when none is typed: made from the name, as the command
 // does. Keys are shared by every artist on the site, so when another artist
-// already has it (and this one does not) the artist key is added to it.
+// already has it (and this one does not) the artist key is appended.
 // Returns { key, usedBy }.
 function freeKey(data, artist, name, formatArtistName) {
   const base = makeKey(name);
@@ -111,8 +109,9 @@ async function describe({ link, source, theme, themeNote, palette }, root) {
   };
 }
 
-// The add script's messages name its command-line options; the page has
-// fields for them instead.
+// The add script's messages name command-line options; the page has fields
+// for them instead. Matches on message text in add-list.mjs: change both
+// together (tests/add-server.test.mjs checks this).
 export function forPage(message) {
   return message
     .replace(/Use --replace to overwrite it, or --key to pick another key\./, 'Tick "Overwrite" under More options, or change the key there.')
@@ -122,18 +121,18 @@ export function forPage(message) {
     .replace(/Name it with --key; lists:/, 'Set the key under More options to one of:')
     .replace(/ with --artist "Name"/, ' in the Artist box')
     .replace(/Give the list a name with --name "Name"\./, 'Type a name for the list.')
-    .replace(/;? ?[Tt]ry --file instead\./, '. A pasted tracklist still works with the command: npm run add -- --file tracks.txt')
-    .replace(/\.\. A pasted/, '. A pasted');
+    .replace(/;? ?[Tt]ry --file instead\./, '. For a pasted tracklist, run: npm run add -- --file tracks.txt')
+    .replace(/\.\. For a pasted/, '. For a pasted');
 }
 
 // The server. fetchHtml and fetchImage are swapped out in tests.
 export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fetchLive } = {}) {
   const looked = new Map(); // "album/<id>" -> readLink result, so Add needs no second fetch
-  // What the Adds since the last Commit wrote, for Commit:
-  // { files, messages, handEdits } (handEdits: those files had changes
-  // before the first Add, which a commit takes in too)
+  // What the Adds since the last Commit wrote: { files, messages, handEdits }.
+  // handEdits: files that had changes before the first Add; the commit
+  // includes those too.
   let lastAdd = null;
-  // Git steps run one at a time, so a double click cannot commit or push twice at once
+  // Git steps run one at a time, so a double click cannot commit or push twice
   let gitQueue = Promise.resolve();
   const oneAtATime = fn => { const run = gitQueue.then(fn); gitQueue = run.catch(() => {}); return run; };
 
@@ -195,8 +194,8 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
 
   const readText = name => readFileSync(join(root, name), 'utf8');
 
-  // Before a change: forget a commit list someone committed outside the
-  // page, and note changes already in the files (null: not a git folder)
+  // Before a change: drop lastAdd if it was committed outside the page, and
+  // note changes already in the files (null: not a git folder)
   async function beforeChange() {
     if (lastAdd && !(await uncommitted(root, lastAdd.files).catch(() => [])).length) lastAdd = null;
     return lastAdd ? null : await uncommitted(root, ADD_FILES).catch(() => null);
@@ -238,7 +237,7 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
     // backdrop, each #RRGGBB, meeting every bar a cover theme meets
     let theme = read.theme;
     if (body.theme != null) {
-      if (!read.theme) throw new Error('This list has no cover colours to change.');
+      if (!read.theme) throw new Error('No cover colours to change.');
       const t = body.theme;
       const hand = { ...read.theme };
       for (const k of Object.values(SLOTS)) hand[k] = String(t?.[k] ?? '').toUpperCase();
@@ -247,8 +246,8 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
       theme = hand;
     }
     const files = read.link.type === 'artist' || opts.themeOnly ? ['artist_data.json'] : ADD_FILES;
-    // Changes already in these files before the first Add since a commit
-    // (not a git folder: no commit offered, the add still works)
+    // Changes already in these files before the first Add since a commit.
+    // Not a git folder: no commit offered, the add still works.
     const before = await beforeChange();
     const result = await addFromSource({ ...read, theme, opts, root });
     // The next Look up of this link reads Spotify again
@@ -272,8 +271,8 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
       const path = decodeURIComponent(new URL(req.url, `http://${host}`).pathname);
 
       if (path.startsWith('/api/')) {
-        // Other sites can't send JSON here without asking first, and this
-        // server never says yes, so only this page can add a list.
+        // Other sites can't send JSON here without a CORS preflight, which
+        // this server never grants, so only this page can add a list.
         if (req.method !== 'POST') return json(405, { error: 'Use POST.' });
         if (!(req.headers['content-type'] ?? '').startsWith('application/json')) return json(415, { error: 'Send JSON.' });
         const origin = req.headers.origin;
@@ -282,12 +281,12 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
         const chunks = [];
         for await (const c of req) {
           size += c.length;
-          if (size > MAX_BODY) return json(413, { error: 'Too much data.' });
+          if (size > MAX_BODY) return json(413, { error: 'Request too large.' });
           chunks.push(c);
         }
         let body;
         try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-        catch { return json(400, { error: 'That was not JSON.' }); }
+        catch { return json(400, { error: 'Invalid JSON.' }); }
         try {
           const out = await handleApi(path, body);
           return out ? json(200, out) : json(404, { error: 'No such action.' });
@@ -323,7 +322,7 @@ async function listen(server, port) {
     });
     if (ok) return p;
   }
-  throw new Error(`Ports ${port} to ${port + 9} are all in use.`);
+  throw new Error(`Ports ${port} to ${port + 9} are in use.`);
 }
 
 function openBrowser(url) {
@@ -335,17 +334,16 @@ function openBrowser(url) {
 async function run(argv) {
   const at = argv.indexOf('--port');
   const port = at >= 0 ? Number(argv[at + 1]) : 8017;
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('--port needs a number.');
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('--port needs a number from 1 to 65535.');
   const server = createAddServer();
   const used = await listen(server, port);
   const url = `http://localhost:${used}/add`;
   console.log(`Add page: ${url}`);
-  console.log('Leave this window open while you use it. Close it (or press Ctrl+C) to stop.');
+  console.log('Keep this window open. Close it or press Ctrl+C to stop.');
   if (argv.includes('--open')) openBrowser(url);
 }
 
-// Run only when started directly. Real paths, compared without case on
-// Windows, as in add-list.mjs.
+// Run only when started directly (see isMain in add-list.mjs).
 function isMain() {
   if (!process.argv[1]) return false;
   try {

@@ -13,12 +13,9 @@ export default class MergeInsertionSorter extends BaseSorter {
     this.insertionGroups = [2, 2, 6, 10, 22, 42, 86, 170, 342];
   }
 
-  /**
-   * Main sort implementation for merge-insertion sort
-   */
   async sort(songs) {
     const result = await this.mergeInsertionSort(songs);
-    return result.reverse(); // Return in descending order
+    return result.reverse(); // Best first
   }
 
   /**
@@ -74,7 +71,6 @@ export default class MergeInsertionSorter extends BaseSorter {
     const orderedPairs = new Map(await Promise.all(pairTasks));
     const unpaired = arr.length % 2 === 1 ? await arr[arr.length - 1] : null;
 
-    // Prepare the result array with sorted larger elements
     const result = [...sortedLargerElements];
 
     // Step 4: Insert the element paired with the smallest element
@@ -95,17 +91,15 @@ export default class MergeInsertionSorter extends BaseSorter {
       return result;
     }
 
-    // Calculate insertion groups and reorder elements
     const insertionGroups = this.calculateInsertionGroups(remainingElements.length);
     const reorderedElements = this.reorderForInsertion(remainingElements, insertionGroups);
 
-    // Create reverse map for finding larger elements
+    // Smaller element -> its larger partner
     const orderedPairsReversed = new Map();
     orderedPairs.forEach((value, key) => {
       orderedPairsReversed.set(value, key);
     });
 
-    // Insert each element using binary search
     let groupIndex = 0;
     let currentGroupCount = 0;
 

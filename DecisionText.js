@@ -211,8 +211,8 @@ export function importSummary(stats) {
   const left = [
     [known, 'already known'],
     [notInList, 'not in this list'],
-    [implied, 'implied by the others'],
+    [implied, 'implied by others'],
     [conflicts, `${conflicts === 1 ? 'contradicts' : 'contradict'} earlier answers`]
   ].filter(([count]) => count > 0).map(([count, why]) => `${count} ${why}`);
-  return left.length ? `${head} Left out: ${left.join(', ')}.` : head;
+  return left.length ? `${head} Skipped: ${left.join(', ')}.` : head;
 }

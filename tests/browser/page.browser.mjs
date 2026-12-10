@@ -187,7 +187,7 @@ test('the keyboard alone can answer, reach every control and use the import dial
   assert.equal(await focused(), 'pair-button');
   for (let i = 1; i <= 3; i++) {
     await page.keyboard.press('Enter');
-    await page.waitForFunction(done => document.getElementById('comparison').textContent.startsWith(`${done} done`), i);
+    await page.waitForFunction(done => document.getElementById('comparison').textContent.startsWith(`${done} of `), i);
     assert.equal(await focused(), 'pair-button', `focus is lost after keyboard answer ${i}`);
   }
 
@@ -245,7 +245,7 @@ test('a sort left part-way comes back after a reload and ends in the right ranki
   assert.equal(await page.locator('#listSelector').inputValue(), listId);
   assert.equal(await page.locator('#startButton').isHidden(), true, 'Start shows beside the resume box');
   await page.click('#resumeButton');
-  await page.waitForFunction(() => /^[1-9]\d* done/.test(document.getElementById('comparison').textContent));
+  await page.waitForFunction(() => /^[1-9]\d* of .* done$/.test(document.getElementById('comparison').textContent));
   await answer(page, truth);
   assert.deepEqual(await ranking(page), truth);
   await page.click('#restartButton');
@@ -465,11 +465,11 @@ test('list view: a new question takes the answered row\'s place and waits before
   await page.mouse.click(...point);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.deepEqual(await ids(), after);
-  assert.match(await page.locator('#comparison').textContent(), /^1 done of /);
+  assert.match(await page.locator('#comparison').textContent(), /^1 of .* done$/);
   // After the wait it can be answered
   await page.waitForFunction(() => !document.querySelector('.pair-row.fresh'));
   await page.mouse.click(...point);
-  await page.waitForFunction(() => document.getElementById('comparison').textContent.startsWith('2 done of '));
+  await page.waitForFunction(() => document.getElementById('comparison').textContent.startsWith('2 of '));
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -4,7 +4,7 @@ import {formatDecisions, importSummary, parseDecisions, planImport} from './Deci
 import { addImportedDecision, checkCurrentComparison, getDecisionHistory } from './sorter/SongSorterFactory.js';
 
 /**
- * Handles exporting decision history and rankings to clipboard
+ * Copies the ranking and the decision history to the clipboard
  */
 export class DecisionExporter {
   initialize() {
@@ -54,7 +54,7 @@ export class DecisionExporter {
 }
 
 /**
- * Handles importing decision history from text input
+ * Imports pasted decisions through the import dialog
  */
 export class DecisionImporter {
   initialize() {
@@ -73,7 +73,6 @@ export class DecisionImporter {
       DOM[id]?.addEventListener('click', handler);
     });
 
-    // Modal-specific listeners
     DOM.importModal.addEventListener('click', e => {
       if (e.target === DOM.importModal) this.closeImportModal();
     });
@@ -120,7 +119,7 @@ export class DecisionImporter {
   processImportedDecisions() {
     const text = DOM.importTextarea.value.trim();
     if (!text) {
-      notificationManager.showNotification("No decisions to import", false, 5000, true);
+      notificationManager.showNotification("No decisions to import.", false, 5000, true);
       this.closeImportModal();
       return;
     }
@@ -128,7 +127,7 @@ export class DecisionImporter {
     const songs = state.currentSongList.songs;
     const parsedDecisions = parseDecisions(text, songs);
     if (!parsedDecisions.length) {
-      notificationManager.showNotification("No valid decisions found", false, 5000, true);
+      notificationManager.showNotification("No valid decisions found.", false, 5000, true);
       return;
     }
 
@@ -141,7 +140,7 @@ export class DecisionImporter {
 }
 
 /**
- * Main manager that coordinates import and export functionality
+ * Sets up both halves once the page is ready
  */
 export class ImportExportManager {
   constructor() {

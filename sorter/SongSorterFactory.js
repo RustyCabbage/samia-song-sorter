@@ -3,7 +3,7 @@ import MergeInsertionSorter from './MergeInsertionSorter.js';
 import {countRedoQuestions} from './FixMistakes.js';
 
 /**
- * Factory class for creating sorting instances and managing the public API
+ * Makes the sorter for each sort; the page reaches the sorter only through this
  */
 export class SongSorterFactory {
   constructor() {
@@ -117,7 +117,6 @@ export class SongSorterFactory {
   }
 }
 
-// Create and export singleton instance
 export const songSorterFactory = new SongSorterFactory();
 
 // Named exports used by ImportExportManager.js
@@ -125,5 +124,4 @@ export const getDecisionHistory = () => songSorterFactory.getDecisionHistory();
 export const addImportedDecision = (decision) => songSorterFactory.addImportedDecision(decision);
 export const checkCurrentComparison = () => songSorterFactory.checkCurrentComparison();
 
-// Default export of the singleton instance
 export default songSorterFactory;

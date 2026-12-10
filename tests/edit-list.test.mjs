@@ -113,7 +113,7 @@ test('bad song lists are refused with a plain message', () => {
   assert.throws(edit(['Only one']), /needs at least 2 songs/);
   assert.throws(edit([...songs, 'Bad\u0007name']), /control character/);
   assert.throws(edit(songs), /Nothing changed/);
-  assert.throws(() => planEdit(DATA, FACTORY, { artistKey: 'samia', key: 'nope', songs }), /There is no list "nope"/);
+  assert.throws(() => planEdit(DATA, FACTORY, { artistKey: 'samia', key: 'nope', songs }), /No list "nope"/);
 });
 
 test('a list can be deleted, unless the discography takes it in or it is the artist\'s only one', async () => {
@@ -143,7 +143,7 @@ test('a discography can be reordered, given songs on no album, and have its type
   // A song already on one of the albums can't be typed in again
   assert.throws(() => planDiscography(DATA, FACTORY, { artistKey: 'conan_gray', items: [...items, { song: JSON.parse(DATA).conan_gray.songs.kid_krow[0] }] }),
     /has a song twice/);
-  assert.throws(() => planDiscography(DATA, FACTORY, { artistKey: 'conan_gray', items: [{ album: 'nope' }, { song: 'x' }] }), /no list "nope"/);
+  assert.throws(() => planDiscography(DATA, FACTORY, { artistKey: 'conan_gray', items: [{ album: 'nope' }, { song: 'x' }] }), /No list "nope"/);
 });
 
 test('an artist without a discography can start one, and it shows on the site', async () => {

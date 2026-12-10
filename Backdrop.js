@@ -8,7 +8,7 @@
 // second. The browser scales it up; the fields are soft, so it looks the same.
 // If this module does not run, the CSS spans stay and still work.
 //
-// The pure parts (fieldsAt, easeInOut) are exported for tests.
+// fieldsAt and easeInOut are pure and exported for tests.
 
 // One field per span in styles/backdrop.css, in the same order. Positions are
 // that file's top/left/right/bottom offsets; size is 90vmax.
@@ -34,14 +34,14 @@ const PHONE_DURATION = 60;
 // Canvas pixels per CSS pixel, and frames per second while moving
 const SCALE = 1 / 8;
 const FPS = 15;
-// Theme changes fade over this many seconds (the old CSS faded the page colour)
+// Theme changes fade over this many seconds.
 const FADE = 0.6;
 
 // CSS "ease-in-out": cubic-bezier(0.42, 0, 0.58, 1)
 export function easeInOut(p) {
   if (p <= 0) return 0;
   if (p >= 1) return 1;
-  // Solve x(s) = p for the curve parameter s by bisection, then return y(s)
+  // Bisect x(s) = p for s, then return y(s).
   const bez = (s, a, b) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3;
   let lo = 0, hi = 1;
   for (let i = 0; i < 30; i++) {

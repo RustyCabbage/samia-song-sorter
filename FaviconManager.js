@@ -1,4 +1,3 @@
-// FaviconManager.js
 class FaviconManager {
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -10,21 +9,17 @@ class FaviconManager {
   }
 
   setFavicon(backgroundColor, textColor) {
-    // Clear canvas
     this.ctx.clearRect(0, 0, this.size, this.size);
 
-    // Draw background
     this.ctx.fillStyle = backgroundColor;
     this.ctx.fillRect(0, 0, this.size, this.size);
 
-    // Draw a simple music note or initial
     this.ctx.fillStyle = textColor;
     this.ctx.font = 'bold 20px sans-serif';
     this.ctx.textAlign = 'center';
     this.ctx.textBaseline = 'middle';
     this.ctx.fillText('♫', this.size / 2, this.size / 2);
 
-    // Update or create favicon link
     if (!this.link) {
       this.link = document.querySelector("link[rel~='icon']");
       if (!this.link) {
@@ -39,7 +34,6 @@ class FaviconManager {
   }
 
   reset() {
-    // Reset to default favicon
     if (this.link) {
       this.link.href = 'images/favicon-32x32.png';
     }

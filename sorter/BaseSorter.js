@@ -16,8 +16,8 @@ function shuffleArray(array) {
 }
 
 /**
- * Abstract base class for sorting algorithms
- * Handles shared functionality like comparisons, state management, and caching
+ * Shared by both sorters: the question queue, known answers, history and
+ * progress text. Subclasses supply sort() and the best and worst cases.
  */
 export default class BaseSorter {
   constructor() {
@@ -64,30 +64,18 @@ export default class BaseSorter {
     };
   }
 
-  /**
-   * Abstract method - must be implemented by subclasses
-   */
   async sort(songs) {
     throw new Error("sort() method must be implemented by subclass");
   }
 
-  /**
-   * Abstract method - must be implemented by subclasses
-   */
   calculateWorstCase(n) {
     throw new Error("calculateWorstCase() method must be implemented by subclass");
   }
 
-  /**
-   * Abstract method - must be implemented by subclasses
-   */
   calculateBestCase(n) {
     throw new Error("calculateBestCase() method must be implemented by subclass");
   }
 
-  /**
-   * Main sorting entry point
-   */
   async startSorting(songs, shuffle = false, saved = null) {
     this.resetState();
 
@@ -140,7 +128,8 @@ export default class BaseSorter {
   }
 
   /**
-   * Handle comparison between two songs
+   * The answer for one pair: a saved one on resume, a known one, or the
+   * person's own
    */
   async doComparison(songA, songB) {
     // A resumed sort gives its saved answers again without asking. They are
@@ -163,7 +152,7 @@ export default class BaseSorter {
       this.sortState.inferCount++;
     }
 
-    // This specifically handles the current comparison after importing
+    // An import settled this open question (checkCurrentComparison)
     if (pref.selectedLeft === null && pref.type === 'import') {
       pref = this.getKnownPreference(songA, songB);
       this.sortState.inferCount++;
@@ -172,15 +161,14 @@ export default class BaseSorter {
     const chosen = pref.selectedLeft ? songA : songB;
     const rejected = pref.selectedLeft ? songB : songA;
 
-    // Only when this answer came from imports: with several questions open,
-    // other comparisons can add to the count while this one waits for the user
-    // Not while a resume gives back its saved answers: those toasts were shown
-    // the first time
-    // Nor during a redo, where they come from the person's own kept answers,
-    // unless something was imported during it
+    // Toast only answers worked out after an import (with several questions
+    // open, others can add to the count while this one waits). Not while a
+    // resume gives back saved answers: those toasts were shown the first
+    // time. Not in a redo, where they come from kept answers, unless
+    // something was imported during it.
     if (pref.type !== 'decision' && this.sortState.inferCount > 0 && !this.resuming &&
       (this.redoFrom === null || this.importedDuringRedo)) {
-      notificationManager.showNotification(`Inferred ${this.sortState.inferCount} comparisons from import`);
+      notificationManager.showNotification(`Inferred ${this.sortState.inferCount} comparison${this.sortState.inferCount === 1 ? '' : 's'} from import.`);
     }
 
     return {
@@ -225,7 +213,7 @@ export default class BaseSorter {
   }
 
   /**
-   * Display the open comparisons for the user
+   * Show the open questions
    */
   showComparison() {
     if (this.sortState.compareQueue.length === 0) return;
@@ -264,9 +252,6 @@ export default class BaseSorter {
     if (this.shownId !== null) this.handleOption(selectedLeft, this.shownId);
   }
 
-  /**
-   * Record a preference decision
-   */
   recordPreference(chosen, rejected, type = 'decision') {
     this.sortState.comparisons.completed++;
 
@@ -298,9 +283,6 @@ export default class BaseSorter {
     if (type === 'decision') this.onSaveNeeded?.();
   }
 
-  /**
-   * Update the progress display
-   */
   updateProgressDisplay() {
     // Floor, so 100% only shows once the last answer is in
     // A list of 0 or 1 songs has no questions (bestCase 0)
@@ -316,7 +298,7 @@ export default class BaseSorter {
     const comparisonText = this.redoFrom !== null
       ? (this.showAll ? `Redo: ${this.redoAnswers} answered` : `Redo: question ${this.redoAnswers + 1}`)
       : this.showAll
-      ? `${completed} done of ${total}`
+      ? `${completed} of ${total} done`
       : `Comparison #${completed + 1} of ${total}`;
 
     if (this.DOM.comparison.textContent !== comparisonText) {
@@ -325,7 +307,7 @@ export default class BaseSorter {
   }
 
   /**
-   * Get known preference between two songs
+   * The answer the history already gives for a pair, or selectedLeft null
    */
   getKnownPreference(songA, songB) {
     const key = pairKey(songA, songB);
@@ -419,9 +401,6 @@ export default class BaseSorter {
     this.shownId = null;
   }
 
-  /**
-   * Reset sorting state
-   */
   resetState() {
     this.sortState.comparisons.completed = 0;
     this.sortState.order = [];
@@ -450,9 +429,6 @@ export default class BaseSorter {
     for (const entry of history) this.addToHistory(entry);
   }
 
-  /**
-   * Add imported decision
-   */
   addImportedDecision(decision) {
     this.pushImport(decision);
     if (this.redoFrom !== null) this.importedDuringRedo = true;
@@ -502,9 +478,6 @@ export default class BaseSorter {
     this.scheduleShow();
   }
 
-  /**
-   * Get decision history
-   */
   getDecisionHistory() {
     return this.sortState.decisionHistory;
   }

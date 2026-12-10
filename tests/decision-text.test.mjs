@@ -86,14 +86,14 @@ test('clean import drops implied decisions and links songs through one outside t
   assert.equal(importSummary(fan.stats), 'Imported 9 decisions from 6 lines.');
 
   const outside = planImport(parseDecisions('1. a > b\n2. x > y', songs), [], songs, true);
-  assert.equal(importSummary(outside.stats), 'Imported 1 decision from 2 lines. Left out: 1 not in this list.');
+  assert.equal(importSummary(outside.stats), 'Imported 1 decision from 2 lines. Skipped: 1 not in this list.');
 });
 
 test('clean import reports a loop as a contradiction and keeps the lines before it', () => {
   const songs = ['a', 'b', 'c'];
   const { toAdd, stats } = planImport(parseDecisions('1. a > b\n2. b > c\n3. c > a', songs), [], songs, true);
   assert.deepEqual(pairs(toAdd).sort(), ['a>b', 'b>c']);
-  assert.equal(importSummary(stats), 'Imported 2 decisions from 3 lines. Left out: 1 contradicts earlier answers.');
+  assert.equal(importSummary(stats), 'Imported 2 decisions from 3 lines. Skipped: 1 contradicts earlier answers.');
 });
 
 test('importSummary says what was added and why the rest was left out', () => {
@@ -102,7 +102,7 @@ test('importSummary says what was added and why the rest was left out', () => {
   assert.equal(importSummary({ ...base, total: 1, added: 1 }), 'Imported 1 decision.');
   assert.equal(
     importSummary({ total: 9, added: 3, known: 2, notInList: 1, implied: 2, conflicts: 1 }),
-    'Imported 3 of 9 decisions. Left out: 2 already known, 1 not in this list, 2 implied by the others, 1 contradicts earlier answers.'
+    'Imported 3 of 9 decisions. Skipped: 2 already known, 1 not in this list, 2 implied by others, 1 contradicts earlier answers.'
   );
 });
 

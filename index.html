@@ -19,7 +19,7 @@
 
   <link rel="modulepreload" href="interface.js">
   <script>
-    // Apply the saved font choice before the page paints
+    // Before first paint, so the font does not switch on load
     try {
       if (localStorage.getItem('fontStyle') === 'sans') document.documentElement.classList.add('sans-font');
     } catch (e) {}
@@ -36,15 +36,15 @@
 <section id="selectionInterface" aria-live="polite">
   <label class="field-label" for="artistSelector">Artist</label>
   <div class="select-container">
-    <select id="artistSelector" class="button song-list-select" name="artistList" aria-label="Artist selection">
-      <!-- Options will be populated by JavaScript -->
+    <select id="artistSelector" class="button song-list-select" name="artistList" aria-label="Artist">
+      <!-- Filled by interface.js -->
     </select>
   </div>
 
   <label class="field-label" for="listSelector">Song list</label>
   <div class="select-container">
-    <select id="listSelector" class="button song-list-select" name="songList" aria-label="Song list selection">
-      <!-- Options will be populated by JavaScript -->
+    <select id="listSelector" class="button song-list-select" name="songList" aria-label="Song list">
+      <!-- Filled by interface.js -->
     </select>
     <div id="songCount" class="song-count" aria-live="polite"></div>
   </div>
@@ -141,7 +141,7 @@
       <button type="button" id="cancelMove" class="link-button">Cancel</button>
     </div>
     <ol id="resultList">
-      <!-- Song rankings will be populated here by JavaScript -->
+      <!-- Filled by interface.js -->
     </ol>
     <p class="fix-hint">Wrong spot? Tap a song, then the song it goes above.</p>
     <button type="button" id="copyButton" class="copy-text">Copy ranking</button>
@@ -160,7 +160,7 @@
         </tr>
         </thead>
         <tbody id="decisionHistoryBody">
-        <!-- Decision history rows will be populated here by JavaScript -->
+        <!-- Filled by interface.js -->
         </tbody>
       </table>
     </div>
@@ -198,7 +198,7 @@
     </div>
     <div class="modal-body">
       <div>One per line: "#. Song A > Song B"</div>
-      <textarea id="importTextarea" class="import-textarea" aria-label="Decisions to import" placeholder="Paste decisions here"></textarea>
+      <textarea id="importTextarea" class="import-textarea" aria-label="Decisions to import" placeholder="Paste decisions"></textarea>
     </div>
     <div class="modal-footer">
       <button id="cancelImport" class="button small-button">Cancel</button>
