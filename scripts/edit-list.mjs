@@ -226,7 +226,7 @@ function checkSongs(songs, what) {
 }
 
 // The five colours from the page, and the backdrop colours and cover link
-// too when the page sends them (after "Redo Colours from the Cover")
+// too when the page sends them (colours taken from a cover with Change)
 function checkTheme(theme, old) {
   const t = { ...(old ?? {}) };
   for (const k of ['backgroundColor', 'textColor', 'buttonColor', 'buttonHoverColor', 'buttonTextColor']) t[k] = String(theme?.[k] ?? '').toUpperCase();

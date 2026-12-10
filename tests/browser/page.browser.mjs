@@ -684,7 +684,16 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.com'], ['commit.gpgsign', 'false']]) git('config', k, v);
     git('add', '.');
     git('commit', '-q', '-m', 'Start');
-    const editServer = createAddServer({ root: dir });
+    // Spotify's replies from tests/fixtures, for the cover picker
+    const fix = f => readFileSync(join(ROOT, 'tests/fixtures', f));
+    const cover = 'https://i.scdn.co/image/test-cover';
+    const editServer = createAddServer({
+      root: dir,
+      fetchHtml: async link => link.type === 'playlist'
+        ? fix('spotify-embed-playlist.html').toString().replace('"trackList":', `"visualIdentity":{"image":[{"url":"${cover}","maxWidth":300}]},"trackList":`)
+        : fix('spotify-embed-album.html').toString().replace('"image":[]', `"image":[{"url":"${cover}","maxWidth":300}]`),
+      fetchImage: async () => fix('jpeg/base420.jpg')
+    });
     await new Promise(r => editServer.listen(0, '127.0.0.1', r));
     const base = `http://localhost:${editServer.address().port}`;
     const context = await browser.newContext({ viewport });
@@ -700,6 +709,41 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       const before = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).samia.songs.honey;
       assert.equal(await page.locator('#editSongs li').count(), before.length);
       assert.equal(await page.locator('#saveButton').isDisabled(), true);
+      // Colours from: the list's own cover, with a thumbnail
+      assert.equal(await page.locator('#srcName').textContent(), 'Honey');
+      assert.equal(await page.locator('#srcKind').textContent(), '· album cover, Samia');
+      await page.waitForFunction(() => document.getElementById('srcImg').style.backgroundImage.includes('data:image/jpeg'));
+      // Change lists the artist's covers, this one first and marked
+      await page.click('#srcChange');
+      const tiles = page.locator('#srcCovers .cover');
+      assert.deepEqual(await tiles.allTextContents(), ['Honey', 'The Baby', 'Bloodless', 'Samia (artist photo)']);
+      assert.equal(await page.locator('#srcCovers .cover[aria-pressed=true]').textContent(), 'Honey');
+      assert.match(await page.locator('#srcNote').textContent(), /until you press Save\.$/);
+      await page.waitForFunction(() => [...document.querySelectorAll('#srcCovers .thumb')].every(e => e.style.backgroundImage.includes('data:image/jpeg')));
+      assert.equal(await sideScroll(page), 0, 'cover picker scrolls sideways');
+      await page.screenshot({ path: join(tmpdir(), `edit-page-covers-${name}.png`), fullPage: true });
+      // A pasted link: Enter uses it (and does not save), Undo takes it back
+      const btn = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--btn').trim());
+      const honeyButton = await btn();
+      await page.fill('#srcLink', 'https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd');
+      await page.press('#srcLink', 'Enter');
+      await page.waitForFunction(() => document.getElementById('srcName').textContent === 'Road Trip Mix');
+      assert.equal(await page.locator('#srcKind').textContent(), '· playlist cover');
+      assert.equal(await page.locator('#srcLink').inputValue(), '');
+      assert.equal(await page.locator('#saveButton').textContent(), 'Save 1 Change');
+      assert.equal(await page.locator('#done').isHidden(), true);
+      assert.notEqual(await btn(), honeyButton);
+      await page.click('#undoColour');
+      assert.equal(await page.locator('#srcName').textContent(), 'Honey');
+      assert.equal(await btn(), honeyButton);
+      assert.equal(await page.locator('#saveButton').isDisabled(), true);
+      // A tile takes that cover's colours
+      await tiles.nth(1).click();
+      await page.waitForFunction(() => document.querySelector('#srcCovers .cover[aria-pressed=true]')?.textContent === 'The Baby');
+      assert.equal(await page.locator('#saveButton').textContent(), 'Save 1 Change');
+      await page.click('#undoColour');
+      await page.click('#srcChange');
+      assert.equal(await page.locator('#srcPicker').isHidden(), true);
       // Rename the first song, remove the second, add one, move the last up
       await page.locator('#editSongs li').nth(0).locator('input').fill(`${before[0]} (Live)`);
       await page.locator('#editSongs li').nth(1).getByRole('button', { name: `Remove ${before[1]}` }).click();
@@ -824,6 +868,15 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       await page.locator('#songs li').nth(1).locator('label').click();
       assert.equal(await page.locator('#addButton').textContent(), 'Add 11 Songs');
       await page.fill('#name', 'Bloodless (Phoebe)');
+      // Colours from: the looked-up cover, first among the artist's covers
+      assert.equal(await page.locator('#srcName').textContent(), 'Bloodless');
+      assert.equal(await page.locator('#srcKind').textContent(), '· album cover, Phoebe Bridgers');
+      await page.click('#srcChange');
+      await page.waitForFunction(() => document.querySelectorAll('#srcCovers .cover').length >= 1);
+      assert.equal(await page.locator('#srcCovers .cover').first().textContent(), 'Bloodless');
+      assert.equal(await page.locator('#srcCovers .cover').first().getAttribute('aria-pressed'), 'true');
+      assert.match(await page.locator('#srcNote').textContent(), /until you press Add\.$/);
+      await page.click('#srcChange');
       // The page sits on the site's moving backdrop, in the list's colours
       assert.equal(await page.locator('.backdrop.backdrop-canvas canvas').count(), 1);
       assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mesh-1').trim().length > 0), true);

@@ -226,6 +226,38 @@ test('Look up gives the cover colours for the picker, and Add takes colours chan
   assert.equal(JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).phoebe_bridgers.songs.bad_colours, undefined);
 });
 
+test('Colours from another cover: any link gives its colours and thumbnail once, and Add keeps that cover', async () => {
+  const playlist = 'https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd';
+  const before = fetches.length;
+  const r = await post('/api/cover', { link: playlist });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.cover, 'playlist/37i9dQZF1DX0XUsuxWHRQd');
+  assert.equal(r.json.kind, 'playlist cover');
+  assert.ok(r.json.name);
+  assert.match(r.json.image, /^data:image\/jpeg;base64,\/9j\//);
+  assert.equal(r.json.theme.cover, r.json.cover);
+  assert.ok(r.json.palette.length >= 2);
+  // Asked again (the page's cover tiles), Spotify is not read again
+  await post('/api/cover', { link: `${playlist}?si=x` });
+  assert.equal(fetches.length, before + 1);
+  // A bad link or a failed read is a plain message
+  assert.match((await post('/api/cover', { link: 'not a link' })).json.error, /Spotify/);
+  assert.equal((await post('/api/cover', { link: `https://open.spotify.com/album/${'B'.repeat(22)}` })).status, 400);
+
+  // Add the album in the playlist's colours: its backdrop and cover link are saved
+  const look = await post('/api/lookup', { link });
+  assert.equal(look.json.colourSource.cover, `album/${ALBUM_ID}`);
+  assert.equal(look.json.colourSource.kind, 'album cover');
+  assert.equal(look.json.colourSource.artist, 'Phoebe Bridgers');
+  assert.match(look.json.colourSource.image, /^data:image\/jpeg;base64,/);
+  const add = await post('/api/add', { link, artist: 'Phoebe Bridgers', name: 'Other cover', key: 'other_cover', theme: r.json.theme });
+  assert.equal(add.status, 200, add.text);
+  const saved = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).phoebe_bridgers.themes.other_cover;
+  assert.equal(saved.cover, 'playlist/37i9dQZF1DX0XUsuxWHRQd');
+  assert.deepEqual(saved.meshColors, r.json.theme.meshColors);
+  assert.equal(saved.backgroundColor, r.json.theme.backgroundColor);
+});
+
 test('Edit a list: the lists come from the files, and edits are written and checked', async () => {
   const lists = await post('/api/lists', {});
   assert.equal(lists.status, 200, lists.text);
