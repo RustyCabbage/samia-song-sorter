@@ -163,10 +163,10 @@
     <button type="button" id="copyButton" class="copy-text">Copy Ranking</button>
   </div>
   <div class="history-container">
-    <h2>Decision History</h2>
+    <h2>Preference History</h2>
     <p class="fix-hint">Tick wrong answers. Only affected songs are asked again.</p>
     <div class="decision-table">
-      <table aria-label="Decision history">
+      <table aria-label="Preference history">
         <thead>
         <tr>
           <th scope="col">#</th>
@@ -205,16 +205,16 @@
 <!-- Notification Banner -->
 <div id="copyStatus" class="copy-status-banner" aria-live="polite"></div>
 
-<!-- Import Decisions Modal -->
+<!-- Import Preferences Modal -->
 <div id="importModal" class="modal" hidden>
   <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
     <div class="modal-header">
-      <h3 class="modal-title" id="importModalTitle">Import Decisions</h3>
+      <h3 class="modal-title" id="importModalTitle">Import Preferences</h3>
       <button id="closeModal" class="close-button" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body">
       <div>One per line: "#. Song A > Song B"</div>
-      <textarea id="importTextarea" class="import-textarea" aria-label="Decisions to import" placeholder="Paste decisions"></textarea>
+      <textarea id="importTextarea" class="import-textarea" aria-label="Preferences to import" placeholder="Paste preferences"></textarea>
     </div>
     <div class="modal-footer">
       <button id="cancelImport" class="button small-button">Cancel</button>

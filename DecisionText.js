@@ -201,12 +201,12 @@ export function importSummary(stats) {
   const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
   let head;
   if (added === total && known + notInList + implied + conflicts === 0) {
-    head = `Imported ${plural(total, 'decision')}.`;
+    head = `Imported ${plural(total, 'preference')}.`;
   } else if (clean) {
     // Clean import can join two lines into one decision, so it counts lines
-    head = `Imported ${plural(added, 'decision')} from ${plural(total, 'line')}.`;
+    head = `Imported ${plural(added, 'preference')} from ${plural(total, 'line')}.`;
   } else {
-    head = `Imported ${added} of ${total} decisions.`;
+    head = `Imported ${added} of ${total} preferences.`;
   }
   const left = [
     [known, 'already known'],
