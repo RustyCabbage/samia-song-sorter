@@ -114,11 +114,11 @@
         "cover": "album/6xQIAbfKyR8HaoJmxTnOHv"
       },
       "the_baby": {
-        "backgroundColor": "#0F1112",
-        "textColor": "#C8BAB9",
+        "backgroundColor": "#485054",
+        "textColor": "#F0F1F1",
         "buttonColor": "#C8BAB9",
-        "buttonHoverColor": "#D2C6C6",
-        "buttonTextColor": "#020202",
+        "buttonHoverColor": "#AE9898",
+        "buttonTextColor": "#090A0A",
         "meshColors": [
           "#272625",
           "#C8BAB9",
@@ -402,7 +402,11 @@
         "Wood",
         "CANCELLED!",
         "Honey",
-        "The Life of a Showgirl (feat. Sabrina Carpenter)"
+        "The Life of a Showgirl (feat. Sabrina Carpenter)",
+        "Patient Zero",
+        "Cleveland!",
+        "Pink Clouding",
+        "Babylon"
       ],
       "altVersions": [
         "Teardrops on My Guitar - Pop Version",
@@ -626,18 +630,18 @@
         "cover": "album/1Mo4aZ8pdj6L1jx8zSwJnt"
       },
       "showgirl": {
-        "backgroundColor": "#4A643B",
-        "textColor": "#F1F3EF",
-        "buttonColor": "#B28B54",
-        "buttonHoverColor": "#C0A073",
-        "buttonTextColor": "#090C07",
+        "backgroundColor": "#0B0104",
+        "textColor": "#EBEBEB",
+        "buttonColor": "#930435",
+        "buttonHoverColor": "#79032B",
+        "buttonTextColor": "#EBEBEB",
         "meshColors": [
-          "#81743F",
-          "#508B69",
-          "#72AC8D",
-          "#B28B54"
+          "#290411",
+          "#56141F",
+          "#930435",
+          "#844F34"
         ],
-        "cover": "album/4a6NzYL1YHRUgx9e3YZI6I"
+        "cover": "album/4hF2gTGuPYlykYuphDxi8J"
       }
     }
   },
