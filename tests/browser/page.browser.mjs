@@ -156,7 +156,7 @@ test('export, then import through the dialog, answers every question of a new so
   await page.click('#copyHistoryButton');
   await page.click('#copyButton');
   const [history, rankingText] = await page.evaluate(() => window.__copied);
-  assert.match(history, /Decision History:\n\n1\. .+ > .+/);
+  assert.match(history, /Preference History:\n\n1\. .+ > .+/);
   assert.equal(rankingText.split('\n').slice(2).join('\n'), truth.map((song, i) => `${i + 1}. ${song}`).join('\n'));
 
   await page.click('#restartButton');
@@ -167,7 +167,7 @@ test('export, then import through the dialog, answers every question of a new so
   await page.waitForFunction(() => !document.getElementById('resultsInterface').hidden);
   assert.deepEqual(await ranking(page), truth);
   const lines = history.split('\n').filter(line => /^\d+\. /.test(line)).length;
-  assert.equal(await page.locator('#copyStatus').textContent(), `Imported ${lines} decisions.`);
+  assert.equal(await page.locator('#copyStatus').textContent(), `Imported ${lines} preferences.`);
   // The history table lists the imported decisions, not the answers worked out from them
   assert.equal(await page.locator('#decisionHistoryBody tr').count(), lines);
   assert.deepEqual(errors, []);
