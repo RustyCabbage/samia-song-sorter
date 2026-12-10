@@ -58,7 +58,7 @@ export async function readLink(text, { fetchHtml = fetchEmbedHtml, fetchImage = 
   return { link, source, theme: covered.theme, themeNote: fetchNote + covered.note, palette };
 }
 
-// What the page shows after Look up: the list as it would be added, and what
+// What the page shows after Look Up: the list as it would be added, and what
 // the site already holds for this artist and key.
 const loadFormat = async () => (await import(pathToFileURL(join(DEFAULT_ROOT, 'SongListFactory.js')).href)).formatArtistName;
 const loadData = root => JSON.parse(readFileSync(join(root, 'artist_data.json'), 'utf8'));
@@ -114,11 +114,11 @@ async function describe({ link, source, theme, themeNote, palette }, root) {
 // together (tests/add-server.test.mjs checks this).
 export function forPage(message) {
   return message
-    .replace(/Use --replace to overwrite it, or --key to pick another key\./, 'Tick "Overwrite" under More options, or change the key there.')
-    .replace(/Pick another key with --key, such as --key (\S+?)\./, 'Change the key under More options, for example to $1.')
-    .replace(/Pick another key with --key\./, 'Change the key under More options.')
+    .replace(/Use --replace to overwrite it, or --key to pick another key\./, 'Tick "Overwrite" under More Options, or change the key there.')
+    .replace(/Pick another key with --key, such as --key (\S+?)\./, 'Change the key under More Options, for example to $1.')
+    .replace(/Pick another key with --key\./, 'Change the key under More Options.')
     .replace(/,? for example --key \w+/, '')
-    .replace(/Name it with --key; lists:/, 'Set the key under More options to one of:')
+    .replace(/Name it with --key; lists:/, 'Set the key under More Options to one of:')
     .replace(/ with --artist "Name"/, ' in the Artist box')
     .replace(/Give the list a name with --name "Name"\./, 'Type a name for the list.')
     .replace(/;? ?[Tt]ry --file instead\./, '. For a pasted tracklist, run: npm run add -- --file tracks.txt')
@@ -153,7 +153,7 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
       });
     }
     if (path === '/api/pending') return oneAtATime(() => pendingCommits(root));
-    // Edit a list: every list on the site, then a change to one
+    // Edit a List: every list on the site, then a change to one
     if (path === '/api/lists') {
       return oneAtATime(() => {
         const [d, f] = [readText('artist_data.json'), readText('SongListFactory.js')];
@@ -250,7 +250,7 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
     // Not a git folder: no commit offered, the add still works.
     const before = await beforeChange();
     const result = await addFromSource({ ...read, theme, opts, root });
-    // The next Look up of this link reads Spotify again
+    // The next Look Up of this link reads Spotify again
     looked.delete(`${read.link.type}/${read.link.id}`);
     if (!result.written) return { ...result, commitFiles: [], commitMessage: '', handEdits: [] };
     return { ...result, ...record(before, files, commitMessage(result)) };

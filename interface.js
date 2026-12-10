@@ -313,7 +313,7 @@ function saveNow() {
   return saved;
 }
 
-// "Finish later" is offered only when answers are being saved
+// "Finish Later" is offered only when answers are being saved
 function showSaveState(works) {
   DOM.saveNote.textContent = works
     ? 'Saved in this browser. Safe to close the tab.'
@@ -350,8 +350,8 @@ function updateResumeBox() {
     `: ${answerText}, about ${saved.percent}% done. Last answer ${savedTimeFormat.format(new Date(saved.savedAt))}. ` +
     'Same song order and sort type.');
   DOM.startOverButton.textContent = imported > 0
-    ? 'Start over (clears all)'
-    : `Start over (clears ${plural(answers, 'answer')})`;
+    ? 'Start Over (Clears All)'
+    : `Start Over (Clears ${plural(answers, 'Answer')})`;
 }
 
 function resumeSort() {
@@ -368,7 +368,7 @@ function startOver() {
   startSortingProcess();
 }
 
-// "Finish later": save now and go back to the list screen
+// "Finish Later": save now and go back to the list screen
 function leaveSort() {
   // A save that fails now would lose the answers: stay, and say so
   if (!saveNow()) return;
@@ -785,7 +785,7 @@ function whyPanel(above, below) {
   const redoButton = document.createElement('button');
   redoButton.type = 'button';
   redoButton.className = 'button small-button why-redo';
-  redoButton.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'answer')}` : 'Tick answers to redo';
+  redoButton.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'Answer')}` : 'Tick Answers to Redo';
   redoButton.disabled = fix.marked.size === 0;
   const cancel = document.createElement('button');
   cancel.type = 'button';
@@ -856,7 +856,7 @@ function updateWhyPanel() {
   if (!panel) return;
   const button = panel.querySelector('.why-redo');
   button.disabled = fix.marked.size === 0;
-  button.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'answer')}` : 'Tick answers to redo';
+  button.textContent = fix.marked.size > 0 ? `Redo ${plural(fix.marked.size, 'Answer')}` : 'Tick Answers to Redo';
   // Picking now drops the ticked answers too, so its count changes
   estimateChoice(fix.target, fix.moving, panel.querySelector('.pick-cost'));
 }

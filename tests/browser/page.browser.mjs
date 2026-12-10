@@ -379,7 +379,7 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     await page.click('#copyHistoryButton');
     const copied = await page.evaluate(() => window.__copied.at(-1));
     for (const pair of droppedPairs) assert.ok(!copied.includes(pair), `copied a dropped answer: ${pair}`);
-    // Copy ranking gives song names only, without the move arrows
+    // Copy Ranking gives song names only, without the move arrows
     await page.click('#copyButton');
     const copiedRanking = await page.evaluate(() => window.__copied.at(-1));
     assert.deepEqual(copiedRanking.split('\n').filter(l => /^\d+\. /.test(l)), after.map((s, i) => `${i + 1}. ${s}`));
@@ -609,7 +609,7 @@ test('answer numbers in the decision history stay on one line', async () => {
   await context.close();
 });
 
-// Edit a list on the local add page, on a copy of this folder
+// Edit a List on the local add page, on a copy of this folder
 for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
   test(`add page: edit a list and start a discography, then commit (${name})`, async () => {
     const { createAddServer } = await import('../../scripts/add-server.mjs');
@@ -644,7 +644,7 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       await page.locator('#editSongs li').nth(1).getByRole('button', { name: `Remove ${before[1]}` }).click();
       await page.fill('#newSong', 'A New Song');
       await page.press('#newSong', 'Enter');
-      assert.equal(await page.locator('#saveButton').textContent(), 'Save 3 changes');
+      assert.equal(await page.locator('#saveButton').textContent(), 'Save 3 Changes');
       assert.equal(await page.locator('#editSongs li.gone').count(), 1);
       assert.equal(await page.locator('#editSongs li').nth(0).locator('.tag').textContent(), 'renamed');
       assert.equal(await sideScroll(page), 0, 'edit page scrolls sideways');
@@ -655,9 +655,9 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       const after = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).samia.songs.honey;
       assert.deepEqual(after, [`${before[0]} (Live)`, ...before.slice(2), 'A New Song']);
       assert.match(await page.locator('#commitNote').textContent(), /as "Edit Honey \(Samia\): 1 renamed, 1 removed, 1 added"/);
-      assert.equal(await page.locator('#againButton').textContent(), 'Edit another');
+      assert.equal(await page.locator('#againButton').textContent(), 'Edit Another');
 
-      // Start a discography for an artist without one
+      // Start a Discography for an artist without one
       await page.click('#againButton');
       await page.selectOption('#editArtist', 'lorde');
       await page.selectOption('#editList', 'start');
@@ -759,9 +759,9 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       assert.equal(await page.locator('#songs li').count(), 13);
       // The 15-second intro starts unticked
       assert.equal(await page.locator('#songs li').first().locator('input').isChecked(), false);
-      assert.equal(await page.locator('#addButton').textContent(), 'Add 12 songs');
+      assert.equal(await page.locator('#addButton').textContent(), 'Add 12 Songs');
       await page.locator('#songs li').nth(1).locator('label').click();
-      assert.equal(await page.locator('#addButton').textContent(), 'Add 11 songs');
+      assert.equal(await page.locator('#addButton').textContent(), 'Add 11 Songs');
       await page.fill('#name', 'Bloodless (Phoebe)');
       // The page sits on the site's moving backdrop, in the list's colours
       assert.equal(await page.locator('.backdrop.backdrop-canvas canvas').count(), 1);

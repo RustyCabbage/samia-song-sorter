@@ -163,7 +163,7 @@ export function defaultTheme(dataText, factoryText) {
   return m ? JSON.parse(dataText)[m[1]]?.themes?.[m[2]] ?? null : null;
 }
 
-// Every artist on the site with its lists and discography, for Edit a list
+// Every artist on the site with its lists and discography, for Edit a List
 export function listsForPage(dataText, factoryText) {
   const data = JSON.parse(dataText);
   const factory = factoryText.replace(/\r\n/g, '\n');
@@ -185,7 +185,7 @@ export function listsForPage(dataText, factoryText) {
     }));
     const disco = readDiscography(factory, artistKey);
     const name = displayNameIn(call.text) || defaultArtistName(artistKey);
-    // What "Start a discography" begins with: the shown albums in data
+    // What "Start a Discography" begins with: the shown albums in data
     // order, leaving out one that repeats a song from an earlier one
     let start = null;
     if (!disco) {
@@ -226,7 +226,7 @@ function checkSongs(songs, what) {
 }
 
 // The five colours from the page, and the backdrop colours and cover link
-// too when the page sends them (after "Redo colours from the cover")
+// too when the page sends them (after "Redo Colours from the Cover")
 function checkTheme(theme, old) {
   const t = { ...(old ?? {}) };
   for (const k of ['backgroundColor', 'textColor', 'buttonColor', 'buttonHoverColor', 'buttonTextColor']) t[k] = String(theme?.[k] ?? '').toUpperCase();

@@ -113,12 +113,12 @@ code { font-size: .95em; }
 <body>
 <div class="backdrop" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
 <main>
-  <h1>Add a list</h1>
+  <h1>Add a List</h1>
   <p class="sub">Paste a Spotify album, playlist or artist link. Runs on this computer only; close the black window to stop.</p>
 
   <div class="tabs" id="tabs" role="group" aria-label="What to do">
     <button type="button" id="tabAdd" aria-pressed="true">Add from Spotify</button>
-    <button type="button" id="tabEdit" aria-pressed="false">Edit a list</button>
+    <button type="button" id="tabEdit" aria-pressed="false">Edit a List</button>
   </div>
 
   <div class="card" id="offline" hidden>
@@ -130,7 +130,7 @@ code { font-size: .95em; }
     <label for="link">Spotify link</label>
     <div class="row">
       <input id="link" type="text" autocomplete="off" spellcheck="false" placeholder="https://open.spotify.com/album/...">
-      <button id="lookupButton" type="submit">Look up</button>
+      <button id="lookupButton" type="submit">Look Up</button>
     </div>
   </form>
 
@@ -141,7 +141,7 @@ code { font-size: .95em; }
       <div><h2 id="listTitle" data-uses="text"></h2><p id="listMeta"></p></div>
     </div>
     <div id="previewColourSlot"><div id="colourBox">
-      <div class="chips" id="chipRow"><div class="chips" id="chips" role="group" aria-label="Colours"></div><button type="button" class="chip" id="undoColour" hidden>↶ Undo colour</button></div>
+      <div class="chips" id="chipRow"><div class="chips" id="chips" role="group" aria-label="Colours"></div><button type="button" class="chip" id="undoColour" hidden>↶ Undo Colour</button></div>
       <p class="note" id="slotTip"></p>
       <div class="picker" id="picker" hidden>
         <h3 id="pickerTitle"></h3>
@@ -150,7 +150,7 @@ code { font-size: .95em; }
         <div class="dots" id="coverDots"></div>
         <span class="label">Darker, lighter, softer, stronger</span>
         <div class="dots" id="shadeDots"></div>
-        <div class="foot"><p class="note">Crossed out: text would be hard to read.</p><button type="button" class="link" id="resetColours">Reset all</button></div>
+        <div class="foot"><p class="note">Crossed out: text would be hard to read.</p><button type="button" class="link" id="resetColours">Reset All</button></div>
       </div>
       <div class="fields" id="fields"></div>
       <div class="sample" id="sample" data-uses="page" aria-label="Sorter preview in these colours">
@@ -174,7 +174,7 @@ code { font-size: .95em; }
       <ol id="songs" aria-labelledby="songsLabel"></ol>
       <ul class="notes" id="lookupNotes"></ul>
       <details id="more">
-        <summary>More options</summary>
+        <summary>More Options</summary>
         <label for="key">Key in artist_data.json</label>
         <input id="key" type="text" autocomplete="off" spellcheck="false">
         <label class="check"><input id="replace" type="checkbox"> Overwrite if this key exists</label>
@@ -184,7 +184,7 @@ code { font-size: .95em; }
     <p class="note" id="artistPhotoNote" hidden>Artist links set only the artist colours, used by the discography list and lists without a cover.</p>
     <div class="actions">
       <button id="addButton" type="submit" data-uses="button buttonText">Add</button>
-      <button id="themeButton" type="button" class="ghost">Only redo the colours</button>
+      <button id="themeButton" type="button" class="ghost">Only Redo the Colours</button>
     </div>
   </form>
 
@@ -205,7 +205,7 @@ code { font-size: .95em; }
       <div id="editBody">
         <div id="editNameBox"><label for="editName">Name on the site</label><input id="editName" type="text" autocomplete="off"></div>
         <div id="editColourSlot"></div>
-        <div class="actions" id="redoBox"><button type="button" class="ghost" id="redoCover">Redo colours from the cover</button></div>
+        <div class="actions" id="redoBox"><button type="button" class="ghost" id="redoCover">Redo Colours from the Cover</button></div>
         <span class="label" id="editSongsLabel" style="margin-top:1em">Songs</span>
         <ol class="ed" id="editSongs" aria-labelledby="editSongsLabel"></ol>
         <div class="row" style="margin-top:8px">
@@ -215,8 +215,8 @@ code { font-size: .95em; }
         <p class="note">Changing the songs resets saved sorts of this list.</p>
         <div class="actions">
           <button type="submit" id="saveButton" data-uses="button buttonText">Save</button>
-          <button type="button" class="ghost" id="undoEdits">Undo all</button>
-          <button type="button" class="ghost danger" id="deleteList">Delete list</button>
+          <button type="button" class="ghost" id="undoEdits">Undo All</button>
+          <button type="button" class="ghost danger" id="deleteList">Delete List</button>
         </div>
       </div>
     </form>
@@ -230,9 +230,9 @@ code { font-size: .95em; }
     <p class="note" id="doneSaved"></p>
     <ul class="notes" id="doneNotes"></ul>
     <div class="actions">
-      <a class="button" id="openSorter" target="_blank" rel="noopener">Open in sorter</a>
+      <a class="button" id="openSorter" target="_blank" rel="noopener">Open in Sorter</a>
       <button id="commitButton" type="button">Commit</button>
-      <button id="againButton" type="button" class="ghost">Add another</button>
+      <button id="againButton" type="button" class="ghost">Add Another</button>
     </div>
     <p class="note" id="commitNote"></p>
   </div>
@@ -255,7 +255,7 @@ import { SLOTS, colourChoices } from '../scripts/cover-theme.mjs';
 const $ = id => document.getElementById(id);
 // The site's own first theme (Bloodless), until a link is looked up
 const DEFAULT_THEME = { backgroundColor: '#292929', textColor: '#EEEEEE', buttonColor: '#949A9B', buttonHoverColor: '#A7ACAD', buttonTextColor: '#050505', meshColors: ['#6B6E71', '#4B4D52', '#949A9B', '#323135'] };
-let found = null; // the last Look up answer
+let found = null; // the last Look Up answer
 let theme = null; // the colours being looked at, as changed on the page
 // What the colour chips work on: { original (theme), palette, name,
 // songs (titles for the sample), card (the card holding the chips), onChange }
@@ -426,7 +426,7 @@ function undoColour() {
   ({ theme, palette: ctx.palette } = undoStack.pop());
   showColours();
 }
-// Leaving a list's colours (after Add, Add another, a tab switch): no steps left
+// Leaving a list's colours (after Add, Add Another, a tab switch): no steps left
 function forgetColours() {
   undoStack.length = 0;
   $('undoColour').hidden = true;
@@ -483,12 +483,12 @@ const ticked = () => [...$('songs').querySelectorAll('input')].filter(i => i.che
 function updateAddButton() {
   if (!found) return;
   if (found.type === 'artist') {
-    $('addButton').textContent = 'Set the artist colours';
+    $('addButton').textContent = 'Set the Artist Colours';
     $('addButton').disabled = !found.theme;
     return;
   }
   const n = ticked();
-  $('addButton').textContent = `Add ${n} song${n === 1 ? '' : 's'}`;
+  $('addButton').textContent = `Add ${n} Song${n === 1 ? '' : 's'}`;
   $('addButton').disabled = n < 2;
 }
 
@@ -611,7 +611,7 @@ function showDone(r, { title, saved, notes, key }) {
   $('doneNotes').replaceChildren(...notes.map(n => el('li', { textContent: n })));
   $('openSorter').hidden = key === false;
   $('openSorter').href = key ? `/?list=${encodeURIComponent(key)}` : '/';
-  $('againButton').textContent = mode === 'edit' ? 'Edit another' : 'Add another';
+  $('againButton').textContent = mode === 'edit' ? 'Edit Another' : 'Add Another';
   lastKey = key || null;
   // No files to commit: the folder is not a git folder
   const n = r.commitFiles.length;
@@ -777,7 +777,7 @@ function fillLists(want) {
   if (!a) return;
   const opts = a.lists.map(l => el('option', { value: `list:${l.key}`, textContent: l.shown ? l.name : `${l.name} (not shown on its own)` }));
   opts.push(a.discography ? el('option', { value: 'disco', textContent: a.discography.name || `${a.name} Discography` })
-    : el('option', { value: 'start', textContent: 'Start a discography' }));
+    : el('option', { value: 'start', textContent: 'Start a Discography' }));
   $('editList').replaceChildren(...opts);
   if (want && opts.some(o => o.value === want)) $('editList').value = want;
 }
@@ -816,7 +816,7 @@ function showEdit() {
   $('editName').value = edit.kind === 'list' ? edit.list.name : '';
   $('deleteList').hidden = edit.kind !== 'list' || edit.list.inCode;
   $('editName').disabled = edit.kind === 'list' && edit.list.sharedWith.length > 0;
-  $('deleteList').textContent = 'Delete list';
+  $('deleteList').textContent = 'Delete List';
   $('deleteList').classList.remove('sure');
   $('newSong').placeholder = edit.kind === 'list' ? 'Add a song' : 'Add a song on no album';
   $('editSongsLabel').textContent = edit.kind === 'list' ? 'Songs' : 'In order';
@@ -911,10 +911,10 @@ function showEditCount() {
     `${edit.rows.filter(r => !r.gone).reduce((t, r) => t + (r.album !== undefined ? r.count : 1), 0)} songs`,
     n ? `${n} change${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
   if (edit.kind === 'start') {
-    $('saveButton').textContent = 'Start the discography';
+    $('saveButton').textContent = 'Start the Discography';
     $('saveButton').disabled = false;
   } else {
-    $('saveButton').textContent = n ? `Save ${n} change${n === 1 ? '' : 's'}` : 'Save';
+    $('saveButton').textContent = n ? `Save ${n} Change${n === 1 ? '' : 's'}` : 'Save';
     $('saveButton').disabled = !n;
   }
   $('undoEdits').hidden = !n;

@@ -113,7 +113,7 @@ test('Add writes the list with the songs left unticked left out, then the site s
   assert.equal(again.json.artistKnown, true);
   const refused = await post('/api/add', { link, artist: 'Phoebe Bridgers', name: 'Bloodless (test)', key: 'bloodless_pb' });
   assert.equal(refused.status, 400);
-  assert.match(refused.json.error, /already has a list "bloodless_pb"\. Tick "Overwrite" under More options/);
+  assert.match(refused.json.error, /already has a list "bloodless_pb"\. Tick "Overwrite" under More Options/);
   const replaced = await post('/api/add', { link, artist: 'Phoebe Bridgers', name: 'Bloodless (test)', key: 'bloodless_pb', replace: true });
   assert.equal(replaced.status, 200, replaced.text);
   assert.equal(replaced.json.songs.length, 13);
