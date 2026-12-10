@@ -83,6 +83,17 @@ export class SongSorterFactory {
     };
   }
 
+  /**
+   * Switch between one question at a time and the list of open questions
+   * while a sort runs. The answers and the queue stay as they are.
+   */
+  setShowAll(showAll) {
+    const sorter = this.currentSorter;
+    if (!sorter || sorter.detached) return;
+    sorter.showAll = Boolean(showAll);
+    sorter.showComparison();
+  }
+
   stop() {
     this.currentSorter?.detach();
   }

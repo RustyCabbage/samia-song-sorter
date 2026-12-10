@@ -38,6 +38,8 @@ const DOM = (() => {
     leaveButton: "leaveButton",
     copyDecisionsButton: "copyDecisionsButton",
     importDecisionsButton: "importDecisionsButton",
+    sortFocusModeToggle: "sortFocusModeToggle",
+    sortSansFontToggle: "sortSansFontToggle",
     cleanPrefsToggle: "cleanPrefsToggle",
 
     // Results interface
@@ -88,6 +90,12 @@ const state = (() => {
   };
 
   const uiUpdaters = {
+    listView: (value) => {
+      DOM.focusModeToggle.checked = !value;
+      DOM.sortFocusModeToggle.checked = !value;
+      // Switched in the middle of a sort: show the open questions the new way
+      if (!DOM.sortingInterface.hidden) showQuestionView();
+    },
     useCleanPrefs: (value) => {
       DOM.cleanPrefsToggle.checked = value;
       DOM.resultsCleanPrefsToggle.checked = value;
@@ -183,6 +191,8 @@ function applyTheme() {
 // The saved choice is applied by a small script in index.html before paint.
 function setSansFont(useSans) {
   document.documentElement.classList.toggle('sans-font', useSans);
+  DOM.sansFontToggle.checked = useSans;
+  DOM.sortSansFontToggle.checked = useSans;
   try {
     localStorage.setItem('fontStyle', useSans ? 'sans' : 'serif');
   } catch (e) {
@@ -426,6 +436,8 @@ const eventHandlers = {
     mergeTypeToggle: (e) => state.shouldMergeInsert = e.target.checked,
     focusModeToggle: (e) => state.listView = !e.target.checked,
     sansFontToggle: (e) => setSansFont(e.target.checked),
+    sortFocusModeToggle: (e) => state.listView = !e.target.checked,
+    sortSansFontToggle: (e) => setSansFont(e.target.checked),
     cleanPrefsToggle: (e) => state.useCleanPrefs = e.target.checked,
     resultsCleanPrefsToggle: (e) => state.useCleanPrefs = e.target.checked
   }
@@ -505,14 +517,7 @@ function renderOpenQuestions(shown, openCount) {
   rows.forEach((row, i) => {
     if (DOM.pairList.children[i] !== row) DOM.pairList.insertBefore(row, DOM.pairList.children[i] ?? null);
   });
-  if (before.length > 0) {
-    for (const row of fresh) {
-      // A row that moves again starts its wait again
-      clearTimeout(freshTimers.get(row));
-      row.classList.add('fresh');
-      freshTimers.set(row, setTimeout(() => row.classList.remove('fresh'), FRESH_ROW_MS));
-    }
-  }
+  if (before.length > 0) fresh.forEach(markFresh);
 
   if (state.refocusRow !== null) {
     const open = [...DOM.pairList.children].filter(row => !row.classList.contains('answered'));
@@ -530,6 +535,13 @@ function renderOpenQuestions(shown, openCount) {
     if (waiting > 0) note += ` ${waiting} more waiting.`;
   }
   DOM.batchNote.textContent = note;
+}
+
+// The row ignores taps for FRESH_ROW_MS; a row that moves again starts its wait again
+function markFresh(row) {
+  clearTimeout(freshTimers.get(row));
+  row.classList.add('fresh');
+  freshTimers.set(row, setTimeout(() => row.classList.remove('fresh'), FRESH_ROW_MS));
 }
 
 function pairButton(song, isLeft) {
@@ -556,6 +568,21 @@ function answerFromList(e) {
   songSorterFactory.handleOption(button.dataset.left === 'true', Number(row.dataset.id));
 }
 
+// The two big buttons (focus mode) or the list of open questions. With
+// `redraw`, the running sort draws its open questions again the new way.
+function showQuestionView(redraw = true) {
+  DOM.choices.hidden = state.listView;
+  DOM.pairList.hidden = !state.listView;
+  DOM.batchNote.hidden = !state.listView;
+  DOM.pairList.replaceChildren();
+  state.refocusRow = null;
+  if (!redraw) return;
+  songSorterFactory.setShowAll(state.listView);
+  // Switched to the list mid-sort: the rows land where the pointer may be,
+  // so every one waits like a new row
+  if (state.listView) [...DOM.pairList.children].forEach(markFresh);
+}
+
 function startSortingProcess(saved = null) {
   if (!state.currentSongList) {
     alert('Pick an artist and list first.');
@@ -567,10 +594,7 @@ function startSortingProcess(saved = null) {
 
   showInterface("sorting");
   document.getElementById("progressBar").value = 0;
-  DOM.choices.hidden = state.listView;
-  DOM.pairList.hidden = !state.listView;
-  DOM.batchNote.hidden = !state.listView;
-  DOM.pairList.replaceChildren();
+  showQuestionView(false);
   const view = {
     showAll: state.listView, maxShown: LIST_VIEW_MAX, onQueueChange: renderOpenQuestions, onSaveNeeded: scheduleSave
   };
@@ -960,10 +984,7 @@ function redo(drop, added = null) {
 
   showInterface("sorting");
   document.getElementById("progressBar").value = 0;
-  DOM.choices.hidden = state.listView;
-  DOM.pairList.hidden = !state.listView;
-  DOM.batchNote.hidden = !state.listView;
-  DOM.pairList.replaceChildren();
+  showQuestionView(false);
   DOM.leaveButton.hidden = true;
   const saveNote = DOM.saveNote.textContent;
   DOM.saveNote.textContent = "Fixes aren't saved. Finish before closing the tab.";
@@ -1000,6 +1021,8 @@ function initializeApp() {
   state.shouldMergeInsert = DOM.mergeTypeToggle.checked;
   state.listView = !DOM.focusModeToggle.checked;
   DOM.sansFontToggle.checked = document.documentElement.classList.contains('sans-font');
+  DOM.sortSansFontToggle.checked = DOM.sansFontToggle.checked;
+  DOM.sortFocusModeToggle.checked = DOM.focusModeToggle.checked;
   state.useCleanPrefs = DOM.cleanPrefsToggle.checked;
 
   showInterface("selection");

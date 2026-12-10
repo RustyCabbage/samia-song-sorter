@@ -371,7 +371,8 @@
 /* Responsive styles */
 html.sans-font .choice-button {
   font-size: 1.1em;
-  font-weight: 700;
+  font-weight: 550;
+  letter-spacing: -0.01em;
 }
 
 @media (max-width: 450px) {
