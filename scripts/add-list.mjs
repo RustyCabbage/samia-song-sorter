@@ -466,6 +466,30 @@ export async function addFromSource({ source, link, theme, themeNote, opts, root
     formatAlbumName
   }, { artist, name, key: opts.key, songs, replace: opts.replace, theme });
 
+  // Where it shows: page ticks (opts.shown, opts.inDiscography), left as
+  // they are when not given
+  if (typeof opts.shown === 'boolean' || typeof opts.inDiscography === 'boolean') {
+    const { placeList, artistOnSite, whereShown } = await import('./edit-list.mjs');
+    const crlf = plan.factoryText.includes('\r\n');
+    const data = JSON.parse(plan.dataText);
+    const placed = placeList(data, plan.factoryText.replace(/\r\n/g, '\n'), plan.artistKey, plan.key, {
+      shown: typeof opts.shown === 'boolean' ? opts.shown : undefined,
+      inDiscography: typeof opts.inDiscography === 'boolean' ? opts.inDiscography : undefined
+    });
+    if (!artistOnSite(data, placed.factory, plan.artistKey)) {
+      throw new Error(`That would leave ${artist} with nothing on the site. Show it as its own list, or put it in a discography.`);
+    }
+    plan.factoryText = crlf ? placed.factory.replace(/\n/g, '\r\n') : placed.factory;
+    plan.placed = placed.changes;
+    // The hand-built discography note is moot once the list is placed in it
+    if (opts.inDiscography === true) plan.notes = plan.notes.filter(n => !/hand-built discography list/.test(n));
+    const now = whereShown(placed.factory, plan.artistKey, plan.key);
+    const added = placed.changes.includes('added to the discography');
+    if (!now.shown && now.inDiscography) plan.notes.push(`Shown only inside the ${artist} Discography${added ? ', at the end. Move it into place under Edit a List' : ''}.`);
+    else if (added) plan.notes.push(`Also added to the end of the ${artist} Discography. Move it into place under Edit a List.`);
+    else if (!now.shown && !now.inDiscography) plan.notes.push('Not on the site: it is neither its own list nor in a discography. Its songs stay in artist_data.json.');
+  }
+
   log(`${name} by ${artist}: ${songs.length} songs (key ${plan.artistKey}.${plan.key})`);
   const byTitle = new Map(source.tracks.map(t => [cleanName(t.title), t.ms]));
   songs.forEach((s, i) => log(`  ${String(i + 1).padStart(2)}. ${s}${byTitle.get(s) != null ? `  ${fmtTime(byTitle.get(s))}` : ''}`));
@@ -481,7 +505,7 @@ export async function addFromSource({ source, link, theme, themeNote, opts, root
   }
   log(themeNote);
   for (const n of plan.notes) log(n);
-  const result = { kind: 'list', artist, name, artistKey: plan.artistKey, key: plan.key, songs, skipped, theme, notes: [...notes, themeNote, ...plan.notes], written: false };
+  const result = { kind: 'list', artist, name, artistKey: plan.artistKey, key: plan.key, songs, skipped, theme, notes: [...notes, themeNote, ...plan.notes], placed: plan.placed ?? [], written: false };
 
   if (opts.dryRun) {
     log('Dry run: nothing written.');

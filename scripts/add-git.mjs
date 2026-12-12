@@ -41,7 +41,7 @@ export async function uncommitted(root, files = []) {
 
 // The commit message for what an Add did
 export function commitMessage(result) {
-  if (result.kind === 'list') return `Add ${result.name} by ${result.artist}`;
+  if (result.kind === 'list') return `Add ${result.name} by ${result.artist}${result.placed?.length ? ` (${result.placed.join(', ')})` : ''}`;
   if (result.kind === 'list-theme') return `New colours for ${result.key} (${result.artist})`;
   return `New colours for ${result.artist}`;
 }
