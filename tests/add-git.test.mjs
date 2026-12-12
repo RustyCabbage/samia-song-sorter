@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createAddServer } from '../scripts/add-server.mjs';
-import { commitFiles, liveSiteUrl } from '../scripts/add-git.mjs';
+import { commitFiles, liveSiteUrl, syncMain, pushMain } from '../scripts/add-git.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FIX = name => join(ROOT, 'tests', 'fixtures', name);
@@ -130,22 +130,24 @@ test('two Adds before a Commit go into one commit with both files and both names
   assert.equal((await post('/api/pending')).json.commits.length, 2);
 });
 
-test('with GitHub ahead, Push stops while files have changes not committed, and changes nothing', async () => {
+test('with GitHub ahead, Push stops when a file GitHub changed also has changes not committed here, and changes nothing', async () => {
   changeOnGitHub(d => { d.lorde.theme.textColor = d.lorde.theme.textColor.toLowerCase(); }, 'Lorde change on GitHub');
+  const data = join(work, 'artist_data.json');
+  const saved = readFileSync(data, 'utf8');
+  writeFileSync(data, saved + '\n');
   const head = run(work, 'rev-parse', 'HEAD');
   const p = await post('/api/push');
   assert.equal(p.status, 400);
-  assert.match(p.json.error, /^Not pushed: GitHub has 1 commit this folder lacks, and these files have uncommitted changes: (README\.md, notes\.txt|notes\.txt, README\.md)\./);
+  assert.match(p.json.error, /^Not pushed: GitHub has 1 commit this folder lacks, and they change artist_data\.json, which also has changes not committed here\./);
   assert.equal(run(work, 'rev-parse', 'HEAD'), head);
   assert.match(run(work, 'status', '--porcelain'), /^A  notes\.txt$/m);
   assert.match(run(work, 'status', '--porcelain'), /^ M README\.md$/m);
+  assert.match(run(work, 'status', '--porcelain'), /^ M artist_data\.json$/m);
   assert.equal(run(origin, 'log', '-1', '--format=%s', 'main'), 'Lorde change on GitHub');
-  // Put them aside for the push; a file git does not track does not count
-  run(work, 'reset', '-q', 'notes.txt');
-  run(work, 'checkout', '--', 'README.md');
+  writeFileSync(data, saved);
 });
 
-test('Push sends every commit GitHub lacks, after taking GitHub\'s newer commits first', async () => {
+test('Push sends every commit GitHub lacks, after taking GitHub\'s newer commits first, and keeps other changes not committed', async () => {
   const p = await post('/api/push');
   assert.equal(p.status, 200, JSON.stringify(p.json));
   assert.deepEqual(p.json.pushed.map(c => c.subject), ['Add Second (test) by Phoebe Bridgers; New colours for bloodless (Samia)', 'Add Bloodless (test) by Phoebe Bridgers']);
@@ -154,11 +156,16 @@ test('Push sends every commit GitHub lacks, after taking GitHub\'s newer commits
     ['Add Second (test) by Phoebe Bridgers; New colours for bloodless (Samia)', 'Add Bloodless (test) by Phoebe Bridgers', 'Lorde change on GitHub', 'Start']);
   assert.equal(p.json.head, run(origin, 'rev-parse', 'main'));
   assert.deepEqual((await post('/api/pending')).json.commits, []);
-  // The file git does not track is still there
-  assert.match(run(work, 'status', '--porcelain'), /^\?\? notes\.txt$/m);
+  // Set aside for the rebase and put back after
+  assert.equal(readFileSync(join(work, 'README.md'), 'utf8'), 'edited\n');
+  assert.equal(readFileSync(join(work, 'notes.txt'), 'utf8'), 'mine\n');
+  assert.ok(!run(work, 'stash', 'list'), 'a stash was left behind');
   // Nothing left to push: Push says so and pushes nothing
   const again = await post('/api/push');
   assert.deepEqual(again.json.pushed, []);
+  run(work, 'reset', '-q', 'notes.txt');
+  run(work, 'checkout', '--', 'README.md');
+  rmSync(join(work, 'notes.txt'));
 });
 
 test('a clash with GitHub pushes nothing and leaves the commit in the folder', async () => {
@@ -172,7 +179,7 @@ test('a clash with GitHub pushes nothing and leaves the commit in the folder', a
   const before = run(work, 'rev-parse', 'HEAD');
   const p = await post('/api/push');
   assert.equal(p.status, 400);
-  assert.match(p.json.error, /^Not pushed: GitHub has 1 commit this folder lacks, and they change the same lines of artist_data\.json\. Your commits are still here\./);
+  assert.match(p.json.error, /^Not pushed: GitHub has 1 commit this folder lacks, and they change the same lines of artist_data\.json as your commits\. Your commits are still here, unchanged\./);
   assert.equal(run(work, 'diff', '--name-only', '--diff-filter=U'), '');
   assert.equal(run(work, 'status', '--porcelain', '--untracked-files=no'), '');
   assert.equal(run(work, 'rev-parse', 'HEAD'), before);
@@ -231,4 +238,53 @@ test('the live check compares the live artist_data.json with the pushed one', as
   run(work, 'remote', 'set-url', 'origin', 'git@github.com:RustyCabbage/samia-song-sorter.git');
   assert.equal(await liveSiteUrl(work), 'https://rustycabbage.github.io/samia-song-sorter/');
   run(work, 'remote', 'set-url', 'origin', origin);
+});
+
+test('Commit takes GitHub\'s newer commits first, so a later "git pull" fast-forwards', async () => {
+  changeOnGitHub(d => { d.lorde.theme.textColor = d.lorde.theme.textColor.toUpperCase(); }, 'Another change on GitHub');
+  await post('/api/lookup', { link: ALBUM });
+  const add = await post('/api/add', { link: ALBUM, artist: 'Phoebe Bridgers', name: 'Synced (test)', key: 'synced_pb' });
+  assert.equal(add.status, 200, JSON.stringify(add.json));
+  const c = await post('/api/commit');
+  assert.equal(c.status, 200, JSON.stringify(c.json));
+  assert.equal(c.json.pulled, 1);
+  assert.equal(c.json.note, '');
+  assert.equal(c.json.hash, run(work, 'rev-parse', '--short', 'HEAD'));
+  assert.equal(run(work, 'rev-parse', 'HEAD~1'), run(origin, 'rev-parse', 'main'));
+  assert.deepEqual(subjects(work, 'origin/main..HEAD'), ['Add Synced (test) by Phoebe Bridgers']);
+  // A plain fast-forward-only pull now works, with nothing new on GitHub
+  run(work, 'pull', '-q', '--ff-only', 'origin', 'main');
+  // With nothing new on GitHub, a sync takes nothing
+  assert.deepEqual(await syncMain(work), { pulled: 0 });
+  assert.equal((await post('/api/push')).status, 200);
+});
+
+test('a clash at Commit keeps the commit, leaves no rebase half done, and says what to do', async () => {
+  changeOnGitHub(d => { d.phoebe_bridgers.songs.synced_pb[0] = 'Changed on GitHub'; }, 'Clashing change on GitHub');
+  const path = join(work, 'artist_data.json');
+  const data = JSON.parse(readFileSync(path, 'utf8'));
+  data.phoebe_bridgers.songs.synced_pb[0] = 'Changed here';
+  writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
+  const done = await commitFiles(work, ['artist_data.json'], 'Clashing change here');
+  await assert.rejects(syncMain(work), /GitHub has 1 commit this folder lacks, and they change the same lines of artist_data\.json as your commits\. Your commits are still here, unchanged\./);
+  assert.equal(run(work, 'rev-parse', '--short', 'HEAD'), done.hash);
+  assert.equal(run(work, 'status', '--porcelain', '--untracked-files=no'), '');
+  assert.ok(!existsSync(join(work, '.git', 'rebase-merge')) && !existsSync(join(work, '.git', 'rebase-apply')), 'a rebase was left half done');
+  run(work, 'reset', '-q', '--hard', 'origin/main');
+});
+
+test('a rebase the owner has under way is left alone', async () => {
+  changeOnGitHub(d => { d.phoebe_bridgers.songs.synced_pb[0] = 'Again on GitHub'; }, 'Third change on GitHub');
+  const path = join(work, 'artist_data.json');
+  const data = JSON.parse(readFileSync(path, 'utf8'));
+  data.phoebe_bridgers.songs.synced_pb[0] = 'Again here';
+  writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
+  run(work, 'commit', '-q', '-am', 'Mine');
+  run(work, 'fetch', '-q', 'origin', 'main');
+  assert.throws(() => run(work, 'rebase', 'origin/main'));
+  await assert.rejects(syncMain(work), /A rebase or merge is already under way/);
+  await assert.rejects(pushMain(work), /already under way/);
+  assert.ok(existsSync(join(work, '.git', 'rebase-merge')) || existsSync(join(work, '.git', 'rebase-apply')), 'the owner\'s rebase was aborted');
+  run(work, 'rebase', '--abort');
+  run(work, 'reset', '-q', '--hard', 'origin/main');
 });
