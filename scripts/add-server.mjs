@@ -21,7 +21,7 @@ import {
 import { paletteFromPixels, themeProblems, SLOTS } from './cover-theme.mjs';
 import { jpegBlockColours } from './jpeg-thumb.mjs';
 import { listsForPage, planEdit, planDiscography, defaultTheme } from './edit-list.mjs';
-import { ADD_FILES, commitMessage, commitFiles, pendingCommits, pushMain, isLive, uncommitted } from './add-git.mjs';
+import { ADD_FILES, commitMessage, commitFiles, pendingCommits, pushMain, syncMain, git, isLive, uncommitted } from './add-git.mjs';
 
 const DEFAULT_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PAGE = fileURLToPath(new URL('add-page.html', import.meta.url));
@@ -169,7 +169,15 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
         if (!lastAdd) throw new Error('Nothing to commit: add a list first.');
         const done = await commitFiles(root, lastAdd.files, lastAdd.messages.join('; '));
         lastAdd = null;
-        return done;
+        // Take GitHub's newer commits now, so this folder and GitHub never
+        // drift apart. The commit stands either way; a failure is a note.
+        try {
+          const { pulled } = await syncMain(root);
+          const hash = (await git(root, ['rev-parse', '--short', 'HEAD'])).trim();
+          return { ...done, hash, pulled, note: '' };
+        } catch (e) {
+          return { ...done, pulled: 0, note: e.message };
+        }
       });
     }
     if (path === '/api/pending') return oneAtATime(() => pendingCommits(root));

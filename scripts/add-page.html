@@ -869,7 +869,12 @@ $('commitButton').addEventListener('click', async () => {
   try {
     const c = await api('/api/commit', {});
     $('commitButton').hidden = true;
-    $('commitNote').textContent = `Committed as ${c.hash}. Push below when ready.`;
+    const took = c.pulled ? ` Also took ${c.pulled} newer commit${c.pulled === 1 ? '' : 's'} from GitHub.` : '';
+    // GitHub's commits may have changed the lists on disk
+    if (c.pulled) fetchArtists().catch(() => {});
+    $('commitNote').textContent = c.note
+      ? `Committed as ${c.hash}, but not yet in step with GitHub: ${c.note}`
+      : `Committed as ${c.hash}.${took} Push below when ready.`;
     await showPending();
   } catch (err) {
     $('commitNote').textContent = err.message;
@@ -891,6 +896,8 @@ $('pushButton').addEventListener('click', async () => {
     return;
   }
   done();
+  // GitHub's commits may have changed the lists on disk
+  if (r.pulled) fetchArtists().catch(() => {});
   const n = r.pushed.length;
   $('pushTitle').textContent = `Pushed ${n} commit${n === 1 ? '' : 's'} to main`;
   $('pushButton').hidden = true;
