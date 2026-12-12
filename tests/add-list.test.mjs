@@ -7,8 +7,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { themeFromJpeg } from '../scripts/cover-theme.mjs';
 import {
   parseSpotifyLink, parseEmbedHtml, cleanLine, tracksFromText, makeKey, buildSongList, themeFromColors, coverTheme, fetchCover, main,
-  decodeText
+  decodeText, addFromSource
 } from '../scripts/add-list.mjs';
+import { commitMessage } from '../scripts/add-git.mjs';
 import { contrastRatio } from '../MeshColors.js';
 import { themeBarFailures } from './theme-bars.mjs';
 
@@ -528,4 +529,49 @@ test('the cover is recorded from the link typed, and a theme is never written wi
   assert.match(note, /no colours set/i);
   // The page's id is used when no link is given, if it is a valid id
   assert.equal(coverTheme({ ...source, id: '37mwvUCrctINwVYeayXa7h' }, null, null).theme.cover, 'album/37mwvUCrctINwVYeayXa7h');
+});
+
+// The add page's "Where it shows" ticks
+test('an added list can go only inside the discography, at its end', async () => {
+  const dir = sandbox();
+  const source = { type: 'playlist', name: 'Early Demos', artist: '', tracks: [{ title: 'Demo One', ms: 200000 }, { title: 'Demo Two', ms: 200000 }] };
+  const add = opts => addFromSource({ source, link: null, theme: null, themeNote: '', opts: { artist: 'Samia', ...opts }, root: dir });
+  try {
+    // A song the discography already has is refused before anything is written
+    const clash = { ...source, tracks: [...source.tracks, { title: 'Desperado', ms: 200000 }] };
+    const dataBefore = readFileSync(join(dir, 'artist_data.json'), 'utf8');
+    await assert.rejects(addFromSource({ source: clash, link: null, theme: null, themeNote: '', opts: { artist: 'Samia', shown: false, inDiscography: true }, root: dir }),
+      /has a song twice: Desperado/);
+    assert.equal(readFileSync(join(dir, 'artist_data.json'), 'utf8'), dataBefore);
+
+    const r = await add({ shown: false, inDiscography: true });
+    assert.deepEqual(r.placed, ['added to the discography', 'hidden from the picker']);
+    assert.match(r.notes.join(' '), /Shown only inside the Samia Discography, at the end\. Move it into place under Edit a List\./);
+    assert.ok(!r.notes.some(n => /hand-built discography/.test(n)));
+    assert.equal(commitMessage(r), 'Add Early Demos by Samia (added to the discography, hidden from the picker)');
+    const repo = await loadRepo(dir);
+    assert.ok(!repo.getListsByArtist('Samia').some(l => l.id === 'early_demos'));
+    assert.deepEqual(repo.getList('samia_discography').songs.slice(-2), ['Demo One', 'Demo Two']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an added list with both ticks off stays in the data only; an artist with no discography cannot take one', async () => {
+  const dir = sandbox();
+  const source = { type: 'playlist', name: 'Early Demos', artist: '', tracks: [{ title: 'Demo One', ms: 200000 }, { title: 'Demo Two', ms: 200000 }] };
+  try {
+    await assert.rejects(addFromSource({ source, link: null, theme: null, themeNote: '', opts: { artist: 'Lorde', inDiscography: true }, root: dir }),
+      /Lorde has no discography list yet/);
+    // A new artist whose only list is hidden would have nothing on the site
+    await assert.rejects(addFromSource({ source, link: null, theme: null, themeNote: '', opts: { artist: 'Someone New', shown: false }, root: dir }),
+      /leave Someone New with nothing on the site/);
+    const r = await addFromSource({ source, link: null, theme: null, themeNote: '', opts: { artist: 'Lorde', shown: false, inDiscography: false }, root: dir });
+    assert.match(r.notes.join(' '), /Not on the site/);
+    const repo = await loadRepo(dir);
+    assert.ok(!repo.getListsByArtist('Lorde').some(l => l.id === 'early_demos'));
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).lorde.songs.early_demos, ['Demo One', 'Demo Two']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

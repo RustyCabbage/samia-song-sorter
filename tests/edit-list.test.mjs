@@ -250,3 +250,78 @@ test('new colours from the cover bring their backdrop and cover link', () => {
   const bad = planEdit(DATA, FACTORY, { artistKey: 'samia', key: 'honey', songs: data.samia.songs.honey, theme: { ...fresh, cover: 'javascript:x' } });
   assert.equal(JSON.parse(bad.dataText).samia.themes.honey.cover, old.cover);
 });
+
+// Where a list shows: as its own list in the picker (not in the artist's
+// excludeAlbums) and inside the artist's discography
+test('a list can be hidden from the picker and shown only inside the discography', async () => {
+  const data = JSON.parse(DATA);
+  data.conan_gray.songs.early_songs = ['Early One', 'Early Two'];
+  const dataText = JSON.stringify(data, null, 2);
+  const before = listsForPage(dataText, FACTORY).find(a => a.key === 'conan_gray').lists.find(l => l.key === 'early_songs');
+  assert.deepEqual([before.shown, before.inDiscography], [true, false]);
+  const r = planEdit(dataText, FACTORY, { artistKey: 'conan_gray', key: 'early_songs', songs: ['Early One', 'Early Two'], shown: false, inDiscography: true });
+  assert.deepEqual(r.files, ['SongListFactory.js']);
+  assert.match(r.summary, /hidden from the picker/);
+  assert.match(r.summary, /added to the discography/);
+  assert.match(r.factoryText, /addArtistToRepo\(repo, 'conan_gray', \{\n    excludeAlbums: \['early_songs'\],\n    discography: \{/);
+  const after = listsForPage(r.dataText, r.factoryText).find(a => a.key === 'conan_gray');
+  const list = after.lists.find(l => l.key === 'early_songs');
+  assert.deepEqual([list.shown, list.inDiscography], [false, true]);
+  assert.deepEqual(after.discography.items.at(-1), { album: 'early_songs' });
+  const repo = await siteFrom(r);
+  assert.ok(!repo.getListsByArtist('Conan Gray').some(l => l.id === 'early_songs'));
+  assert.deepEqual(repo.getList('conan_gray_discography').songs.slice(-2), ['Early One', 'Early Two']);
+  // And back: shown on its own, out of the discography
+  const back = planEdit(r.dataText, r.factoryText, { artistKey: 'conan_gray', key: 'early_songs', songs: ['Early One', 'Early Two'], shown: true, inDiscography: false });
+  assert.match(back.summary, /shown on its own/);
+  assert.match(back.summary, /taken out of the discography/);
+  const repo2 = await siteFrom(back);
+  assert.ok(repo2.getListsByArtist('Conan Gray').some(l => l.id === 'early_songs'));
+  assert.ok(!repo2.getList('conan_gray_discography').songs.includes('Early One'));
+});
+
+test("Pre-Baby can be shown on its own, and an existing excludeAlbums keeps its comment", async () => {
+  const data = JSON.parse(DATA);
+  const r = planEdit(DATA, FACTORY, { artistKey: 'samia', key: 'preBaby', songs: data.samia.songs.preBaby, shown: true });
+  assert.match(r.factoryText, /excludeAlbums: \['nonAlbumSingles', 'scout'\], \/\/ Don't create/);
+  const repo = await siteFrom(r);
+  assert.ok(repo.getListsByArtist('Samia').some(l => l.id === 'preBaby'));
+  // Still in the discography
+  assert.deepEqual(repo.getList('samia_discography').songs.slice(0, 2), data.samia.songs.preBaby.slice(0, 2));
+});
+
+test('a list taken out of every place stays in the data, with a note', async () => {
+  const data = JSON.parse(DATA);
+  const r = planEdit(DATA, FACTORY, { artistKey: 'samia', key: 'scout', songs: data.samia.songs.scout, inDiscography: false });
+  assert.match(r.notes.join(' '), /Scout is not on the site now/);
+  assert.deepEqual(JSON.parse(r.dataText).samia.songs.scout, data.samia.songs.scout);
+  const repo = await siteFrom(r);
+  assert.ok(!repo.getList('samia_discography').songs.includes(data.samia.songs.scout[0]));
+});
+
+test('where a list shows: refusals say why', () => {
+  const data = JSON.parse(DATA);
+  // No discography to put it in
+  assert.throws(() => planEdit(DATA, FACTORY, { artistKey: 'lorde', key: 'melodrama', songs: data.lorde.songs.melodrama, inDiscography: true }),
+    /Lorde has no discography list yet\. Start one under Edit a List first\./);
+  // Songs Samia's discography already types out
+  assert.throws(() => planEdit(DATA, FACTORY, { artistKey: 'samia', key: 'nonAlbumSingles', songs: data.samia.songs.nonAlbumSingles, inDiscography: true }),
+    /has a song twice: Desperado.*Take them out of Non-Album Singles or the discography first/);
+  // Blue October's only list, with no discography: nothing would be left on the site
+  assert.throws(() => planEdit(DATA, FACTORY, { artistKey: 'blue_october', key: 'foiled', songs: data.blue_october.songs.foiled, shown: false }),
+    /leave Blue October with nothing on the site/);
+  // Ticks that match what is there change nothing
+  assert.throws(() => planEdit(DATA, FACTORY, { artistKey: 'samia', key: 'preBaby', songs: data.samia.songs.preBaby, shown: false, inDiscography: true }), /Nothing changed/);
+});
+
+test('an artist with no options gets them when a list is hidden, and deleting a hidden list clears its key', async () => {
+  const data = JSON.parse(DATA);
+  const r = planEdit(DATA, FACTORY, { artistKey: 'lorde', key: 'virgin', songs: data.lorde.songs.virgin, shown: false });
+  assert.match(r.factoryText, /addArtistToRepo\(repo, 'lorde', \{\n    excludeAlbums: \['virgin'\]\n  \}\);/);
+  const repo = await siteFrom(r);
+  assert.ok(!repo.getListsByArtist('Lorde').some(l => l.id === 'virgin'));
+  assert.ok(repo.getListsByArtist('Lorde').some(l => l.id === 'melodrama'));
+  const gone = planEdit(r.dataText, r.factoryText, { artistKey: 'lorde', key: 'virgin', remove: true });
+  assert.match(gone.factoryText, /addArtistToRepo\(repo, 'lorde', \{\n    excludeAlbums: \[\]\n  \}\);/);
+  await siteFrom(gone);
+});

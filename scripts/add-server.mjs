@@ -190,7 +190,9 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
           renames: Array.isArray(body?.renames) ? body.renames.filter(r => Array.isArray(r) && r.length === 2) : [],
           items: body?.items,
           theme: body?.theme ?? null,
-          remove: body?.remove === true
+          remove: body?.remove === true,
+          shown: typeof body?.shown === 'boolean' ? body.shown : undefined,
+          inDiscography: typeof body?.inDiscography === 'boolean' ? body.inDiscography : undefined
         };
         const plan = path === '/api/edit'
           ? planEdit(readText('artist_data.json'), readText('SongListFactory.js'), args)
@@ -262,7 +264,10 @@ export function createAddServer({ root = DEFAULT_ROOT, fetchHtml, fetchImage, fe
       key: str(body.key),
       skip: Array.isArray(body.skip) ? body.skip.filter(s => typeof s === 'string') : [],
       replace: body.replace === true,
-      themeOnly: body.themeOnly === true
+      themeOnly: body.themeOnly === true,
+      // Where it shows; left out, a new list shows on its own
+      shown: typeof body.shown === 'boolean' ? body.shown : undefined,
+      inDiscography: typeof body.inDiscography === 'boolean' ? body.inDiscography : undefined
     };
     if (!opts.key && read.link.type !== 'artist') {
       const artist = cleanName(opts.artist || read.source.artist);

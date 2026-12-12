@@ -793,6 +793,27 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       assert.equal(await page.locator('#editSongs li').count(), 5);
       assert.equal(await page.locator('#editSongs li').nth(4).locator('input').inputValue(), 'Royals (Remix)');
       assert.equal(await page.locator('#deleteList').isHidden(), true);
+      assert.equal(await page.locator('#editWhere').isHidden(), true);
+      // Where it shows: Melodrama kept only inside the new discography
+      await page.selectOption('#editList', 'list:melodrama');
+      assert.equal(await page.locator('#editShown').isChecked(), true);
+      assert.equal(await page.locator('#editInDisco').isChecked(), true);
+      assert.equal(await page.locator('#editWhereNote').textContent(), 'Its own list, and part of the Lorde Discography.');
+      await page.uncheck('#editShown');
+      assert.equal(await page.locator('#editWhereNote').textContent(), 'Only inside the Lorde Discography (entry 2 of 5).');
+      assert.equal(await page.locator('#saveButton').textContent(), 'Save 1 Change');
+      assert.equal(await sideScroll(page), 0, 'edit page scrolls sideways');
+      await page.screenshot({ path: join(tmpdir(), `edit-page-where-${name}.png`), fullPage: true });
+      await page.click('#saveButton');
+      await page.waitForSelector('#done:not([hidden])');
+      assert.equal(await page.locator('#doneTitle').textContent(), 'Saved Melodrama: hidden from the picker.');
+      await page.click('#againButton');
+      await page.selectOption('#editArtist', 'lorde');
+      assert.equal(await page.locator('#editList option[value="list:melodrama"]').textContent(), 'Melodrama (only in the discography)');
+      await sorter.reload();
+      await sorter.waitForSelector('#listSelector option', { state: 'attached' });
+      assert.equal(await sorter.locator('#listSelector option[value=melodrama]').count(), 0);
+      assert.equal(await sorter.locator('#listSelector option[value=lorde_discography]').count(), 1);
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
@@ -932,6 +953,20 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       await page.keyboard.press('Control+z');
       assert.equal(await btn(), picked);
       assert.equal(await page.locator('#undoColour').isVisible(), true);
+      // Where it shows: a new artist has no discography to put it in
+      assert.equal(await page.locator('#addShown').isChecked(), true);
+      assert.equal(await page.locator('#addInDisco').isDisabled(), true);
+      assert.match(await page.locator('#addWhereNote').textContent(), /^A new artist has no discography yet\./);
+      await page.fill('#artist', 'Samia');
+      assert.equal(await page.locator('#addInDiscoLabel').textContent(), 'In the Samia Discography');
+      await page.check('#addInDisco');
+      assert.equal(await page.locator('#addWhereNote').textContent(), 'Its own list, and also at the end of the Samia Discography.');
+      await page.uncheck('#addShown');
+      assert.equal(await page.locator('#addWhereNote').textContent(), 'Only inside the Samia Discography, added at the end. Move it into place under Edit a List.');
+      await page.locator('#addWhere').screenshot({ path: join(tmpdir(), `add-page-where-${name}.png`) });
+      await page.check('#addShown');
+      await page.fill('#artist', 'Phoebe Bridgers');
+      assert.equal(await page.locator('#addInDisco').isChecked(), false);
       await page.fill('#name', 'Bloodless (Phoebe)');
       assert.equal(await sideScroll(page), 0, 'add page scrolls sideways');
       await page.screenshot({ path: join(tmpdir(), `add-page-picker-${name}.png`), fullPage: true });

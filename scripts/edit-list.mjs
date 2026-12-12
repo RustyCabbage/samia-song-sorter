@@ -154,6 +154,76 @@ function writeDiscographyArray(name, artistKey, items, alias = null) {
   return `  const ${name} = [\n${lines.join(',\n')}\n  ];\n`;
 }
 
+// ---------- where a list shows ----------
+
+// Sets where a list shows on the site: as its own list in the picker (its
+// key not in the artist's excludeAlbums) and inside the artist's
+// discography (spread in whole, added at the end). shown or inDiscography
+// left undefined stays as it is. Works on LF text; returns the new factory
+// text and what changed, in words.
+export function placeList(data, factory, artistKey, key, { shown, inDiscography } = {}) {
+  const changes = [];
+  const a = data[artistKey];
+  const listName = albumName(factory, key);
+  if (inDiscography !== undefined) {
+    const disco = readDiscography(factory, artistKey);
+    const there = Boolean(disco?.items?.some(i => i.album === key));
+    if (inDiscography !== there) {
+      if (!disco) throw new Error(`${defaultArtistName(artistKey)} has no discography list yet. Start one under Edit a List first.`);
+      if (disco.error) throw new Error(disco.error);
+      const items = inDiscography ? [...disco.items, { album: key }] : disco.items.filter(i => i.album !== key);
+      if (!items.length) throw new Error(`${listName} is the only thing in the discography, so it can't come out.`);
+      if (inDiscography) {
+        const all = items.flatMap(i => i.album !== undefined ? a.songs[i.album] ?? [] : [i.song]);
+        try { checkSongs(all, 'The discography'); }
+        catch (e) { throw new Error(`${e.message.replace(/\. Each name can be in a list once\.$/, '')}. Take them out of ${listName} or the discography first, so each name appears once.`); }
+      }
+      factory = factory.slice(0, disco.start) + writeDiscographyArray(disco.name, artistKey, items, disco.alias) + factory.slice(disco.end);
+      changes.push(inDiscography ? 'added to the discography' : 'taken out of the discography');
+    }
+  }
+  if (shown !== undefined) {
+    const call = artistCall(factory, artistKey);
+    if (!call) throw new Error(`No artist "${artistKey}" on the site.`);
+    if (/includeAlbums\s*:/.test(call.text)) throw new Error(`${defaultArtistName(artistKey)}'s line in SongListFactory.js picks its lists with includeAlbums, so edit which lists show by hand.`);
+    const excluded = excludedIn(call.text);
+    if (shown === excluded.includes(key)) {
+      let text;
+      const list = shown ? excluded.filter(k => k !== key) : [...excluded, key];
+      const arr = `excludeAlbums: [${list.map(k => `'${k.replace(/['\\]/g, '\\$&')}'`).join(', ')}]`;
+      if (/excludeAlbums\s*:/.test(call.text)) {
+        if (!/excludeAlbums:\s*\[[^\]]*\]/.test(call.text)) throw new Error(`Could not read ${defaultArtistName(artistKey)}'s excludeAlbums in SongListFactory.js. Edit it by hand.`);
+        text = call.text.replace(/excludeAlbums:\s*\[[^\]]*\]/, arr);
+      } else if (!call.text.includes('{')) {
+        text = call.text.replace(/\);$/, `, {\n    ${arr}\n  });`);
+      } else {
+        // First in the options, so a trailing comma or comment there does no harm
+        text = call.text.replace(/, \{/, `, {\n    ${arr},`);
+      }
+      factory = factory.slice(0, call.start) + text + factory.slice(call.end);
+      changes.push(shown ? 'shown on its own' : 'hidden from the picker');
+    }
+  }
+  return { factory, changes };
+}
+
+// Where a list shows now: { shown, inDiscography }
+export function whereShown(factory, artistKey, key) {
+  const call = artistCall(factory, artistKey);
+  const disco = readDiscography(factory, artistKey);
+  return { shown: Boolean(call) && !excludedIn(call.text).includes(key), inDiscography: Boolean(disco?.items?.some(i => i.album === key)) };
+}
+
+// Whether an artist still has something on the site: a list shown on its
+// own, or a discography
+export function artistOnSite(data, factory, artistKey) {
+  const call = artistCall(factory, artistKey);
+  if (!call) return false;
+  if (/\bdiscography\s*:/.test(call.text)) return true;
+  const excluded = excludedIn(call.text);
+  return Object.entries(data[artistKey]?.songs ?? {}).some(([k, s]) => !excluded.includes(k) && Array.isArray(s) && s.length);
+}
+
 // ---------- what the page shows ----------
 
 // The site's default colours (DEFAULT_THEME in SongListFactory.js), which
@@ -172,18 +242,19 @@ export function listsForPage(dataText, factoryText) {
     if (!call) return []; // not on the site (its line is missing or commented out)
     const a = data[artistKey];
     const excluded = excludedIn(call.text);
+    const disco = readDiscography(factory, artistKey);
     const lists = Object.entries(a.songs ?? {}).map(([key, songs]) => ({
       key,
       name: albumName(factory, key),
       songs,
       theme: a.themes?.[key] ?? null,
       shown: !excluded.includes(key),
+      inDiscography: Boolean(disco?.items?.some(i => i.album === key)),
       // Named in SongListFactory.js's code: the site's default colours
       // come from Bloodless, and discographies spread albums in
       inCode: namedInCode(factory, key),
       sharedWith: sharedWith(data, artistKey, key)
     }));
-    const disco = readDiscography(factory, artistKey);
     const name = displayNameIn(call.text) || defaultArtistName(artistKey);
     // What "Start a Discography" begins with: the shown albums in data
     // order, leaving out one that repeats a song from an earlier one
@@ -254,7 +325,7 @@ function texts(dataText, factoryText) {
 // renames ([old, new]) carried into the artist's discography where the old
 // name is typed there. Or delete: true. Returns { dataText, factoryText,
 // files, notes, summary }.
-export function planEdit(dataText, factoryText, { artistKey, key, name, songs, renames = [], theme, remove = false }) {
+export function planEdit(dataText, factoryText, { artistKey, key, name, songs, renames = [], theme, remove = false, shown, inDiscography }) {
   const { data, factory: f0, out } = texts(dataText, factoryText);
   let factory = f0;
   const a = data[artistKey];
@@ -274,6 +345,10 @@ export function planEdit(dataText, factoryText, { artistKey, key, name, songs, r
     // The name map line stays while another artist has a list with this key
     const before = factory;
     if (!sharedWith(data, artistKey, key).length) factory = factory.replace(mapLine(key), '');
+    // A hidden list's key leaves the artist's excludeAlbums too
+    if (!whereShown(factory, artistKey, key).shown && !/includeAlbums\s*:/.test(artistCall(factory, artistKey)?.text ?? '')) {
+      factory = placeList(data, factory, artistKey, key, { shown: true }).factory;
+    }
     if (factory !== before) files.add('SongListFactory.js');
     return { ...out(data, factory), files: [...files], notes, summary: `Deleted ${listName}.`, message: `Delete ${listName} (${defaultArtistName(artistKey)})` };
   }
@@ -332,6 +407,18 @@ export function planEdit(dataText, factoryText, { artistKey, key, name, songs, r
       changes.push('new colours');
     }
   }
+  // Where it shows: own list in the picker, in the discography
+  const placed = placeList(data, factory, artistKey, key, {
+    shown: typeof shown === 'boolean' ? shown : undefined,
+    inDiscography: typeof inDiscography === 'boolean' ? inDiscography : undefined
+  });
+  factory = placed.factory;
+  changes.push(...placed.changes);
+  if (placed.changes.length && !artistOnSite(data, factory, artistKey)) {
+    throw new Error(`That would leave ${defaultArtistName(artistKey)} with nothing on the site. Keep a list shown on its own, or start a discography.`);
+  }
+  const now = whereShown(factory, artistKey, key);
+  if (placed.changes.length && !now.shown && !now.inDiscography) notes.push(`${newName} is not on the site now. Its songs stay in artist_data.json.`);
   if (factory !== f0) files.add('SongListFactory.js');
   if (!files.size) throw new Error('Nothing changed.');
   // The discography takes this list in (or types its songs): it must still

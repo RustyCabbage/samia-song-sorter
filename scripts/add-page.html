@@ -89,6 +89,11 @@ li.off .t { text-decoration: line-through; color: var(--muted); }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 details summary { cursor: pointer; color: var(--muted); font-size: .9em; margin-top: .8em; }
 .check { display: flex; gap: 8px; align-items: center; color: var(--text); font-size: .95em; }
+.where { border: 1px solid color-mix(in srgb, var(--text) 25%, transparent); border-radius: 10px; padding: .4em .9em .6em; margin: .9em 0; }
+.where legend { font-size: .88em; color: var(--muted); padding: 0 .3em; }
+.where .check { margin: .35em 0; }
+.where .check:has(input:disabled) { opacity: .6; }
+.where .note { margin: .3em 0 0; }
 .done { border: 1px solid color-mix(in srgb, var(--text) 35%, transparent); }
 .done h2, .push h2 { overflow-wrap: anywhere; }
 .push h2 { margin: 0 0 .3em; font-size: 1.15em; }
@@ -194,6 +199,12 @@ code { font-size: .95em; }
       <p class="note" id="artistNote" hidden></p>
       <span class="label" id="songsLabel" style="margin-top:1em">Songs (untick to leave out)</span>
       <ol id="songs" aria-labelledby="songsLabel"></ol>
+      <fieldset class="where" id="addWhere">
+        <legend>Where it shows on the site</legend>
+        <label class="check"><input id="addShown" type="checkbox" checked> As its own list in the picker</label>
+        <label class="check"><input id="addInDisco" type="checkbox"> <span id="addInDiscoLabel">In the discography</span></label>
+        <p class="note" id="addWhereNote" hidden></p>
+      </fieldset>
       <ul class="notes" id="lookupNotes"></ul>
       <details id="more">
         <summary>More Options</summary>
@@ -226,6 +237,12 @@ code { font-size: .95em; }
       <p class="note" id="editAbout"></p>
       <div id="editBody">
         <div id="editNameBox"><label for="editName">Name on the site</label><input id="editName" type="text" autocomplete="off"></div>
+        <fieldset class="where" id="editWhere">
+          <legend>Where it shows on the site</legend>
+          <label class="check"><input id="editShown" type="checkbox" checked> As its own list in the picker</label>
+          <label class="check"><input id="editInDisco" type="checkbox"> <span id="editInDiscoLabel">In the discography</span></label>
+          <p class="note" id="editWhereNote" hidden></p>
+        </fieldset>
         <div id="editColourSlot"></div>
         <span class="label" id="editSongsLabel" style="margin-top:1em">Songs</span>
         <ol class="ed" id="editSongs" aria-labelledby="editSongsLabel"></ol>
@@ -680,6 +697,9 @@ function showPreview(r) {
     if (found !== r || ctx?.card !== $('preview')) return;
     ctx.artist = artistNamed(r.artist);
     showSource();
+    const same = artistNamed(r.artist)?.lists.find(l => l.key === r.key);
+    if (r.keyTaken && same) { $('addShown').checked = same.shown; $('addInDisco').checked = same.inDiscography; }
+    addWhere();
   }, () => {});
   $('listTitle').textContent = r.name || 'No name';
   showMeta();
@@ -697,6 +717,11 @@ function showPreview(r) {
   $('key').placeholder = r.key ? `${r.key} (made from the name)` : '';
   $('replace').checked = false;
   $('knownArtists').replaceChildren(...r.artists.map(a => el('option', { value: a })));
+  // A new list shows on its own; one being replaced starts as it is now
+  const same = artistNamed(r.artist)?.lists.find(l => l.key === r.key);
+  $('addShown').checked = r.keyTaken && same ? same.shown : true;
+  $('addInDisco').checked = Boolean(r.keyTaken && same?.inDiscography);
+  addWhere();
   const artistNote = r.artistUnclear ? `Spotify lists this album under "${r.artist}". Type which artist it goes under.`
     : r.type === 'playlist' ? 'Playlists have no artist. Type the artist to file it under.'
     : r.artistKnown ? '' : `${r.artist} is new to the site; this list adds them.`;
@@ -759,6 +784,8 @@ async function add(themeOnly) {
       skip,
       replace: $('replace').checked,
       themeOnly,
+      shown: $('addShown').checked,
+      inDiscography: $('addInDisco').checked,
       // Colours changed on the page; the server checks them again
       ...(coloursChanged() ? { theme } : {})
     });
@@ -910,6 +937,42 @@ $('againButton').addEventListener('click', () => {
   $('link').focus();
 });
 
+// ---------- where it shows ----------
+
+// "Where it shows on the site": the two ticks and the note under them, on
+// the Add card (p 'add') or the edit card (p 'edit'). a is the artist from
+// /api/lists (null for a new one); list is the saved list when editing.
+function showWhere(p, a, list = null) {
+  const d = a?.discography;
+  const usable = Boolean(d && !d.error);
+  const discoName = a ? (d?.name || `${a.name} Discography`) : 'discography';
+  const box = $(`${p}InDisco`);
+  if (!usable) box.checked = false;
+  box.disabled = !usable;
+  $(`${p}InDiscoLabel`).textContent = `In the ${discoName}`;
+  const shown = $(`${p}Shown`).checked, inDisco = box.checked;
+  const added = inDisco && !list?.inDiscography;
+  const pos = list?.inDiscography ? d.items.findIndex(i => i.album === list.key) : -1;
+  const notes = [
+    !a ? 'A new artist has no discography yet. Start one under Edit a List to put lists in it.'
+      : !d ? `${a.name} has no discography yet. Start one under Edit a List to put lists in it.`
+      : d.error ? `The ${discoName} can't be changed here; edit it by hand.` : '',
+    shown && inDisco ? (added ? `Its own list, and also at the end of the ${discoName}.` : `Its own list, and part of the ${discoName}.`)
+      : inDisco ? (added ? `Only inside the ${discoName}, added at the end. Move it into place under Edit a List.`
+        : `Only inside the ${discoName}${pos >= 0 ? ` (entry ${pos + 1} of ${d.items.length})` : ''}.`)
+      : !shown ? 'Not on the site. Its songs stay in artist_data.json.' : ''
+  ].filter(Boolean);
+  $(`${p}WhereNote`).textContent = notes.join(' ');
+  $(`${p}WhereNote`).hidden = !notes.length;
+}
+const addWhere = () => showWhere('add', artistNamed($('artist').value));
+$('addShown').addEventListener('change', addWhere);
+$('addInDisco').addEventListener('change', addWhere);
+$('artist').addEventListener('input', addWhere);
+for (const id of ['editShown', 'editInDisco']) {
+  $(id).addEventListener('change', () => { showWhere('edit', edit.artist, edit.list); showEditCount(); });
+}
+
 // ---------- edit a list ----------
 
 let mode = 'add';
@@ -955,7 +1018,7 @@ async function loadLists(keep = true) {
 function fillLists(want) {
   const a = artists.find(x => x.key === $('editArtist').value);
   if (!a) return;
-  const opts = a.lists.map(l => el('option', { value: `list:${l.key}`, textContent: l.shown ? l.name : `${l.name} (not shown on its own)` }));
+  const opts = a.lists.map(l => el('option', { value: `list:${l.key}`, textContent: l.shown ? l.name : `${l.name} (${l.inDiscography ? 'only in the discography' : 'not on the site'})` }));
   opts.push(a.discography ? el('option', { value: 'disco', textContent: a.discography.name || `${a.name} Discography` })
     : el('option', { value: 'start', textContent: 'Start a Discography' }));
   $('editList').replaceChildren(...opts);
@@ -993,6 +1056,12 @@ function showEdit() {
   const name = edit.kind === 'list' ? edit.list.name : `${a.name} Discography`;
   $('editTitle').textContent = name;
   $('editNameBox').hidden = edit.kind !== 'list';
+  $('editWhere').hidden = edit.kind !== 'list';
+  if (edit.kind === 'list') {
+    $('editShown').checked = edit.list.shown;
+    $('editInDisco').checked = edit.list.inDiscography;
+    showWhere('edit', a, edit.list);
+  }
   $('editName').value = edit.kind === 'list' ? edit.list.name : '';
   $('deleteList').hidden = edit.kind !== 'list' || edit.list.inCode;
   $('editName').disabled = edit.kind === 'list' && edit.list.sharedWith.length > 0;
@@ -1002,7 +1071,6 @@ function showEdit() {
   $('editSongsLabel').textContent = edit.kind === 'list' ? 'Songs' : 'In order';
   const about = edit.kind === 'list'
     ? [`Key: ${edit.list.key} (fixed, so links keep working).`,
-      edit.list.shown ? '' : 'Not shown on its own on the site.',
       edit.list.theme ? '' : 'Uses the artist colours; saving new ones gives it its own.',
       edit.list.inCode ? 'Used in SongListFactory.js code (a discography, or the site default colours from Bloodless): it can\'t be deleted here, and new colours change those too.' : '',
       edit.list.sharedWith.length ? 'Another artist has a list with this key; change its name by hand.' : '']
@@ -1081,7 +1149,9 @@ function editChanges() {
   const keptBefore = saved.filter(r => !r.gone).map(id).filter(x => kept.includes(x));
   const moved = JSON.stringify(kept.filter(x => keptBefore.includes(x))) !== JSON.stringify(keptBefore) ? 1 : 0;
   const named = edit.kind === 'list' && $('editName').value.trim() !== edit.originalName ? 1 : 0;
-  return renamed + removed + back + added + moved + named + (coloursChanged() ? 1 : 0);
+  const placed = edit.kind !== 'list' ? 0
+    : ($('editShown').checked !== edit.list.shown ? 1 : 0) + ($('editInDisco').checked !== edit.list.inDiscography ? 1 : 0);
+  return renamed + removed + back + added + moved + named + placed + (coloursChanged() ? 1 : 0);
 }
 
 function showEditCount() {
@@ -1124,7 +1194,9 @@ async function saveEdit(remove = false) {
       remove,
       name: $('editName').value,
       songs: live.map(r => r.name.trim()),
-      renames: live.filter(r => r.orig !== null && r.name.trim() !== r.orig).map(r => [r.orig, r.name.trim()])
+      renames: live.filter(r => r.orig !== null && r.name.trim() !== r.orig).map(r => [r.orig, r.name.trim()]),
+      shown: $('editShown').checked,
+      inDiscography: $('editInDisco').checked
     }
     : { artistKey: a.key, items: live.map(r => r.album !== undefined ? { album: r.album } : { song: r.name.trim() }) };
   if (coloursChanged()) body.theme = theme;
