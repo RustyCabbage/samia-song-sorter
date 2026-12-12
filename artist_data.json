@@ -534,9 +534,9 @@
       "album1989": {
         "backgroundColor": "#ACBBC5",
         "textColor": "#151618",
-        "buttonColor": "#694637",
-        "buttonHoverColor": "#56392D",
-        "buttonTextColor": "#F8FAFA",
+        "buttonColor": "#BC6A35",
+        "buttonHoverColor": "#C88559",
+        "buttonTextColor": "#151618",
         "meshColors": [
           "#D0CCC2",
           "#90AABD",
