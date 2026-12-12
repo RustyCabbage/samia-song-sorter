@@ -148,6 +148,7 @@ test('with GitHub ahead, Push stops when a file GitHub changed also has changes 
 });
 
 test('Push sends every commit GitHub lacks, after taking GitHub\'s newer commits first, and keeps other changes not committed', async () => {
+  writeFileSync(join(work, 'loose.txt'), 'not tracked\n');
   const p = await post('/api/push');
   assert.equal(p.status, 200, JSON.stringify(p.json));
   assert.deepEqual(p.json.pushed.map(c => c.subject), ['Add Second (test) by Phoebe Bridgers; New colours for bloodless (Samia)', 'Add Bloodless (test) by Phoebe Bridgers']);
@@ -160,6 +161,8 @@ test('Push sends every commit GitHub lacks, after taking GitHub\'s newer commits
   assert.equal(readFileSync(join(work, 'README.md'), 'utf8'), 'edited\n');
   assert.equal(readFileSync(join(work, 'notes.txt'), 'utf8'), 'mine\n');
   assert.ok(!run(work, 'stash', 'list'), 'a stash was left behind');
+  assert.match(run(work, 'status', '--porcelain'), /^\?\? loose\.txt$/m);
+  rmSync(join(work, 'loose.txt'));
   // Nothing left to push: Push says so and pushes nothing
   const again = await post('/api/push');
   assert.deepEqual(again.json.pushed, []);
@@ -252,8 +255,8 @@ test('Commit takes GitHub\'s newer commits first, so a later "git pull" fast-for
   assert.equal(c.json.hash, run(work, 'rev-parse', '--short', 'HEAD'));
   assert.equal(run(work, 'rev-parse', 'HEAD~1'), run(origin, 'rev-parse', 'main'));
   assert.deepEqual(subjects(work, 'origin/main..HEAD'), ['Add Synced (test) by Phoebe Bridgers']);
-  // A plain fast-forward-only pull now works, with nothing new on GitHub
-  run(work, 'pull', '-q', '--ff-only', 'origin', 'main');
+  // GitHub's main is inside this folder's history, so "git pull --ff-only" works
+  run(work, 'merge-base', '--is-ancestor', 'origin/main', 'HEAD');
   // With nothing new on GitHub, a sync takes nothing
   assert.deepEqual(await syncMain(work), { pulled: 0 });
   assert.equal((await post('/api/push')).status, 200);
@@ -282,9 +285,24 @@ test('a rebase the owner has under way is left alone', async () => {
   run(work, 'commit', '-q', '-am', 'Mine');
   run(work, 'fetch', '-q', 'origin', 'main');
   assert.throws(() => run(work, 'rebase', 'origin/main'));
-  await assert.rejects(syncMain(work), /A rebase or merge is already under way/);
-  await assert.rejects(pushMain(work), /already under way/);
+  await assert.rejects(syncMain(work), /A rebase is already under way in this folder\. Finish it, or run "git rebase --abort"/);
+  await assert.rejects(pushMain(work), /Not pushed\. A rebase is already under way/);
   assert.ok(existsSync(join(work, '.git', 'rebase-merge')) || existsSync(join(work, '.git', 'rebase-apply')), 'the owner\'s rebase was aborted');
   run(work, 'rebase', '--abort');
+  run(work, 'reset', '-q', '--hard', 'origin/main');
+});
+
+test('with GitHub ahead, a staged change stops the sync rather than lose its staging', async () => {
+  changeOnGitHub(d => { d.lorde.theme.textColor = d.lorde.theme.textColor.toLowerCase(); }, 'Fourth change on GitHub');
+  writeFileSync(join(work, 'README.md'), 'staged\n');
+  run(work, 'add', 'README.md');
+  writeFileSync(join(work, 'README.md'), 'staged, then changed again\n');
+  const head = run(work, 'rev-parse', 'HEAD');
+  const p = await post('/api/push');
+  assert.equal(p.status, 400);
+  assert.match(p.json.error, /^Not pushed: GitHub has 1 commit this folder lacks, and README\.md has staged changes not committed\./);
+  assert.equal(run(work, 'rev-parse', 'HEAD'), head);
+  assert.match(run(work, 'status', '--porcelain'), /^MM README\.md$/m);
+  assert.equal(run(work, 'show', ':README.md'), 'staged');
   run(work, 'reset', '-q', '--hard', 'origin/main');
 });

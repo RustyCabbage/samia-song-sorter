@@ -37,7 +37,7 @@ export function git(root, args, { timeout = 60000 } = {}) {
 
 // Tracked files with changes not committed (staged or not), as paths
 export async function uncommitted(root, files = []) {
-  const out = await git(root, ['status', '--porcelain', '--untracked-files=no', '--', ...files]);
+  const out = await git(root, ['status', '--porcelain', '--no-renames', '--untracked-files=no', '--', ...files]);
   return out.split('\n').filter(Boolean).map(l => l.slice(3));
 }
 
@@ -90,13 +90,16 @@ export async function pendingCommits(root) {
 
 // True while a rebase, merge or cherry-pick is under way in this folder (the
 // owner's own, or one left half done). Git steps here stop rather than touch it.
+// Returns the git command that ends it, or '' when none is under way.
+const UNDER_WAY = [['rebase-merge', 'rebase'], ['rebase-apply', 'rebase'], ['MERGE_HEAD', 'merge'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert']];
 async function midOperation(root) {
-  for (const name of ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'CHERRY_PICK_HEAD']) {
+  for (const [name, what] of UNDER_WAY) {
     const p = (await git(root, ['rev-parse', '--git-path', name])).trim();
-    if (existsSync(resolve(root, p))) return true;
+    if (existsSync(resolve(root, p))) return what;
   }
-  return false;
+  return '';
 }
+const underWay = what => `A ${what} is already under way in this folder. Finish it, or run "git ${what} --abort", then try again.`;
 
 // Brings this folder's main up to date with GitHub's: fetches, and if GitHub
 // has commits this folder lacks, puts this folder's own commits on top of
@@ -107,7 +110,8 @@ async function midOperation(root) {
 // whole: nothing is left half done. Throws a plain message when it cannot
 // sync; returns { pulled } (how many commits came from GitHub).
 export async function syncMain(root) {
-  if (await midOperation(root)) throw new Error('A rebase or merge is already under way in this folder. Finish it (or run "git rebase --abort") first.');
+  const what = await midOperation(root);
+  if (what) throw new Error(underWay(what));
   const branch = await branchOf(root);
   if (branch !== BRANCH) throw new Error(`This folder is on the branch "${branch}", not main.`);
   try { await git(root, ['fetch', 'origin', BRANCH], { timeout: 120000 }); }
@@ -120,7 +124,13 @@ export async function syncMain(root) {
     const theirs = (await git(root, ['diff', '--name-only', `HEAD...origin/${BRANCH}`])).split('\n').filter(Boolean);
     const both = dirty.filter(f => theirs.includes(f));
     if (both.length) {
-      throw new Error(`${newer}, and they change ${both.join(', ')}, which also has changes not committed here. Commit those changes (or run "git stash"), then try again.`);
+      throw new Error(`${newer}, and they change ${both.join(', ')}, which also ${both.length === 1 ? 'has' : 'have'} changes not committed here. Commit those changes (or run "git stash"), then try again.`);
+    }
+    // Autostash puts changes back unstaged, so a staged change (other than a
+    // new file) would lose its staging, or its staged version. Stop instead.
+    const staged = (await git(root, ['diff', '--cached', '--no-renames', '--name-only', '--diff-filter=a'])).split('\n').filter(Boolean);
+    if (staged.length) {
+      throw new Error(`${newer}, and ${staged.join(', ')} ${staged.length === 1 ? 'has' : 'have'} staged changes not committed. Commit them, or unstage them with "git restore --staged", then try again.`);
     }
   }
   try {
@@ -140,7 +150,8 @@ export async function syncMain(root) {
 // Pushes this folder's main to GitHub, after syncMain has put this folder's
 // commits on top of any newer ones there. A clash pushes nothing.
 export async function pushMain(root) {
-  if (await midOperation(root)) throw new Error('A rebase or merge is already under way in this folder. Finish it (or run "git rebase --abort") first. Nothing was pushed.');
+  const what = await midOperation(root);
+  if (what) throw new Error(`Not pushed. ${underWay(what)}`);
   const branch = await branchOf(root);
   if (branch !== BRANCH) throw new Error(`This folder is on the branch "${branch}", not main. Switch to main to push from here.`);
   let pulled;
