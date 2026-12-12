@@ -114,18 +114,18 @@
         "cover": "album/6xQIAbfKyR8HaoJmxTnOHv"
       },
       "the_baby": {
-        "backgroundColor": "#485054",
-        "textColor": "#F0F1F1",
-        "buttonColor": "#C8BAB9",
-        "buttonHoverColor": "#AE9898",
-        "buttonTextColor": "#090A0A",
+        "backgroundColor": "#465959",
+        "textColor": "#F0F2F2",
+        "buttonColor": "#C8B9B9",
+        "buttonHoverColor": "#D2C6C6",
+        "buttonTextColor": "#080B0B",
         "meshColors": [
-          "#272625",
-          "#C8BAB9",
-          "#AD897E",
-          "#47413E"
+          "#222B2B",
+          "#C8B9B9",
+          "#AD857B",
+          "#464542"
         ],
-        "cover": "album/0psSmeA56xuOptTm4N8meu"
+        "cover": "album/7faAwJDTt9Y8kVAcSHy9Y6"
       }
     }
   },
