@@ -185,9 +185,9 @@ export function placeList(data, factory, artistKey, key, { shown, inDiscography 
   if (shown !== undefined) {
     const call = artistCall(factory, artistKey);
     if (!call) throw new Error(`No artist "${artistKey}" on the site.`);
-    if (/includeAlbums\s*:/.test(call.text)) throw new Error(`${defaultArtistName(artistKey)}'s line in SongListFactory.js picks its lists with includeAlbums, so edit which lists show by hand.`);
     const excluded = excludedIn(call.text);
     if (shown === excluded.includes(key)) {
+      if (/includeAlbums\s*:/.test(call.text)) throw new Error(`${defaultArtistName(artistKey)}'s line in SongListFactory.js picks its lists with includeAlbums, so edit which lists show by hand.`);
       let text;
       const list = shown ? excluded.filter(k => k !== key) : [...excluded, key];
       const arr = `excludeAlbums: [${list.map(k => `'${k.replace(/['\\]/g, '\\$&')}'`).join(', ')}]`;

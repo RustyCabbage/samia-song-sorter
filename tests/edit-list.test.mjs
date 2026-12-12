@@ -325,3 +325,12 @@ test('an artist with no options gets them when a list is hidden, and deleting a 
   assert.match(gone.factoryText, /addArtistToRepo\(repo, 'lorde', \{\n    excludeAlbums: \[\]\n  \}\);/);
   await siteFrom(gone);
 });
+
+test('an artist picked with includeAlbums can still be edited; only a change to where a list shows is refused', () => {
+  const data = JSON.parse(DATA);
+  const factory = FACTORY.replace("addArtistToRepo(repo, 'lorde');", "addArtistToRepo(repo, 'lorde', {\n    includeAlbums: ['melodrama', 'virgin']\n  });");
+  assert.notEqual(factory, FACTORY);
+  const r = planEdit(DATA, factory, { artistKey: 'lorde', key: 'melodrama', name: 'Melodrama!', songs: data.lorde.songs.melodrama, shown: true, inDiscography: false });
+  assert.match(r.summary, /named "Melodrama!"/);
+  assert.throws(() => planEdit(DATA, factory, { artistKey: 'lorde', key: 'melodrama', songs: data.lorde.songs.melodrama, shown: false }), /includeAlbums/);
+});

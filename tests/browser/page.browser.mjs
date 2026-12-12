@@ -959,6 +959,16 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       assert.match(await page.locator('#addWhereNote').textContent(), /^A new artist has no discography yet\./);
       await page.fill('#artist', 'Samia');
       assert.equal(await page.locator('#addInDiscoLabel').textContent(), 'In the Samia Discography');
+      // A typed key of a list being replaced: the ticks start as that list has them
+      await page.locator('#more summary').click();
+      await page.fill('#key', 'preBaby');
+      assert.equal(await page.locator('#addShown').isChecked(), false);
+      assert.equal(await page.locator('#addInDisco').isChecked(), true);
+      assert.equal(await page.locator('#addWhereNote').textContent(), 'Only inside the Samia Discography (entry 1 of 12).');
+      await page.fill('#key', '');
+      assert.equal(await page.locator('#addShown').isChecked(), true);
+      assert.equal(await page.locator('#addInDisco').isChecked(), false);
+      await page.locator('#more summary').click();
       await page.check('#addInDisco');
       assert.equal(await page.locator('#addWhereNote').textContent(), 'Its own list, and also at the end of the Samia Discography.');
       await page.uncheck('#addShown');

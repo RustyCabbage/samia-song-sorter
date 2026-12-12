@@ -697,8 +697,6 @@ function showPreview(r) {
     if (found !== r || ctx?.card !== $('preview')) return;
     ctx.artist = artistNamed(r.artist);
     showSource();
-    const same = artistNamed(r.artist)?.lists.find(l => l.key === r.key);
-    if (r.keyTaken && same) { $('addShown').checked = same.shown; $('addInDisco').checked = same.inDiscography; }
     addWhere();
   }, () => {});
   $('listTitle').textContent = r.name || 'No name';
@@ -718,9 +716,7 @@ function showPreview(r) {
   $('replace').checked = false;
   $('knownArtists').replaceChildren(...r.artists.map(a => el('option', { value: a })));
   // A new list shows on its own; one being replaced starts as it is now
-  const same = artistNamed(r.artist)?.lists.find(l => l.key === r.key);
-  $('addShown').checked = r.keyTaken && same ? same.shown : true;
-  $('addInDisco').checked = Boolean(r.keyTaken && same?.inDiscography);
+  whereTouched = false;
   addWhere();
   const artistNote = r.artistUnclear ? `Spotify lists this album under "${r.artist}". Type which artist it goes under.`
     : r.type === 'playlist' ? 'Playlists have no artist. Type the artist to file it under.'
@@ -784,8 +780,7 @@ async function add(themeOnly) {
       skip,
       replace: $('replace').checked,
       themeOnly,
-      shown: $('addShown').checked,
-      inDiscography: $('addInDisco').checked,
+      ...(whereTouched ? { shown: $('addShown').checked, inDiscography: $('addInDisco').checked } : {}),
       // Colours changed on the page; the server checks them again
       ...(coloursChanged() ? { theme } : {})
     });
@@ -965,10 +960,22 @@ function showWhere(p, a, list = null) {
   $(`${p}WhereNote`).textContent = notes.join(' ');
   $(`${p}WhereNote`).hidden = !notes.length;
 }
-const addWhere = () => showWhere('add', artistNamed($('artist').value));
-$('addShown').addEventListener('change', addWhere);
-$('addInDisco').addEventListener('change', addWhere);
-$('artist').addEventListener('input', addWhere);
+// On the Add card the ticks follow the list being replaced (the key typed,
+// or the one made from the name when that is taken) until the owner changes
+// one; untouched, they are not sent, so a replaced list stays where it is
+let whereTouched = false;
+function addWhere() {
+  const a = artistNamed($('artist').value);
+  const key = $('key').value.trim() || (found?.keyTaken ? found.key : '');
+  const same = key ? a?.lists.find(l => l.key === key) ?? null : null;
+  if (!whereTouched) {
+    $('addShown').checked = same ? same.shown : true;
+    $('addInDisco').checked = Boolean(same?.inDiscography);
+  }
+  showWhere('add', a, same);
+}
+for (const id of ['addShown', 'addInDisco']) $(id).addEventListener('change', () => { whereTouched = true; addWhere(); });
+for (const id of ['artist', 'key']) $(id).addEventListener('input', addWhere);
 for (const id of ['editShown', 'editInDisco']) {
   $(id).addEventListener('change', () => { showWhere('edit', edit.artist, edit.list); showEditCount(); });
 }
