@@ -82,10 +82,17 @@ export function claimSort(storage, listId, saved, runId) {
 }
 
 /**
+ * Whether the stored save is the one run `runId` wrote
+ */
+export function isStored(storage, listId, runId) {
+  return readRecord(storage, listId)?.runId === runId;
+}
+
+/**
  * Remove the save only if run `runId` wrote it
  */
 export function clearOwnSort(storage, listId, runId) {
-  if (readRecord(storage, listId)?.runId === runId) clearSort(storage, listId);
+  if (isStored(storage, listId, runId)) clearSort(storage, listId);
 }
 
 /**

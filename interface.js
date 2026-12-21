@@ -4,7 +4,7 @@ import notificationManager from './NotificationManager.js';
 import {faviconManager} from './FaviconManager.js';
 import {accentTextColor, contrastRatio, meshColors, mutedTextColor, pageColor, tileColor, TILE_TINT} from './MeshColors.js';
 import {
-  canSave, claimSort, clearOwnSort, clearSort, isAheadElsewhere, latestSavedListId, loadSort, saveFinished, saveSort
+  canSave, claimSort, clearOwnSort, clearSort, isAheadElsewhere, isStored, latestSavedListId, loadSort, saveFinished, saveSort
 } from './SavedSort.js';
 import {answerChain, answerModels, fewestToDrop, movedSongs} from './sorter/FixMistakes.js';
 
@@ -393,14 +393,19 @@ function updateResumeBox() {
     : `Start Over (Clears ${plural(answers, 'Answer')})`;
 }
 
+// The save the box shows, or null after showing the box as it is now when the
+// save has gone or another tab has finished or restarted it
+function boxedSave() {
+  const saved = state.currentSongList && savingWorks ? loadSort(storage, state.currentSongList) : null;
+  if (saved && String(saved.finished === true) === DOM.resumeBox.dataset.finished) return saved;
+  updateResumeBox();
+  return null;
+}
+
 // The box's main button: resume the sort, or see the finished ranking
 function resumeSort() {
-  const saved = state.currentSongList && savingWorks ? loadSort(storage, state.currentSongList) : null;
-  // Gone, or another tab has changed which of the two it is: show the box as it is now
-  if (!saved || String(saved.finished === true) !== DOM.resumeBox.dataset.finished) {
-    updateResumeBox();
-    return;
-  }
+  const saved = boxedSave();
+  if (!saved) return;
   if (saved.finished) seeRanking(saved);
   else startSortingProcess(saved);
 }
@@ -409,7 +414,7 @@ function resumeSort() {
 function seeRanking(saved) {
   cancelScheduledSave();
   saving.listId = null;
-  saving.runId = newRunId();
+  saving.runId = saved.runId;
   songSorterFactory.restoreSorter(saved.order, saved.mergeInsertion, saved.log.filter(e => !e.dropped));
   fix.listId = state.currentSongList.id;
   fix.log = saved.log.map(logEntry);
@@ -421,6 +426,7 @@ function seeRanking(saved) {
 }
 
 function startOver() {
+  if (!boxedSave()) return;
   if (state.currentSongList) forgetSave(state.currentSongList.id);
   startSortingProcess();
 }
@@ -704,8 +710,17 @@ function showResultsSaveState(works) {
     : "Can't save in this browser. Refreshing loses this ranking.";
 }
 
+// Another tab may have ranked this list again since
+function checkResultStored() {
+  if (!fix.saved || isStored(storage, fix.listId, saving.runId)) return;
+  fix.saved = false;
+  DOM.resultsSaveNote.textContent = 'Another tab cleared or replaced this ranking. Refreshing loses it.';
+}
+
 // Store the finished ranking and say whether that worked
 function saveResult(ranking) {
+  // A resume that could not claim an old save can be without an id
+  saving.runId ??= newRunId();
   showResultsSaveState(savingWorks && saveFinished(storage, fix.listId, {
     order: songSorterFactory.getOrder(),
     mergeInsertion: songSorterFactory.isMergeInsertion(),
@@ -1073,6 +1088,8 @@ function redo(drop, added = null) {
     : "Fixes aren't saved. Finish before closing the tab.";
   const view = {showAll: state.listView, maxShown: LIST_VIEW_MAX, onQueueChange: renderOpenQuestions};
   songSorterFactory.redoSorting(kept, numberFrom, view).then(ranking => {
+    // A ranking of its own, apart from the one another tab may be showing
+    saving.runId = newRunId();
     const keys = new Set(kept.map(k => `${k.comparison}\u0000${k.chosen}\u0000${k.rejected}`));
     const fresh = songSorterFactory.getDecisionHistory()
       .filter(d => d.type !== 'infer' && !keys.has(`${d.comparison}\u0000${d.chosen}\u0000${d.rejected}`));
@@ -1145,9 +1162,11 @@ function initializeApp() {
   showSaveState(savingWorks);
 
   setupEventListeners();
-  // Another tab wrote or deleted this list's save: say so now, not at the next answer
+  // Another tab wrote or deleted a save: show it now, not at the next answer
   window.addEventListener('storage', () => {
-    if (saving.listId !== null && !DOM.sortingInterface.hidden) saveNow();
+    if (!DOM.selectionInterface.hidden) updateResumeBox();
+    else if (!DOM.resultsInterface.hidden) checkResultStored();
+    else if (saving.listId !== null) saveNow();
   });
   // Tells index.html the lists loaded, so it shows no load error
   window.appStarted = true;
