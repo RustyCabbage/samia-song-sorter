@@ -4,7 +4,7 @@ import notificationManager from './NotificationManager.js';
 import {faviconManager} from './FaviconManager.js';
 import {accentTextColor, contrastRatio, meshColors, mutedTextColor, pageColor, tileColor, TILE_TINT} from './MeshColors.js';
 import {
-  canSave, claimSort, clearOwnSort, clearSort, isAheadElsewhere, latestSavedListId, loadSort, saveSort
+  canSave, claimSort, clearOwnSort, clearSort, isAheadElsewhere, latestSavedListId, loadSort, saveFinished, saveSort
 } from './SavedSort.js';
 import {answerChain, answerModels, fewestToDrop, movedSongs} from './sorter/FixMistakes.js';
 
@@ -23,6 +23,7 @@ const DOM = (() => {
     focusModeToggle: "focusModeToggle",
     sansFontToggle: "sansFontToggle",
     resumeBox: "resumeBox",
+    resumeTitle: "resumeTitle",
     resumeDetail: "resumeDetail",
     resumeButton: "resumeButton",
     startOverButton: "startOverButton",
@@ -51,6 +52,7 @@ const DOM = (() => {
     copyButton: "copyButton",
     copyHistoryButton: "copyHistoryButton",
     copyStatus: "copyStatus",
+    resultsSaveNote: "resultsSaveNote",
     resultsCleanPrefsToggle: "resultsCleanPrefsToggle",
     restartButton: "restartButton",
     fixNote: "fixNote",
@@ -289,9 +291,9 @@ function setupHelpHints() {
   }
 }
 
-// Saving a sort in progress (SavedSort.js) so it survives a refresh or a
-// closed tab. If storage is blocked, nothing is saved and the sorting screen
-// says so.
+// Saving a sort, in progress or finished (SavedSort.js), so it survives a
+// refresh or a closed tab. If storage is blocked, nothing is saved and the
+// sorting screen says so.
 const storage = (() => {
   try {
     return window.localStorage;
@@ -354,7 +356,8 @@ const savedTimeFormat = new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
 });
 
-// The resume box replaces Start when the chosen list has a saved sort
+// The resume box replaces Start when the chosen list has a saved sort. It
+// offers to resume a sort in progress, or to show a finished ranking again.
 function updateResumeBox() {
   const list = state.currentSongList;
   const saved = savingWorks && list ? loadSort(storage, list) : null;
@@ -362,28 +365,59 @@ function updateResumeBox() {
   DOM.startButton.hidden = Boolean(saved);
   if (!saved) return;
 
+  const finished = saved.finished === true;
+  DOM.resumeBox.dataset.finished = finished;
+  DOM.resumeTitle.textContent = finished ? 'Ranking finished' : 'Sort in progress';
+  DOM.resumeButton.textContent = finished ? 'See Ranking' : 'Resume';
+
   // Imported decisions are counted apart: the person did not answer them here
-  const answers = saved.decisions.length;
-  const imported = saved.imports.length;
-  let answerText = answers === 1 ? '1 answer' : `${answers} answers`;
+  const kept = finished ? saved.log.filter(e => !e.dropped) : null;
+  const answers = finished ? kept.filter(e => e.type === 'decision').length : saved.decisions.length;
+  const imported = finished ? kept.length - answers : saved.imports.length;
+  let answerText = plural(answers, 'answer');
   if (imported > 0) answerText += ` plus ${imported} imported`;
   const name = document.createElement('i');
   name.textContent = list.name;
+  const when = savedTimeFormat.format(new Date(saved.savedAt));
+  if (finished) {
+    const top = saved.ranking.slice(0, 3);
+    DOM.resumeDetail.replaceChildren(name,
+      `: ${answerText}, finished ${when}. Top ${top.length}: ${top.join(', ')}.`);
+    DOM.startOverButton.textContent = 'Rank Again';
+    return;
+  }
   DOM.resumeDetail.replaceChildren(name,
-    `: ${answerText}, about ${saved.percent}% done. Last answer ${savedTimeFormat.format(new Date(saved.savedAt))}. ` +
-    'Same song order and sort type.');
+    `: ${answerText}, about ${saved.percent}% done. Last answer ${when}. Same song order and sort type.`);
   DOM.startOverButton.textContent = imported > 0
     ? 'Start Over (Clears All)'
     : `Start Over (Clears ${plural(answers, 'Answer')})`;
 }
 
+// The box's main button: resume the sort, or see the finished ranking
 function resumeSort() {
   const saved = state.currentSongList && savingWorks ? loadSort(storage, state.currentSongList) : null;
-  if (!saved) {
+  // Gone, or another tab has changed which of the two it is: show the box as it is now
+  if (!saved || String(saved.finished === true) !== DOM.resumeBox.dataset.finished) {
     updateResumeBox();
     return;
   }
-  startSortingProcess(saved);
+  if (saved.finished) seeRanking(saved);
+  else startSortingProcess(saved);
+}
+
+// A stored finished sort, back on the results screen as it was
+function seeRanking(saved) {
+  cancelScheduledSave();
+  saving.listId = null;
+  saving.runId = newRunId();
+  songSorterFactory.restoreSorter(saved.order, saved.mergeInsertion, saved.log.filter(e => !e.dropped));
+  fix.listId = state.currentSongList.id;
+  fix.log = saved.log.map(logEntry);
+  fix.marked.clear();
+  fix.moved = new Map();
+  DOM.fixNote.hidden = true;
+  showResultsSaveState(true);
+  showRanking([...saved.ranking]);
 }
 
 function startOver() {
@@ -621,11 +655,10 @@ function startSortingProcess(saved = null) {
     ? songSorterFactory.resumeSorting(saved, view)
     : songSorterFactory.startSorting(state.currentSongList.songs, state.shouldShuffle, state.shouldMergeInsert, view);
   sorting.then(ranking => {
-    // Finished: the ranking is shown, so this run's save has done its job
+    // Finished: the stored sort in progress gives way to the ranking
     cancelScheduledSave();
-    if (savingWorks) clearOwnSort(storage, listId, saving.runId);
     saving.listId = null;
-    showResult(ranking);
+    showResult(listId, ranking);
   });
 }
 
@@ -633,6 +666,9 @@ function startSortingProcess(saved = null) {
 // answer in the history, in order, dropped ones included; the sorter holds
 // only the kept ones.
 const fix = {
+  listId: null,
+  // Whether the ranking on screen is stored
+  saved: false,
   log: [],
   marked: new Set(),
   ranking: [],
@@ -656,12 +692,37 @@ function answerFrom(entry) {
   };
 }
 
+// A row of the log as it is stored
+function logEntry(entry) {
+  return {...answerFrom(entry), ...(entry.dropped && {dropped: true}), ...(entry.isNew && {isNew: true})};
+}
+
+function showResultsSaveState(works) {
+  fix.saved = works;
+  DOM.resultsSaveNote.textContent = works
+    ? 'Saved in this browser. Safe to close the tab.'
+    : "Can't save in this browser. Refreshing loses this ranking.";
+}
+
+// Store the finished ranking and say whether that worked
+function saveResult(ranking) {
+  showResultsSaveState(savingWorks && saveFinished(storage, fix.listId, {
+    order: songSorterFactory.getOrder(),
+    mergeInsertion: songSorterFactory.isMergeInsertion(),
+    ranking,
+    log: fix.log.map(logEntry),
+    runId: saving.runId
+  }));
+}
+
 // A finished first sort: start a fresh log from its answers
-function showResult(ranking) {
+function showResult(listId, ranking) {
+  fix.listId = listId;
   fix.log = songSorterFactory.getDecisionHistory().filter(d => d.type !== 'infer').map(answerFrom);
   fix.marked.clear();
   fix.moved = new Map();
   DOM.fixNote.hidden = true;
+  saveResult(ranking);
   showRanking(ranking);
 }
 
@@ -987,7 +1048,8 @@ function chooseInstead(above, below) {
 }
 
 // Drop `drop` (log entries), add `added` if given, and sort again asking
-// only what the kept answers leave open. Not saved, like the finished sort.
+// only what the kept answers leave open. Nothing is saved part-way: the
+// stored ranking stays as it was until the redo ends.
 function redo(drop, added = null) {
   if (drop.length === 0 && !added) return;
   for (const entry of fix.log) entry.isNew = false;
@@ -1006,12 +1068,11 @@ function redo(drop, added = null) {
   document.getElementById("progressBar").value = 0;
   showQuestionView(false);
   DOM.leaveButton.hidden = true;
-  const saveNote = DOM.saveNote.textContent;
-  DOM.saveNote.textContent = "Fixes aren't saved. Finish before closing the tab.";
+  DOM.saveNote.textContent = fix.saved
+    ? 'Fixes are saved when you finish.'
+    : "Fixes aren't saved. Finish before closing the tab.";
   const view = {showAll: state.listView, maxShown: LIST_VIEW_MAX, onQueueChange: renderOpenQuestions};
   songSorterFactory.redoSorting(kept, numberFrom, view).then(ranking => {
-    DOM.leaveButton.hidden = !savingWorks;
-    DOM.saveNote.textContent = saveNote;
     const keys = new Set(kept.map(k => `${k.comparison}\u0000${k.chosen}\u0000${k.rejected}`));
     const fresh = songSorterFactory.getDecisionHistory()
       .filter(d => d.type !== 'infer' && !keys.has(`${d.comparison}\u0000${d.chosen}\u0000${d.rejected}`));
@@ -1021,6 +1082,7 @@ function redo(drop, added = null) {
     DOM.fixNote.textContent = `Fixed: ${plural(droppedCount, 'answer')} dropped, ${plural(newCount, 'new answer')}. ` +
       (fix.moved.size === 0 ? 'No songs moved.' : `${plural(fix.moved.size, 'song')} moved.`);
     DOM.fixNote.hidden = false;
+    saveResult(ranking);
     showRanking(ranking);
     DOM.fixNote.scrollIntoView?.({block: 'nearest'});
   });
@@ -1059,7 +1121,7 @@ function initializeApp() {
     }
   }
 
-  // A sort left part-way: open on its list so the resume box shows
+  // A saved sort, part-way or finished: open on its list so the box shows
   const savedListId = savingWorks ? latestSavedListId(storage, songListRepo.getAllLists().map(l => songListRepo.getList(l.id))) : null;
   if (savedListId) {
     const list = songListRepo.getList(savedListId);

@@ -25,7 +25,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | `scripts/add-git.mjs` | Commit, list unpushed commits, push to main and check the live site, for the add page |
 | `scripts/cover-theme.mjs`, `scripts/jpeg-thumb.mjs` | Turn a cover JPEG into a theme (see Themes), with the repo's own JPEG reader instead of an image dependency |
 | `ImportExportManager.js` | Copy and import controls and the import dialog |
-| `SavedSort.js` | Keeps a sort in progress in `localStorage` (see Saved sorts) |
+| `SavedSort.js` | Keeps one sort per list, in progress or finished, in `localStorage` (see Saved sorts) |
 | `DecisionText.js` | Reads and writes decisions as text (`1. Song A > Song B`) and picks which imported decisions to add |
 | `FaviconManager.js`, `NotificationManager.js` | Favicon colour per theme; toast messages |
 | `images/album_art_decomposition.R` | Offline R script once used for the old hand-made theme colours; no longer needed |
@@ -81,7 +81,7 @@ On the results page a person can drop answers and sort again, any number of time
 - The estimate (`countRedoQuestions`) runs the redo on spare sorters against a few likely rankings: the current one; per dropped answer (up to 4), one with the loser just above the winner and one with the winner just below the loser; and one with every dropped answer's loser above its winner. It reads "about a to b" and is not a bound.
 - After a redo the page counts answers dropped and added and songs moved (each with an arrow and place count). Dropped answers stay crossed out in the table and leave the copied history. The latest round's new answers have a bar at the left edge (shading put text under 4.5 in 4 themes). Copy Ranking reads only the song names.
 - During a redo the progress line reads "Redo: question n" (list view: "Redo: n answered"), counting only the redo's questions to match the history. "Inferred N comparisons" toasts show only after an import made during the redo, not for kept answers. Imported answers are called "an imported answer" in the panel and redo text.
-- A redo and its ranking are not saved: the stop button is hidden and the sorting screen says so.
+- A redo is not saved part-way: the stop button is hidden and the sorting screen says "Fixes are saved when you finish." The earlier ranking stays stored until then, and the finished redo replaces it (see Saved sorts). When nothing can be saved, the screen says the fixes aren't saved.
 - `tests/fix-mistakes.test.mjs` runs both sorters on 2 to 30 songs, 6 orders each, about 15% answers wrong. Redoing without them must give the true order, ask only open questions and keep old numbers, and the estimate must be exact when answered from the true order; a picked pair must end the right way round with kept answers holding; `fewestToDrop` must match a brute-force smallest set. The browser test runs both ways in at phone and desktop width.
 
 ## Import and export
@@ -110,15 +110,19 @@ On the results page a person can drop answers and sort again, any number of time
 
 ## Saved sorts
 
-A sort in progress is saved after each answer and import, under `savedSort:<list id>` in `localStorage`. A save holds the starting order, the sorter, imports, the person's answers, the percent shown and the time of the last answer or import (replays on resume do not move it). Worked-out answers are not saved; a resumed sort works them out again.
+Each list has at most one save, under `savedSort:<list id>` in `localStorage`: a sort in progress or a finished one. A sort in progress is saved after each answer and import. Its save holds the starting order, the sorter, imports, the person's answers, the percent shown and the time of the last answer or import (replays on resume do not move it). Worked-out answers are not saved; a resumed sort works them out again.
 
-- A list with a save shows "Sort in progress" with Resume and Start Over in place of Start. On load the page opens on the most recently saved list.
+- A list with a sort in progress shows "Sort in progress" with Resume and Start Over in place of Start.
 - Resume starts the same sorter on the saved order, adds the imports, then replays each saved answer as its question comes up (`replay` in `BaseSorter.doComparison`, checked before inference). The shuffle and Ford-Johnson switches do not apply to a resumed sort, and the box says so; focus mode does. "Inferred N comparisons" toasts stay hidden until the person's first answer or import (`tests/known-preference.test.mjs`). The box counts imported decisions apart from the person's answers.
-- "Finish Later" saves at once and returns to the selection screen. Finishing a sort, or Start Over, deletes the save (see `runId` below).
-- A save is deleted when it no longer fits its list (a song added, removed or renamed), cannot be read, has a format version other than 1, a time that is not a valid date or a percent outside 0 to 100.
+- "Finish Later" saves at once and returns to the selection screen. Start Over deletes the save.
+- When a sort finishes, a finished record replaces the save: `finished: true`, the song order, the sorter, the ranking, every answer of the history (number, both songs, type, time taken, and the `dropped` and `isNew` marks), the finish time (`savedAt`) and the run's `runId`. A finished redo writes it again with a new finish time. The move arrows and the "Fixed" line are not kept.
+- A list with a finished record shows "Ranking finished" with the answer count, the finish time and the top 3 (top 2 for 2 songs), and See Ranking and Rank Again in place of Start. See Ranking opens the results screen with no questions: `SongSorterFactory.restoreSorter` rebuilds the sorter from the song order and the answers not dropped, so copying and fixing work as after the sort. Rank Again deletes the record and starts a new sort, as Start Over does.
+- On load the page opens on the list saved most recently, in progress or finished.
+- The results screen says "Saved in this browser. Safe to close the tab.", or "Can't save in this browser. Refreshing loses this ranking." when the write failed or storage is blocked. If it fails, what was stored before stays: the sort in progress, or for a redo the earlier ranking.
+- A save is deleted when it no longer fits its list (a song added, removed or renamed), cannot be read, has a format version other than 1 or a time that is not a valid date, or mixes the fields of the two kinds. A sort in progress is also deleted for a percent outside 0 to 100, and a finished one for a ranking that does not hold each song once or an answer that is not well formed.
 - When storage is blocked (nothing is saved) or a save fails part-way (storage full), the stop button is hidden and the sorting screen says refreshing will lose the answers; if the "Finish Later" save fails, the page stays on the sorting screen. The next save that works switches it back.
 
-- Each start or resume gets a random `runId`, kept in the save, so two tabs on one list do not overwrite each other. A run writes only over no save, its own, or one with fewer answers (decisions plus imports). A run that is behind shows "Another tab saved this list too. Answers here aren't saved." and hides "Finish Later" until it holds more answers. Resuming claims the save under the new id at once. A `storage` event updates the note as soon as another tab saves. Finishing deletes only the run's own save; Start Over deletes any. A tab still sorting after another finished saves its own answers again.
+- Each start or resume gets a random `runId`, kept in the save, so two tabs on one list do not overwrite each other. A run saving part-way writes only over no save, its own, or a sort in progress with fewer answers (decisions plus imports), never over another run's finished record. Finishing always writes. A run that is behind shows "Another tab saved this list too. Answers here aren't saved." and hides "Finish Later" until it holds more answers. Resuming claims the save under the new id at once. A `storage` event updates the note as soon as another tab saves. Start Over and Rank Again delete any save. A tab still sorting after another finished keeps the note until it finishes, and then its ranking replaces the stored one.
 
 ## When the page cannot load
 
@@ -129,6 +133,8 @@ A plain script in `index.html` shows "The song lists didn't load..." and hides S
 `npm run check` runs syntax and JSON checks, the docs lint, `tests/*.test.mjs`, then the page in a browser (below). `tests/sorter-harness.mjs` runs the real sorters in Node (stubbing `document` and `requestAnimationFrame`), answering from a hidden true order. The sorter tests check, for 0 to 42 songs and 15 seeded orders each, that the ranking is exact and the questions never exceed the worst case. `tests/progress-bar.test.mjs` checks that bar and progress text show the same percent. `tests/progress-estimates.test.mjs` runs both sorters on 1 to 60 songs, 12 seeded orders each: the range must hold the real count at every question, never widen, and end with best case, worst case and questions asked equal. `tests/graph-utils.test.mjs` checks closure, reduction and ordering in `GraphUtils.js`, including that decisions with the same winner are listed top down. `tests/artist-data.test.mjs` also checks that each artist's albums are offered newest first (the reverse of `artist_data.json` order), with a discography list last. `tests/switch-view.test.mjs` switches focus mode on and off mid-sort with both sorters: the open questions, their ids and the ranking must stay the same, and a stopped sort ignores the switch.
 
 `tests/resume-sort.test.mjs` stops each sorter part-way (2 to 34 songs, 3 orders, 3 stopping points), saves and reloads through `SavedSort.js`, and resumes. The ranking must be exact, no question asked twice and the total equal to an unbroken sort's; imports must survive, 150 songs must resume in under a second, a save must keep the time of the last answer, and saves that no longer fit their list or hold a bad time or percent must be dropped.
+
+`tests/finished-sort.test.mjs` stores finished sorts of both sorters and loads them back, restores the sorter and checks that a redo asks the same questions and gives the same ranking as one from the original, that damaged or mixed records are dropped, and that only finishing writes over another run's finished record.
 
 ### The page in a browser
 
@@ -142,6 +148,8 @@ A plain script in `index.html` shows "The song lists didn't load..." and hides S
 - storage filling part-way: the cannot-save note shows, then clears;
 - keyboard only: answers keep the focus, Tab reaches the copy and import buttons, the dialog holds Tab and Escape returns the focus;
 - a reload part-way, Resume (Start hidden) and the right final ranking;
+- a reload after finishing: See Ranking gives the same ranking and history, a fix made there survives a second reload with its dropped answers, and Rank Again clears it, at phone and desktop width;
+- storage full at finish, and a tab behind a finished ranking;
 - a `?list=` link opens on that list;
 - a refused or missing clipboard, two tabs on one list, scripts or data that do not load, JavaScript off, the tab icon, move arrows after a fix, and a still backdrop under reduced motion;
 - the local add page at phone and desktop width on a copy of the repo: every site theme reads on it (contrast 4.5), a bad link shows its error, then Look Up, unticking, Add and "Open in Sorter" show the new list.
