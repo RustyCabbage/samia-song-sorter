@@ -665,3 +665,22 @@ test('a name of only digits gets a key with a word in front, so it lists in orde
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a song name holding " > " is refused when added or edited, but can be skipped', async () => {
+  const { buildSongList } = await import('../scripts/add-list.mjs');
+  const { planEdit } = await import('../scripts/edit-list.mjs');
+  const tracks = [{ title: 'A > B' }, { title: 'C' }, { title: 'D' }];
+  assert.throws(() => buildSongList(tracks), /The song name "A > B" has " > " in it/);
+  assert.deepEqual(buildSongList(tracks, ['A > B']).songs, ['C', 'D']);
+  const [data, factory] = ['artist_data.json', 'SongListFactory.js'].map(f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'));
+  assert.throws(() => planEdit(data, factory, { artistKey: 'lorde', key: 'melodrama', songs: ['A > B', 'C'] }), /has " > " in it/);
+});
+
+test('an edit is not refused for a repeat the discography already had', async () => {
+  const { planEdit } = await import('../scripts/edit-list.mjs');
+  const [text, factory] = ['artist_data.json', 'SongListFactory.js'].map(f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'));
+  const data = JSON.parse(text);
+  data.samia.songs.honey.push(data.samia.songs.bloodless[0]);
+  const songs = [...data.samia.songs.scout].reverse();
+  assert.match(planEdit(JSON.stringify(data), factory, { artistKey: 'samia', key: 'scout', songs }).summary, /new order/);
+});

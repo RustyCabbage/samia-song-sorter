@@ -119,9 +119,16 @@ function browserPart(part) {
   });
 }
 
+// Every part says how many of the file's tests it has: together, all of them
+function missedTests(runs) {
+  const counts = runs.map(r => r.out.match(/part \d+ has (\d+) of (\d+) tests/)?.slice(1).map(Number) ?? [0, 0]);
+  const total = Math.max(...counts.map(c => c[1]));
+  const had = counts.reduce((sum, c) => sum + c[0], 0);
+  return total > 0 && had === total ? [] : [`browser tests: the parts hold ${had} of ${total} tests`];
+}
+
 function browserProblems({ part, status, out }) {
-  const ran = Number(out.match(/^# tests (\d+)/m)?.[1] ?? 0);
-  if (status === 0 && ran > 0) return [];
+  if (status === 0) return [];
   // Each failed test with the lines under it: the error text is on them
   const all = out.split('\n');
   const lines = [];
@@ -130,7 +137,7 @@ function browserProblems({ part, status, out }) {
       lines.push(...all.slice(i, i + 15).filter(l => l.trim() && !/^\s*(---|\.\.\.|duration_ms|type:|location:|code:|stack:)/.test(l)));
     }
   });
-  return [`browser tests, part ${part}: exited with ${status}, ${ran} tests ran`, ...lines.slice(0, 60)];
+  return [`browser tests, part ${part}: exited with ${status}`, ...lines.slice(0, 60)];
 }
 
 if (missing && !process.env.CI) {
@@ -140,7 +147,7 @@ if (missing && !process.env.CI) {
   // a fraction of one run. page.browser.mjs shares its tests out by number.
   const t = Date.now();
   const runs = missing ? [] : await Promise.all(Array.from({ length: BROWSER_PARTS }, (_, i) => browserPart(i + 1)));
-  step('page in a browser', () => missing ? [missing] : runs.flatMap(browserProblems), t);
+  step('page in a browser', () => missing ? [missing] : [...runs.flatMap(browserProblems), ...missedTests(runs)], t);
 }
 
 console.log(failed ? `\n${failed} step(s) failed` : '\nall checks passed');

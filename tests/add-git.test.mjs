@@ -319,6 +319,7 @@ test('Push sends nothing when the committed files would break the site', async (
     [d => songs(d).splice(1), /^Not pushed: Melodrama \(Lorde\) has fewer than 2 songs\./],
     [d => songs(d).push(songs(d)[0].toUpperCase()), /^Not pushed: Melodrama \(Lorde\) has ".*" twice\./],
     [d => songs(d).push('End space '), /^Not pushed: Melodrama \(Lorde\) has a space at the start or end of "End space "\./],
+    [d => d.taylor_swift.songs.covers.push(' b'), /^Not pushed: the list "covers" \(taylor_swift\) has an empty name or a space at an end: " b"\./],
     [d => songs(d).push('A > B'), /^Not pushed: Melodrama \(Lorde\) has " > " in "A > B"/],
     [d => { d.lorde.themes.melodrama.textColor = d.lorde.themes.melodrama.backgroundColor; }, /^Not pushed: the colours of Melodrama \(Lorde\) do not work: the text does not reach 4\.5/]
   ];

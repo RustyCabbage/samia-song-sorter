@@ -20,7 +20,12 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const [part, parts] = (process.env.PAGE_TEST_PART ?? '1/1').split('/').map(Number);
 assert.ok(part >= 1 && part <= parts, `PAGE_TEST_PART: ${process.env.PAGE_TEST_PART}`);
 let testCount = 0;
-const test = (name, fn) => { if (testCount++ % parts === part - 1) nodeTest(name, fn); };
+let inPart = 0;
+const test = (name, fn) => {
+  if (testCount++ % parts !== part - 1) return;
+  inPart++;
+  nodeTest(name, fn);
+};
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 800 };
@@ -1352,8 +1357,10 @@ test('two tabs on one list: the one with fewer answers does not write over the o
   await second.waitForFunction(() => document.getElementById('saveNote').textContent.startsWith('Saved in this browser'));
   assert.equal(await second.locator('#leaveButton').isHidden(), false);
   assert.equal((await stored(second)).decisions.length, 5);
-  await answer(first, truth, 1);
+  // It says so at once, before its next answer
   await first.waitForFunction(text => document.getElementById('saveNote').textContent === text, AHEAD);
+  await answer(first, truth, 1);
+  assert.equal(await note(first), AHEAD);
 
   // The tab behind finishes: the other tab's save stays. The other save is
   // made far ahead here, so this sort cannot overtake it before it ends.
@@ -1419,3 +1426,6 @@ test('with reduced motion asked for, the backdrop canvas does not move', async (
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// scripts/check.mjs adds these up, so no part can drop a test unseen
+console.log(`part ${part} has ${inPart} of ${testCount} tests`);

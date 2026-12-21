@@ -9,7 +9,7 @@
 // addArtistToRepo as `discography: { songs: <array> }`. This file reads
 // that array and writes it back, one entry per line.
 
-import { cleanName, checkName } from './add-list.mjs';
+import { cleanName, checkName, checkSong } from './add-list.mjs';
 import { themeProblems } from './cover-theme.mjs';
 
 const has = (obj, k) => obj != null && Object.hasOwn(obj, k);
@@ -199,8 +199,9 @@ export function placeList(data, factory, artistKey, key, { shown, inDiscography 
       if (disco.error) throw new Error(disco.error);
       const items = inDiscography ? [...disco.items, { album: key }] : disco.items.filter(i => i.album !== key);
       if (!items.length) throw new Error(`${listName} is the only thing in the discography, so it can't come out.`);
+      const before = discographyCounts(data, factory, artistKey);
       factory = factory.slice(0, disco.start) + writeDiscographyArray(disco.name, artistKey, items, disco.alias) + factory.slice(disco.end);
-      if (inDiscography) checkDiscography(data, factory, artistKey, `Take them out of ${listName} or the discography first, so each name appears once.`);
+      if (inDiscography) checkDiscography(data, factory, artistKey, `Take them out of ${listName} or the discography first, so each name appears once.`, before);
       changes.push(inDiscography ? 'added to the discography' : 'taken out of the discography');
     }
   }
@@ -322,7 +323,7 @@ export function listsForPage(dataText, factoryText) {
 
 function checkSongs(songs, what) {
   if (!Array.isArray(songs) || songs.some(s => typeof s !== 'string')) throw new Error('No songs given.');
-  const clean = songs.map(s => checkName(cleanName(s)));
+  const clean = songs.map(s => checkSong(cleanName(s)));
   if (clean.some(s => !s)) throw new Error('A song has no name. Type one or remove the song.');
   const seen = new Map();
   const repeats = [];
@@ -462,7 +463,8 @@ export function planEdit(dataText, factoryText, { artistKey, key, name, songs, r
   if (!files.size) throw new Error('Nothing changed.');
   // The discography takes this list in (or types its songs): it must still
   // hold each name once
-  checkDiscography(data, factory, artistKey, 'Change the song here or in the discography so each name appears once.');
+  checkDiscography(data, factory, artistKey, 'Change the song here or in the discography so each name appears once.',
+    discographyCounts(JSON.parse(dataText), f0, artistKey));
   return {
     ...out(data, factory),
     files: ADD_ORDER.filter(x => files.has(x)),

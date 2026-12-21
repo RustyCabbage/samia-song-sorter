@@ -118,7 +118,7 @@ A sort in progress is saved after each answer and import, under `savedSort:<list
 - A save is deleted when it no longer fits its list (a song added, removed or renamed), cannot be read, has a format version other than 1, a time that is not a valid date or a percent outside 0 to 100.
 - When storage is blocked (nothing is saved) or a save fails part-way (storage full), the stop button is hidden and the sorting screen says refreshing will lose the answers; if the "Finish Later" save fails, the page stays on the sorting screen. The next save that works switches it back.
 
-- Each start or resume gets a random `runId`, kept in the save, so two tabs on one list do not overwrite each other. A run writes only over no save, its own, or one with fewer answers (decisions plus imports). A run that is behind shows "Another tab saved this list too. Answers here aren't saved." and hides "Finish Later" until it holds more answers. Resuming claims the save under the new id at once. Finishing deletes only the run's own save; Start Over deletes any. A tab still sorting after another finished saves its own answers again.
+- Each start or resume gets a random `runId`, kept in the save, so two tabs on one list do not overwrite each other. A run writes only over no save, its own, or one with fewer answers (decisions plus imports). A run that is behind shows "Another tab saved this list too. Answers here aren't saved." and hides "Finish Later" until it holds more answers. Resuming claims the save under the new id at once. A `storage` event updates the note as soon as another tab saves. Finishing deletes only the run's own save; Start Over deletes any. A tab still sorting after another finished saves its own answers again.
 
 ## When the page cannot load
 

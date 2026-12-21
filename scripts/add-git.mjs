@@ -189,7 +189,7 @@ function listProblem({ artist, name, songs, theme }) {
   for (const s of songs) {
     if (typeof s !== 'string' || !s.trim()) return `${list} has a song with no name.`;
     if (s !== s.trim()) return `${list} has a space at the start or end of "${s}".`;
-    if (s.includes(' > ')) return `${list} has " > " in "${s}", which saved answers cannot hold.`;
+    if (s.includes(' > ')) return `${list} has " > " in "${s}", which copied preferences use between two songs.`;
     if (seen.has(s.toLowerCase())) return `${list} has "${s}" twice.`;
     seen.add(s.toLowerCase());
   }
@@ -199,13 +199,23 @@ function listProblem({ artist, name, songs, theme }) {
 }
 
 // Throws unless the site loads and its lists are sound with the files as
-// committed, which is what a push puts live. GitHub runs no check on a push.
+// committed, which is what a push puts live. GitHub's own check on main only
+// runs once the push is live.
 export async function checkSite(root) {
   let lists;
   try { lists = await committedLists(root); }
   catch (e) { throw new Error(`Not pushed: the site would not load with these files (${e.message}).`); }
   const problem = lists.length ? lists.map(listProblem).find(Boolean) : 'the site would have no lists.';
   if (problem) throw new Error(`Not pushed: ${problem}`);
+  // Lists the site does not show: names only, as the repo's own tests ask
+  const data = JSON.parse(await git(root, ['show', 'HEAD:artist_data.json']));
+  for (const [artist, { songs }] of Object.entries(data)) {
+    for (const [key, names] of Object.entries(songs)) {
+      if (!Array.isArray(names) || !names.length) throw new Error(`Not pushed: the list "${key}" (${artist}) has no songs.`);
+      const bad = names.find(s => typeof s !== 'string' || !s || s !== s.trim());
+      if (bad !== undefined) throw new Error(`Not pushed: the list "${key}" (${artist}) has an empty name or a space at an end: ${JSON.stringify(bad)}.`);
+    }
+  }
 }
 
 // Pushes this folder's main to GitHub, after syncMain has put this folder's

@@ -1083,6 +1083,10 @@ function initializeApp() {
   showSaveState(savingWorks);
 
   setupEventListeners();
+  // Another tab wrote or deleted this list's save: say so now, not at the next answer
+  window.addEventListener('storage', () => {
+    if (saving.listId !== null && !DOM.sortingInterface.hidden) saveNow();
+  });
   // Tells index.html the lists loaded, so it shows no load error
   window.appStarted = true;
 

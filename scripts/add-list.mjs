@@ -160,6 +160,12 @@ export function checkName(name, what = 'Song name') {
   return name;
 }
 
+// Copied preferences read "A > B", so a song name holding " > " could be read two ways
+export function checkSong(name) {
+  if (checkName(name).includes(' > ')) throw new Error(`The song name "${name}" has " > " in it, which copied preferences use between two songs. Change it and try again.`);
+  return name;
+}
+
 // Drops skipped songs and repeats (ignoring case), keeping the first spelling.
 export function buildSongList(tracks, skip = []) {
   const skipSet = new Set(skip.map(s => cleanName(s).toLowerCase()));
@@ -172,6 +178,7 @@ export function buildSongList(tracks, skip = []) {
     if (!name) continue;
     const k = name.toLowerCase();
     if (skipSet.has(k)) { skipped.push(name); continue; }
+    checkSong(name);
     if (seen.has(k)) { repeats.push(name); continue; }
     seen.add(k);
     songs.push(name);
