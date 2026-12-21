@@ -24,6 +24,18 @@
       if (localStorage.getItem('fontStyle') === 'sans') document.documentElement.classList.add('sans-font');
     } catch (e) {}
   </script>
+  <script>
+    // If the scripts or song lists do not load, say so in place of Start. Not
+    // a module, and old-style JavaScript, so it runs when interface.js cannot.
+    function showLoadError() {
+      document.getElementById('loadError').hidden = false;
+      document.getElementById('startButton').hidden = true;
+    }
+    window.addEventListener('load', function () {
+      if (!window.appStarted) showLoadError();
+    });
+  </script>
+  <noscript><style>#startButton { display: none; }</style></noscript>
 </head>
 <body class="centered-container">
 <div class="backdrop" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
@@ -49,6 +61,8 @@
     <div id="songCount" class="song-count" aria-live="polite"></div>
   </div>
   <p class="instructions">Pick between two songs at a time.</p>
+  <p id="loadError" class="load-error" role="alert" hidden>The song lists didn't load. Refresh the page, or try a newer browser.</p>
+  <noscript><p class="load-error">This page needs JavaScript. Turn it on and refresh.</p></noscript>
   <button id="startButton" class="button action-button scale-hover">Start</button>
   <div id="resumeBox" class="resume-box" hidden>
     <p class="resume-title">Sort in progress</p>
@@ -227,6 +241,6 @@
   <p class="source"><a href="https://github.com/RustyCabbage/samia-song-sorter" target="_blank">source</a></p>
 </footer>
 
-<script type="module" src="interface.js"></script>
+<script type="module" src="interface.js" onerror="showLoadError()"></script>
 </body>
 </html>

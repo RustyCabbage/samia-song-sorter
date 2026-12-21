@@ -32,12 +32,6 @@ class FaviconManager {
     this.link.type = 'image/x-icon';
     this.link.href = this.canvas.toDataURL();
   }
-
-  reset() {
-    if (this.link) {
-      this.link.href = 'images/favicon-32x32.png';
-    }
-  }
 }
 
 export const faviconManager = new FaviconManager();

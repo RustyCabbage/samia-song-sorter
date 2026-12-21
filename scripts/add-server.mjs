@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   parseSpotifyLink, fetchEmbedHtml, fetchCover, parseEmbedHtml, coverTheme, buildSongList,
-  cleanName, makeKey, addFromSource
+  cleanName, listKey, artistKeyFor, addFromSource
 } from './add-list.mjs';
 import { paletteFromPixels, themeProblems, SLOTS } from './cover-theme.mjs';
 import { jpegBlockColours } from './jpeg-thumb.mjs';
@@ -82,7 +82,7 @@ const loadData = root => JSON.parse(readFileSync(join(root, 'artist_data.json'),
 
 function findArtist(data, artist, formatArtistName) {
   const want = artist.toLowerCase();
-  return artist ? Object.keys(data).find(k => k.toLowerCase() === want || formatArtistName(k).toLowerCase() === want || k.toLowerCase() === makeKey(artist)) : undefined;
+  return artist ? Object.keys(data).find(k => k.toLowerCase() === want || formatArtistName(k).toLowerCase() === want || k.toLowerCase() === artistKeyFor(artist)) : undefined;
 }
 
 // The key for a list when none is typed: made from the name, as the command
@@ -90,11 +90,11 @@ function findArtist(data, artist, formatArtistName) {
 // already has it (and this one does not) the artist key is appended.
 // Returns { key, usedBy }.
 function freeKey(data, artist, name, formatArtistName) {
-  const base = makeKey(name);
+  const base = listKey(name);
   const artistKey = findArtist(data, artist, formatArtistName);
   if (!base || (artistKey && Object.hasOwn(data[artistKey].songs ?? {}, base))) return { key: base, usedBy: null };
   const usedBy = Object.keys(data).find(k => k !== artistKey && Object.hasOwn(data[k].songs ?? {}, base));
-  const suffix = artistKey || makeKey(artist);
+  const suffix = artistKey || artistKeyFor(artist);
   return usedBy && suffix ? { key: `${base}_${suffix}`, usedBy } : { key: base, usedBy: null };
 }
 

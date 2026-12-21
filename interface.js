@@ -3,7 +3,9 @@ import {songSorterFactory} from './sorter/SongSorterFactory.js';
 import notificationManager from './NotificationManager.js';
 import {faviconManager} from './FaviconManager.js';
 import {accentTextColor, contrastRatio, meshColors, mutedTextColor, pageColor, tileColor, TILE_TINT} from './MeshColors.js';
-import {canSave, clearSort, latestSavedListId, loadSort, saveSort} from './SavedSort.js';
+import {
+  canSave, claimSort, clearOwnSort, clearSort, isAheadElsewhere, latestSavedListId, loadSort, saveSort
+} from './SavedSort.js';
 import {answerChain, answerModels, fewestToDrop, movedSongs} from './sorter/FixMistakes.js';
 
 // Elements by id, looked up once
@@ -298,7 +300,9 @@ const storage = (() => {
   }
 })();
 const savingWorks = storage !== null && canSave(storage);
-const saving = {listId: null, timer: null};
+// `runId` marks this run's saves, so two tabs on one list can be told apart
+const saving = {listId: null, runId: null, timer: null};
+const newRunId = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
 
 // Many answers can land at once (several open questions, or a resume giving
 // its saved answers again), so save once after them
@@ -307,7 +311,8 @@ function scheduleSave() {
   saving.timer = setTimeout(saveNow, 0);
 }
 
-// Returns false when the save failed (storage full or blocked mid-sort)
+// Returns false when the save failed (storage full or blocked mid-sort) or
+// another tab's save is ahead
 function saveNow() {
   clearTimeout(saving.timer);
   saving.timer = null;
@@ -315,25 +320,33 @@ function saveNow() {
   const snapshot = songSorterFactory.getSnapshot();
   if (!snapshot) return true;
   if (snapshot.decisions.length + snapshot.imports.length === 0) {
-    clearSort(storage, saving.listId);
+    clearOwnSort(storage, saving.listId, saving.runId);
     return true;
   }
-  const saved = saveSort(storage, saving.listId, snapshot);
-  showSaveState(saved);
+  const record = {...snapshot, runId: saving.runId};
+  const saved = saveSort(storage, saving.listId, record);
+  showSaveState(saved, !saved && isAheadElsewhere(storage, saving.listId, record));
   return saved;
 }
 
 // "Finish Later" is offered only when answers are being saved
-function showSaveState(works) {
+function showSaveState(works, aheadElsewhere = false) {
   DOM.saveNote.textContent = works
     ? 'Saved in this browser. Safe to close the tab.'
+    : aheadElsewhere
+    ? "Another tab saved this list too. Answers here aren't saved."
     : "Can't save in this browser. Refreshing loses your answers.";
   DOM.leaveButton.hidden = !works;
 }
 
-function forgetSave(listId) {
+function cancelScheduledSave() {
   clearTimeout(saving.timer);
   saving.timer = null;
+}
+
+// Start Over: the old save goes, whichever run wrote it
+function forgetSave(listId) {
+  cancelScheduledSave();
   if (savingWorks) clearSort(storage, listId);
 }
 
@@ -589,7 +602,13 @@ function startSortingProcess(saved = null) {
     return;
   }
   const listId = state.currentSongList.id;
+  // A save still waiting belongs to the run this one replaces
+  cancelScheduledSave();
   saving.listId = savingWorks ? listId : null;
+  saving.runId = newRunId();
+  // A resume takes over its save at once. If that cannot be written, the run
+  // keeps the save's own id, so it can still replace and delete it.
+  if (saved && !claimSort(storage, listId, saved, saving.runId)) saving.runId = saved.runId;
   showSaveState(savingWorks);
 
   showInterface("sorting");
@@ -602,8 +621,9 @@ function startSortingProcess(saved = null) {
     ? songSorterFactory.resumeSorting(saved, view)
     : songSorterFactory.startSorting(state.currentSongList.songs, state.shouldShuffle, state.shouldMergeInsert, view);
   sorting.then(ranking => {
-    // Finished: the ranking is shown, so the save has done its job
-    forgetSave(listId);
+    // Finished: the ranking is shown, so this run's save has done its job
+    cancelScheduledSave();
+    if (savingWorks) clearOwnSort(storage, listId, saving.runId);
     saving.listId = null;
     showResult(ranking);
   });
@@ -1013,7 +1033,6 @@ function resetInterface() {
   DOM.pairList.replaceChildren();
   showInterface("selection");
   updateResumeBox();
-  faviconManager.reset();
 }
 
 function initializeApp() {
@@ -1064,6 +1083,8 @@ function initializeApp() {
   showSaveState(savingWorks);
 
   setupEventListeners();
+  // Tells index.html the lists loaded, so it shows no load error
+  window.appStarted = true;
 
   // Loaded late: it imports DOM and state from this module
   import('./ImportExportManager.js').then(({importExportManager}) => {

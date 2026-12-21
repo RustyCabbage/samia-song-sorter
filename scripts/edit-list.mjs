@@ -59,9 +59,10 @@ const mapLine = key => new RegExp(`^ *['"]${escapeRe(key)}['"]: .*,\\n`, 'm');
 function setAlbumName(factory, key, name) {
   albumMapBlock(factory);
   const line = `    ${JSON.stringify(key)}: ${JSON.stringify(name)},\n`;
-  if (mapLine(key).test(factory)) return factory.replace(mapLine(key), name === defaultAlbumName(key) ? '' : line);
+  // Functions: in a replacement string, "$&" and the like in a name are patterns
+  if (mapLine(key).test(factory)) return factory.replace(mapLine(key), () => name === defaultAlbumName(key) ? '' : line);
   if (name === defaultAlbumName(key)) return factory;
-  return factory.replace('const albumMap = {\n', `const albumMap = {\n${line}`);
+  return factory.replace('const albumMap = {\n', () => `const albumMap = {\n${line}`);
 }
 
 // Artists other than this one with a list under the same key. The name map
@@ -154,6 +155,31 @@ function writeDiscographyArray(name, artistKey, items, alias = null) {
   return `  const ${name} = [\n${lines.join(',\n')}\n  ];\n`;
 }
 
+// ---------- each name once ----------
+
+// How often each song name is in an artist's discography, albums opened out:
+// lower-case name -> { name, count }. Empty without a readable discography.
+export function discographyCounts(data, factory, artistKey) {
+  const counts = new Map();
+  for (const i of readDiscography(factory, artistKey)?.items ?? []) {
+    for (const s of i.album !== undefined ? data[artistKey].songs[i.album] ?? [] : [i.song]) {
+      const name = cleanName(s);
+      const k = name.toLowerCase();
+      counts.set(k, { name, count: (counts.get(k)?.count ?? 0) + 1 });
+    }
+  }
+  return counts;
+}
+
+// Throws when the discography holds a name twice. With before (the counts
+// before a change), only for repeats the change brings in.
+export function checkDiscography(data, factory, artistKey, fix, before = new Map()) {
+  const repeats = [...discographyCounts(data, factory, artistKey)]
+    .filter(([k, r]) => r.count > 1 && r.count > (before.get(k)?.count ?? 0))
+    .map(([, r]) => r.name);
+  if (repeats.length) throw new Error(`The discography has a song twice: ${repeats.join(', ')}. ${fix}`);
+}
+
 // ---------- where a list shows ----------
 
 // Sets where a list shows on the site: as its own list in the picker (its
@@ -173,12 +199,8 @@ export function placeList(data, factory, artistKey, key, { shown, inDiscography 
       if (disco.error) throw new Error(disco.error);
       const items = inDiscography ? [...disco.items, { album: key }] : disco.items.filter(i => i.album !== key);
       if (!items.length) throw new Error(`${listName} is the only thing in the discography, so it can't come out.`);
-      if (inDiscography) {
-        const all = items.flatMap(i => i.album !== undefined ? a.songs[i.album] ?? [] : [i.song]);
-        try { checkSongs(all, 'The discography'); }
-        catch (e) { throw new Error(`${e.message.replace(/\. Each name can be in a list once\.$/, '')}. Take them out of ${listName} or the discography first, so each name appears once.`); }
-      }
       factory = factory.slice(0, disco.start) + writeDiscographyArray(disco.name, artistKey, items, disco.alias) + factory.slice(disco.end);
+      if (inDiscography) checkDiscography(data, factory, artistKey, `Take them out of ${listName} or the discography first, so each name appears once.`);
       changes.push(inDiscography ? 'added to the discography' : 'taken out of the discography');
     }
   }
@@ -187,24 +209,41 @@ export function placeList(data, factory, artistKey, key, { shown, inDiscography 
     if (!call) throw new Error(`No artist "${artistKey}" on the site.`);
     const excluded = excludedIn(call.text);
     if (shown === excluded.includes(key)) {
+      // List ids are per key, so of two shown under one key the site keeps one.
+      // (Deleting a hidden list also comes here, with its songs already gone.)
+      if (shown && has(a.songs, key)) {
+        const other = sharedWith(data, artistKey, key).find(k => showsList(factory, k, key));
+        if (other) {
+          const who = displayNameIn(artistCall(factory, other).text) || defaultArtistName(other);
+          throw new Error(`${who} already shows a list with the key "${key}", and the site can only show one of the two. Hide the ${who} list first.`);
+        }
+      }
       if (/includeAlbums\s*:/.test(call.text)) throw new Error(`${defaultArtistName(artistKey)}'s line in SongListFactory.js picks its lists with includeAlbums, so edit which lists show by hand.`);
       let text;
       const list = shown ? excluded.filter(k => k !== key) : [...excluded, key];
       const arr = `excludeAlbums: [${list.map(k => `'${k.replace(/['\\]/g, '\\$&')}'`).join(', ')}]`;
       if (/excludeAlbums\s*:/.test(call.text)) {
         if (!/excludeAlbums:\s*\[[^\]]*\]/.test(call.text)) throw new Error(`Could not read ${defaultArtistName(artistKey)}'s excludeAlbums in SongListFactory.js. Edit it by hand.`);
-        text = call.text.replace(/excludeAlbums:\s*\[[^\]]*\]/, arr);
+        text = call.text.replace(/excludeAlbums:\s*\[[^\]]*\]/, () => arr);
       } else if (!call.text.includes('{')) {
-        text = call.text.replace(/\);$/, `, {\n    ${arr}\n  });`);
+        text = call.text.replace(/\);$/, () => `, {\n    ${arr}\n  });`);
       } else {
         // First in the options, so a trailing comma or comment there does no harm
-        text = call.text.replace(/, \{/, `, {\n    ${arr},`);
+        text = call.text.replace(/, \{/, () => `, {\n    ${arr},`);
       }
       factory = factory.slice(0, call.start) + text + factory.slice(call.end);
       changes.push(shown ? 'shown on its own' : 'hidden from the picker');
     }
   }
   return { factory, changes };
+}
+
+// Whether this artist's list with this key is in the picker
+function showsList(factory, artistKey, key) {
+  const call = artistCall(factory, artistKey);
+  if (!call || excludedIn(call.text).includes(key)) return false;
+  const only = call.text.match(/includeAlbums:\s*\[([^\]]*)\]/);
+  return !only || [...only[1].matchAll(new RegExp(STRING, 'g'))].some(x => stringValue(x[0]) === key);
 }
 
 // Where a list shows now: { shown, inDiscography }
@@ -423,12 +462,7 @@ export function planEdit(dataText, factoryText, { artistKey, key, name, songs, r
   if (!files.size) throw new Error('Nothing changed.');
   // The discography takes this list in (or types its songs): it must still
   // hold each name once
-  const after = readDiscography(factory, artistKey);
-  if (after?.items) {
-    const all = after.items.flatMap(i => i.album !== undefined ? a.songs[i.album] ?? [] : [i.song]);
-    try { checkSongs(all, 'The discography'); }
-    catch (e) { throw new Error(`${e.message.replace(/\. Each name can be in a list once\.$/, '')}. Change the song here or in the discography so each name appears once.`); }
-  }
+  checkDiscography(data, factory, artistKey, 'Change the song here or in the discography so each name appears once.');
   return {
     ...out(data, factory),
     files: ADD_ORDER.filter(x => files.has(x)),

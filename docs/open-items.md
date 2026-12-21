@@ -4,13 +4,7 @@ Only work that must wait: on the owner, a date, or another change.
 
 ## Waiting on the owner
 
-No questions. The to-dos below are the owner's.
-
-## Owner to-dos
-
-| Item | Asked |
-|---|---|
-| Turn on "Automatically delete head branches" (repo Settings, General, Pull Requests) | 2026-12-04 |
+A yes on the mock-up for keeping a finished ranking after a refresh (review of 2026-12-21, C12).
 
 ## Ideas from the README todo list
 

@@ -2,7 +2,7 @@
 
 A static site that ranks an artist's songs by pairwise choices, with a Ford-Johnson (merge-insertion) option that asks the fewest questions. GitHub Pages serves `main`: **a merge is live on the site.**
 
-How it works now: `docs/how-it-works.md`. Waiting work: `docs/open-items.md`. Owner's idea list: `todo.md`. `README.md` is the owner's own voice; do not rewrite it.
+How it works now: `docs/how-it-works.md`; the local add page: `docs/add-page.md`. Waiting work: `docs/open-items.md`. Owner's idea list: `todo.md`. `README.md` is the owner's own voice; do not rewrite it.
 
 `artist_data.json` is large: use `git diff --stat` and grep, never `cat` it. Send output over ~200 lines to a file and grep it.
 

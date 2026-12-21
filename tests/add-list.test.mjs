@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { themeFromJpeg } from '../scripts/cover-theme.mjs';
 import {
   parseSpotifyLink, parseEmbedHtml, cleanLine, tracksFromText, makeKey, buildSongList, themeFromColors, coverTheme, fetchCover, main,
-  decodeText, addFromSource
+  decodeText, addFromSource, listKey, artistKeyFor
 } from '../scripts/add-list.mjs';
 import { commitMessage } from '../scripts/add-git.mjs';
 import { contrastRatio } from '../MeshColors.js';
@@ -571,6 +571,96 @@ test('an added list with both ticks off stays in the data only; an artist with n
     const repo = await loadRepo(dir);
     assert.ok(!repo.getListsByArtist('Lorde').some(l => l.id === 'early_demos'));
     assert.deepEqual(JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8')).lorde.songs.early_demos, ['Demo One', 'Demo Two']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Adds these songs as the add page does, from an album of that name
+function addSongs(dir, titles, { artist = 'Lorde', name = 'New One', ...opts } = {}) {
+  const source = { type: 'album', id: 'A'.repeat(22), name, artist, tracks: titles.map(title => ({ title, ms: 200000 })), colors: null, image: null };
+  return addFromSource({ source, link: { type: 'album', id: 'A'.repeat(22) }, theme: null, themeNote: '', opts: { skip: [], ...opts }, root: dir });
+}
+// The site as these files stand now. An imported JSON file is cached by its
+// path, so a second load from one folder would see the old data.
+async function loadNow(dir) {
+  const copy = sandbox();
+  try {
+    for (const f of ['artist_data.json', 'SongListFactory.js']) copyFileSync(join(dir, f), join(copy, f));
+    return await loadRepo(copy);
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
+const files = dir => ['artist_data.json', 'SongListFactory.js'].map(f => readFileSync(join(dir, f), 'utf8'));
+
+test('a list name holding "$" is saved as typed, for a new list and a replaced one', async () => {
+  for (const name of ["Big $'s", 'A $& B', 'Cash $$ Only', 'Then $` Now']) {
+    const dir = sandbox();
+    try {
+      // A new line in the album name map, then the same line replaced
+      const { key } = await addSongs(dir, ['x1', 'x2'], { name });
+      assert.equal((await loadNow(dir)).getList(key).name, name);
+      await addSongs(dir, ['x1', 'x2'], { name: 'First Name', key: 'typed', replace: true });
+      await addSongs(dir, ['x1', 'x2'], { name, key: 'typed', replace: true });
+      assert.equal((await loadNow(dir)).getList('typed').name, name);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('Add and --replace refuse to put a song in the discography twice, and write nothing', async () => {
+  const dir = sandbox();
+  try {
+    const { samia } = JSON.parse(files(dir)[0]);
+    const songs = [...samia.songs.honey, samia.songs.bloodless[0]];
+    const twice = new RegExp(`The discography has a song twice: ${samia.songs.bloodless[0]}\\. Leave them out`);
+    const before = files(dir);
+    const replace = { artist: 'Samia', name: 'Honey', key: 'honey', replace: true };
+    // Without the page's ticks, and with them sent
+    await assert.rejects(addSongs(dir, songs, replace), twice);
+    await assert.rejects(addSongs(dir, songs, { ...replace, shown: true, inDiscography: true }), twice);
+    await assert.rejects(addSongs(dir, songs, { ...replace, dryRun: true }), twice);
+    assert.deepEqual(files(dir), before);
+    // Taking the list out of the discography in the same step leaves no repeat
+    await addSongs(dir, songs, { ...replace, inDiscography: false });
+
+    // A repeat already in the discography does not block other changes
+    const factory = join(dir, 'SongListFactory.js');
+    const text = readFileSync(factory, 'utf8');
+    writeFileSync(factory, text.replace('"Cinder Block"', '"Cinder Block",\n    "Cinder Block"'));
+    assert.notEqual(readFileSync(factory, 'utf8'), text);
+    await addSongs(dir, ['x1', 'x2'], { artist: 'Samia', name: 'Demos' });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a name of only digits gets a key with a word in front, so it lists in order', async () => {
+  assert.equal(listKey('30'), 'album_30');
+  assert.equal(listKey('1989 (Live)'), '1989_live');
+  assert.equal(artistKeyFor('311'), 'artist_311');
+  const dir = sandbox();
+  try {
+    await addSongs(dir, ['a', 'b'], { artist: 'Adele', name: 'Zeta' });
+    const r = await addSongs(dir, ['c', 'd'], { artist: 'Adele', name: '30' });
+    assert.equal(r.key, 'album_30');
+    const repo = await loadNow(dir);
+    assert.deepEqual(repo.getListsByArtist('Adele').map(l => l.name), ['30', 'Zeta']);
+
+    // Typed by hand it is refused, with a key that works
+    const before = files(dir);
+    await assert.rejects(addSongs(dir, ['e', 'f'], { artist: 'Adele', name: '25', key: '25' }), /only digits.*--key album_25\./);
+    assert.deepEqual(files(dir), before);
+
+    // An artist named in digits keeps their first list when a second is added
+    await addSongs(dir, ['a', 'b'], { artist: '311', name: 'One' });
+    await addSongs(dir, ['c', 'd'], { artist: '311', name: 'Two' });
+    const data = JSON.parse(files(dir)[0]);
+    assert.deepEqual(Object.keys(data.artist_311.songs), ['one', 'two']);
+    assert.equal(data['311'], undefined);
+    assert.equal((await loadNow(dir)).getList('two').artist, '311');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

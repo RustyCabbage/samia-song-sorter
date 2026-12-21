@@ -196,6 +196,8 @@ test('messages that name command-line options are reworded for the page', () => 
     'The Spotify page has no tracklist. For a pasted tracklist, run: npm run add -- --file tracks.txt');
   assert.match(forPage('Say which artist this list goes under with --artist "Name".'), /in the Artist box\.$/);
   assert.doesNotMatch(forPage('samia already has a list "x". Use --replace to overwrite it, or --key to pick another key.'), /--/);
+  assert.equal(forPage('The key "30" is only digits, so the site would list it first. Pick another key with --key, such as --key album_30.'),
+    'The key "30" is only digits, so the site would list it first. Change the key under More Options, for example to album_30.');
 });
 
 test('Look up gives the cover colours for the picker, and Add takes colours changed by hand once they pass every bar', async () => {
@@ -281,4 +283,13 @@ test('Edit a list: the lists come from the files, and edits are written and chec
   assert.match(twice.json.error, /has a song twice/);
   // Other sites still can't drive it
   assert.equal((await post('/api/edit', { artistKey: 'lorde' }, { origin: 'https://evil.example' })).status, 403);
+});
+
+test('a list named in digits gets a key with a word in front; a typed one is refused', async () => {
+  const typed = await post('/api/add', { link, artist: 'Phoebe Bridgers', name: '30', key: '30' });
+  assert.equal(typed.status, 400);
+  assert.match(typed.json.error, /only digits.*under More Options, for example to album_30\./);
+  const r = await post('/api/add', { link, artist: 'Phoebe Bridgers', name: '30' });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.key, 'album_30');
 });

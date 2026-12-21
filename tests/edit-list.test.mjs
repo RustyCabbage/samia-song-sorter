@@ -334,3 +334,33 @@ test('an artist picked with includeAlbums can still be edited; only a change to 
   assert.match(r.summary, /named "Melodrama!"/);
   assert.throws(() => planEdit(DATA, factory, { artistKey: 'lorde', key: 'melodrama', songs: data.lorde.songs.melodrama, shown: false }), /includeAlbums/);
 });
+
+test('a new name holding "$" is saved as typed, both times it is set', async () => {
+  const songs = JSON.parse(DATA).lorde.songs.melodrama;
+  for (const name of ["Big $'s", 'A $& B', '$$$', 'Then $` Now']) {
+    // First a new line in the album name map, then that line changed
+    let files = { dataText: DATA, factoryText: FACTORY };
+    for (const n of ['First Name', name]) {
+      files = planEdit(files.dataText, files.factoryText, { artistKey: 'lorde', key: 'melodrama', name: n, songs });
+    }
+    assert.equal((await siteFrom(files)).getList('melodrama').name, name);
+    const fresh = planEdit(DATA, FACTORY, { artistKey: 'lorde', key: 'melodrama', name, songs });
+    assert.equal((await siteFrom(fresh)).getList('melodrama').name, name);
+  }
+});
+
+test('a key two artists share can be shown by only one of them', async () => {
+  const data = JSON.parse(DATA);
+  const show = (files, artistKey, shown) => planEdit(files.dataText, files.factoryText, { artistKey, key: 'nonAlbumSingles', songs: data[artistKey].songs.nonAlbumSingles, shown });
+  const start = { dataText: DATA, factoryText: FACTORY };
+  const samia = show(start, 'samia', true);
+  assert.throws(() => show(samia, 'taylor_swift', true), /^Error: Samia already shows a list with the key "nonAlbumSingles".*Hide the Samia list first\./);
+  const taylor = show(start, 'taylor_swift', true);
+  assert.throws(() => show(taylor, 'samia', true), /Taylor Swift already shows/);
+  // Hiding one frees the key for the other
+  const swapped = show(show(samia, 'samia', false), 'taylor_swift', true);
+  assert.equal((await siteFrom(swapped)).getList('nonAlbumSingles').artist, 'Taylor Swift');
+  // Deleting the hidden one still works while the other is shown
+  const gone = planEdit(taylor.dataText, taylor.factoryText, { artistKey: 'samia', key: 'nonAlbumSingles', remove: true });
+  assert.equal((await siteFrom(gone)).getList('nonAlbumSingles').artist, 'Taylor Swift');
+});

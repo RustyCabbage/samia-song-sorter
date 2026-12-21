@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
+  # Pushes from the add page go straight to main
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +15,7 @@ permissions:
 jobs:
   check:
     # Drafts are skipped; the thread marks the PR ready once, when done.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Concurrency sits on the job so a skipped draft run cannot cancel a real one.
     concurrency:
       group: check-${{ github.ref }}
