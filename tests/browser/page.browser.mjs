@@ -180,7 +180,8 @@ test('export, then import through the dialog, answers every question of a new so
   assert.equal(rankingText.split('\n').slice(2).join('\n'), truth.map((song, i) => `${i + 1}. ${song}`).join('\n'));
 
   await page.click('#restartButton');
-  await page.click('#startButton');
+  // The finished ranking is kept, so a new sort of the list starts from its box
+  await page.click('#startOverButton');
   await page.click('#importDecisionsButton');
   await page.fill('#importTextarea', history);
   await page.click('#confirmImport');
@@ -269,7 +270,7 @@ test('a sort left part-way comes back after a reload and ends in the right ranki
   await answer(page, truth);
   assert.deepEqual(await ranking(page), truth);
   await page.click('#restartButton');
-  assert.equal(await page.locator('#resumeBox').isHidden(), true, 'a finished sort is still offered for resume');
+  assert.equal(await page.locator('#resumeTitle').textContent(), 'Ranking finished', 'a finished sort is not offered as a ranking');
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -1339,14 +1340,14 @@ test('two tabs on one list: the one with fewer answers does not write over the o
   await second.goto(`${url}?list=${listId}`);
   await second.waitForSelector('#listSelector option', { state: 'attached' });
 
+  // Both start before either has saved
+  await second.click('#startButton');
   await first.click('#startButton');
   await answer(first, truth, 4);
   await saves(first);
   const ahead = await stored(first);
   assert.equal(ahead.decisions.length, 4);
 
-  // The second tab's screen is from before that save, so it still offers Start
-  await second.click('#startButton');
   await answer(second, truth, 1);
   await second.waitForFunction(text => document.getElementById('saveNote').textContent === text, AHEAD);
   assert.equal(await second.locator('#leaveButton').isHidden(), true);
@@ -1362,14 +1363,16 @@ test('two tabs on one list: the one with fewer answers does not write over the o
   await answer(first, truth, 1);
   assert.equal(await note(first), AHEAD);
 
-  // The tab behind finishes: the other tab's save stays. The other save is
-  // made far ahead here, so this sort cannot overtake it before it ends.
+  // The tab behind finishes: finishing always writes. The other save is made
+  // far ahead here, so this sort cannot overtake it before it ends.
   const real = await stored(second);
   const far = { ...real, runId: 'far-ahead', decisions: Array(200).fill(real.decisions[0]) };
   await first.evaluate(([id, record]) => localStorage.setItem(`savedSort:${id}`, JSON.stringify(record)), [listId, far]);
   await answer(first, truth);
   assert.deepEqual(await ranking(first), truth);
-  assert.deepEqual(await stored(first), far);
+  const done = await stored(first);
+  assert.equal(done.finished, true);
+  assert.deepEqual(done.ranking, truth);
   await first.evaluate(([id, record]) => localStorage.setItem(`savedSort:${id}`, JSON.stringify(record)), [listId, real]);
 
   // A resume takes the save over at once, with no new answer
@@ -1386,9 +1389,167 @@ test('two tabs on one list: the one with fewer answers does not write over the o
   // The same answers, though a resume can give them again in another order
   assert.deepEqual(resumed.decisions.toSorted(), before.decisions.toSorted());
 
-  // Finishing the run that wrote the save removes it
+  // Finishing replaces the save with the finished ranking
   await answer(second, truth);
-  assert.equal(await stored(second), null);
+  assert.equal((await stored(second)).finished, true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// A finished ranking stays in the browser
+const SAVED_NOTE = 'Saved in this browser. Safe to close the tab.';
+const LOST_NOTE = "Can't save in this browser. Refreshing loses this ranking.";
+const historyRows = page => page.locator('#decisionHistoryBody tr').evaluateAll(trs => trs.map(tr =>
+  [tr.className, ...[...tr.children].slice(0, 3).map(td => td.textContent)]));
+const record = (page, listId) => page.evaluate(id => JSON.parse(localStorage.getItem(`savedSort:${id}`)), listId);
+
+for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
+  test(`${name}: a finished ranking comes back after a reload, can be fixed, and Rank Again clears it`, async () => {
+    const { page, context, errors, truth, listId, songs } = await sortWithSlip(viewport);
+    assert.equal(await page.locator('#resultsSaveNote').textContent(), SAVED_NOTE);
+    const shown = await ranking(page);
+    const rows = await historyRows(page);
+    await page.click('#copyButton');
+    await page.click('#copyHistoryButton');
+    const copied = await page.evaluate(() => window.__copied.slice(-2));
+    const answers = (await record(page, listId)).log.length;
+
+    const reload = async () => {
+      await page.reload();
+      await page.waitForSelector('#resumeBox:not([hidden])');
+    };
+    await reload();
+    assert.equal(await page.locator('#listSelector').inputValue(), listId);
+    assert.equal(await page.locator('#startButton').isHidden(), true);
+    assert.equal(await page.locator('#resumeTitle').textContent(), 'Ranking finished');
+    const detail = await page.locator('#resumeDetail').textContent();
+    assert.match(detail, new RegExp(`: ${answers} answers, finished .+\\. Top 3: `));
+    assert.ok(detail.endsWith(`Top 3: ${shown.slice(0, 3).join(', ')}.`), detail);
+    assert.equal(await page.locator('#resumeButton').textContent(), 'See Ranking');
+    assert.equal(await page.locator('#startOverButton').textContent(), 'Rank Again');
+    assert.equal(await sideScroll(page), 0);
+
+    await page.click('#resumeButton');
+    assert.equal(await resultsShown(page), true);
+    assert.equal(await page.locator('#sortingInterface').isHidden(), true);
+    assert.deepEqual(await ranking(page), shown);
+    assert.deepEqual(await historyRows(page), rows);
+    assert.equal(await page.locator('#resultsSaveNote').textContent(), SAVED_NOTE);
+    await page.click('#copyButton');
+    await page.click('#copyHistoryButton');
+    assert.deepEqual(await page.evaluate(() => window.__copied.slice(-2)), copied);
+    assert.equal(await sideScroll(page), 0);
+
+    // Fix a mistake from the restored ranking: pick the pair again
+    const [low, high] = [truth[3], truth[5]];
+    await page.click(`.rank-song[data-song="${low}"]`);
+    await page.click(`.rank-song[data-song="${high}"]`);
+    await page.waitForFunction(() => /^Picking /.test(document.querySelector('.why .pick-cost')?.textContent ?? ''));
+    const before = await record(page, listId);
+    // With every answer marked wrong the redo is sure to have questions, so
+    // the note and the stored ranking can be read part-way
+    for (const tick of await page.locator('#decisionHistoryBody .wrong-tick').all()) await tick.check();
+    await page.click(`.why-pick[data-song="${low}"]`);
+    assert.equal(await resultsShown(page), false);
+    assert.equal(await page.locator('#saveNote').textContent(), 'Fixes are saved when you finish.');
+    await answer(page, truth, 1);
+    assert.deepEqual(await record(page, listId), before);
+    await answer(page, truth);
+    const fixed = await ranking(page);
+    assert.ok(fixed.indexOf(low) < fixed.indexOf(high));
+    const fixedRows = await historyRows(page);
+    assert.ok(fixedRows.some(([classes]) => classes.includes('dropped')));
+    assert.ok(fixedRows.some(([classes]) => classes.includes('new')));
+
+    await reload();
+    await page.click('#resumeButton');
+    assert.deepEqual(await ranking(page), fixed);
+    assert.deepEqual(await historyRows(page), fixedRows);
+    assert.equal(await page.locator('#resultList .move').count(), 0);
+    assert.equal(await page.locator('#fixNote').isHidden(), true);
+
+    // Rank Another List shows the box again; Rank Again clears the ranking
+    await page.click('#restartButton');
+    assert.equal(await page.locator('#resumeTitle').textContent(), 'Ranking finished');
+    await page.click('#startOverButton');
+    assert.equal(await record(page, listId), null);
+    await answer(page, songs, 1);
+    await page.waitForFunction(id => JSON.parse(localStorage.getItem(`savedSort:${id}`))?.decisions?.length === 1, listId);
+    await reload();
+    assert.equal(await page.locator('#resumeTitle').textContent(), 'Sort in progress');
+    assert.equal(await page.locator('#resumeButton').textContent(), 'Resume');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('storage full at finish: the results say the ranking is not saved, and nothing shows it as finished', async () => {
+  const { page, context, errors, songs, listId } = await open(PHONE);
+  await page.click('#startButton');
+  await answer(page, songs, 5);
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (String(key).startsWith('savedSort:') && JSON.parse(value).finished) throw new DOMException('full', 'QuotaExceededError');
+      return setItem.call(this, key, value);
+    };
+  });
+  await answer(page, songs);
+  assert.deepEqual(await ranking(page), songs);
+  assert.equal(await page.locator('#resultsSaveNote').textContent(), LOST_NOTE);
+  assert.equal((await record(page, listId)).finished, undefined);
+  // A redo then cannot promise to save either
+  for (const tick of await page.locator('#decisionHistoryBody .wrong-tick').all()) await tick.check();
+  await page.click('#redoButton');
+  assert.equal(await resultsShown(page), false);
+  assert.equal(await page.locator('#saveNote').textContent(), "Fixes aren't saved. Finish before closing the tab.");
+  await answer(page, songs);
+  await page.click('#restartButton');
+  assert.equal(await page.locator('#resumeTitle').textContent(), 'Sort in progress');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('two tabs: a sort part-way does not write over a finished ranking, and finishing does', async () => {
+  const { page: first, context, errors, songs, listId } = await open(DESKTOP);
+  const second = await context.newPage();
+  second.on('pageerror', e => errors.push(e.message));
+  await second.goto(`${url}?list=${listId}`);
+  await second.waitForSelector('#listSelector option', { state: 'attached' });
+
+  await second.click('#startButton');
+  await answer(second, songs, 2);
+  const third = await context.newPage();
+  await third.goto(`${url}?list=${listId}`);
+  await third.waitForSelector('#resumeBox:not([hidden])');
+  assert.equal(await third.locator('#resumeTitle').textContent(), 'Sort in progress');
+  // The first tab's screen follows the second tab's save: start over there
+  await first.waitForSelector('#resumeBox:not([hidden])');
+  await first.click('#startOverButton');
+  await answer(first, songs);
+  const finished = await record(first, listId);
+  assert.equal(finished.finished, true);
+  // A list screen open since before then shows the ranking, not Start Over
+  await third.waitForFunction(() => document.getElementById('resumeTitle').textContent === 'Ranking finished');
+  assert.equal(await third.locator('#startOverButton').textContent(), 'Rank Again');
+  const AHEAD = "Another tab saved this list too. Answers here aren't saved.";
+  await second.waitForFunction(text => document.getElementById('saveNote').textContent === text, AHEAD);
+  await answer(second, songs, 2);
+  await second.waitForTimeout(50);
+  assert.equal(await second.locator('#saveNote').textContent(), AHEAD);
+  assert.equal(await second.locator('#leaveButton').isHidden(), true);
+  assert.deepEqual(await record(first, listId), finished);
+
+  const reversed = [...songs].reverse();
+  await answer(second, reversed);
+  const replaced = await record(first, listId);
+  assert.equal(replaced.finished, true);
+  assert.notEqual(replaced.runId, finished.runId);
+  assert.deepEqual(replaced.ranking, await ranking(second));
+  assert.equal(await second.locator('#resultsSaveNote').textContent(), SAVED_NOTE);
+  // The first tab's ranking is no longer the stored one, and it says so
+  await first.waitForFunction(() => document.getElementById('resultsSaveNote').textContent
+    === 'Another tab cleared or replaced this ranking. Refreshing loses it.');
   assert.deepEqual(errors, []);
   await context.close();
 });

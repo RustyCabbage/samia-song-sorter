@@ -108,16 +108,7 @@ export default class BaseSorter {
   async startRedo(redo) {
     this.resetState();
     const order = [...redo.order];
-    this.sortState.order = [...order];
-    for (const d of redo.kept) {
-      // Answers the sorter worked out are not kept: after a drop they may
-      // no longer follow from the rest, and the redo works them out again
-      if (d.type === 'infer') continue;
-      this.sortState.decisionHistory.push({
-        comparison: d.comparison, chosen: d.chosen, rejected: d.rejected, elapsedTime: d.elapsedTime ?? null, type: d.type
-      });
-    }
-    this.invalidateCaches();
+    this.keepAnswers(order, redo.kept);
     this.redoFrom = redo.numberFrom;
     this.redoAnswers = 0;
 
@@ -125,6 +116,23 @@ export default class BaseSorter {
     this.sortState.comparisons.bestCase = this.calculateBestCase(order.length);
 
     return await this.sort(order);
+  }
+
+  /**
+   * Take up a finished sort's song order and the answers still trusted,
+   * without sorting: what the results screen needs after a reload
+   * (restoreSorter), and where a redo starts from
+   */
+  keepAnswers(order, kept) {
+    this.sortState.order = [...order];
+    for (const d of kept) {
+      // Answers the sorter worked out are not kept: after a drop they may
+      // no longer follow from the rest, and a redo works them out again
+      if (d.type === 'infer') continue;
+      this.addToHistory({
+        comparison: d.comparison, chosen: d.chosen, rejected: d.rejected, elapsedTime: d.elapsedTime ?? null, type: d.type
+      });
+    }
   }
 
   /**

@@ -41,9 +41,17 @@ export class SongSorterFactory {
   }
 
   /**
+   * Bring back the sorter of a finished, stored sort (see SavedSort.js) with
+   * its song order and kept answers, so the history can be copied and fixed
+   */
+  restoreSorter(order, useMergeInsertion, kept) {
+    this.createSorter(useMergeInsertion).keepAnswers(order, kept);
+  }
+
+  /**
    * Sort again with only the answers in `kept` (see FixMistakes.js), using
-   * the same sorter and song order as the sort that just ended. Not saved:
-   * a redo is short and starts from a finished ranking.
+   * the same sorter and song order as the finished sort. Not saved part-way:
+   * the page stores the ranking when the redo ends.
    */
   async redoSorting(kept, numberFrom, view = {}) {
     const previous = this.currentSorter;

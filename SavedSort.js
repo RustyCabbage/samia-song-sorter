@@ -1,6 +1,6 @@
-// Keeps a sort in progress in the browser (localStorage), one per song list,
-// so it can be picked up after a refresh or a closed tab. Each function takes
-// the storage object so tests can pass their own.
+// Keeps one sort per song list in the browser (localStorage), either in
+// progress or finished, so it can be picked up after a refresh or a closed
+// tab. Each function takes the storage object so tests can pass their own.
 
 const PREFIX = 'savedSort:';
 const VERSION = 1;
@@ -18,13 +18,13 @@ const answerCount = (record) => (record.decisions?.length ?? 0) + (record.import
 
 /**
  * Whether the stored save belongs to another run of this list (`runId`, one
- * per start or resume; another tab, say) and holds at least as many answers
- * as `snapshot`
+ * per start or resume; another tab, say) and is a finished ranking, or holds
+ * at least as many answers as `snapshot`
  */
 export function isAheadElsewhere(storage, listId, snapshot) {
   const stored = readRecord(storage, listId);
   return stored !== null && stored.v === VERSION && stored.runId !== snapshot.runId &&
-    answerCount(stored) >= answerCount(snapshot);
+    (stored.finished === true || answerCount(stored) >= answerCount(snapshot));
 }
 
 /**
@@ -39,6 +39,21 @@ export function saveSort(storage, listId, snapshot, now = Date.now()) {
     const {lastAnswerAt, ...rest} = snapshot;
     const record = {v: VERSION, savedAt: lastAnswerAt ?? now, ...rest};
     storage.setItem(PREFIX + listId, JSON.stringify(record));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * Store a finished sort for `listId`, over whatever is there: `result` is
+ * {order, mergeInsertion, ranking, log, runId}, `log` every answer in the
+ * history with dropped ones marked. `savedAt` is the finish time. Returns
+ * false when the browser refuses.
+ */
+export function saveFinished(storage, listId, result, now = Date.now()) {
+  try {
+    storage.setItem(PREFIX + listId, JSON.stringify({v: VERSION, finished: true, savedAt: now, ...result}));
     return true;
   } catch (e) {
     return false;
@@ -67,14 +82,22 @@ export function claimSort(storage, listId, saved, runId) {
 }
 
 /**
- * Remove the save only if run `runId` wrote it
+ * Whether the stored save is the one run `runId` wrote
  */
-export function clearOwnSort(storage, listId, runId) {
-  if (readRecord(storage, listId)?.runId === runId) clearSort(storage, listId);
+export function isStored(storage, listId, runId) {
+  return readRecord(storage, listId)?.runId === runId;
 }
 
 /**
- * The saved sort for `list` ({id, songs}), or null. A save that no longer
+ * Remove the save only if run `runId` wrote it
+ */
+export function clearOwnSort(storage, listId, runId) {
+  if (isStored(storage, listId, runId)) clearSort(storage, listId);
+}
+
+/**
+ * The saved sort for `list` ({id, songs}), or null; `finished` is true on a
+ * finished one. A save that no longer
  * fits the list (songs added, removed or renamed since) or cannot be read
  * is removed.
  */
@@ -102,15 +125,38 @@ export function loadSort(storage, list) {
 
 function fitsList(saved, songs) {
   if (!saved || saved.v !== VERSION || typeof saved.mergeInsertion !== 'boolean') return false;
-  // The page shows both: the time must be a real date, the percent 0 to 100
+  // The page shows the time, so it must be a real date
   if (typeof saved.savedAt !== 'number' || Number.isNaN(new Date(saved.savedAt).getTime())) return false;
-  if (!Number.isFinite(saved.percent) || saved.percent < 0 || saved.percent > 100) return false;
-  if (!Array.isArray(saved.order) || saved.order.length !== songs.length) return false;
   const names = new Set(songs);
-  if (new Set(saved.order).size !== names.size || !saved.order.every(s => names.has(s))) return false;
+  // Every song of the list, each once
+  const allSongs = (list) => Array.isArray(list) && list.length === songs.length &&
+    new Set(list).size === names.size && list.every(s => names.has(s));
+  const pairOk = (a, b) => a !== b && names.has(a) && names.has(b);
+  if (!allSongs(saved.order)) return false;
+
+  // A record is finished or in progress, never a mix of the two
+  if (saved.finished !== undefined) {
+    return saved.finished === true && typeof saved.runId === 'string' &&
+      saved.decisions === undefined && saved.imports === undefined && saved.percent === undefined &&
+      allSongs(saved.ranking) && Array.isArray(saved.log) && saved.log.every(e => logEntryOk(e, pairOk));
+  }
+  if (saved.ranking !== undefined || saved.log !== undefined) return false;
+  if (!Number.isFinite(saved.percent) || saved.percent < 0 || saved.percent > 100) return false;
   const pairsOk = (pairs) => Array.isArray(pairs) && pairs.every(p =>
-    Array.isArray(p) && p.length === 2 && p[0] !== p[1] && names.has(p[0]) && names.has(p[1]));
+    Array.isArray(p) && p.length === 2 && pairOk(p[0], p[1]));
   return pairsOk(saved.decisions) && pairsOk(saved.imports);
+}
+
+// One row of a finished sort's history: an answer numbered from 1, or an
+// import numbered "X"
+function logEntryOk(entry, pairOk) {
+  if (!entry || !pairOk(entry.chosen, entry.rejected)) return false;
+  const numbered = entry.type === 'decision'
+    ? Number.isInteger(entry.comparison) && entry.comparison > 0
+    : entry.type === 'import' && entry.comparison === 'X';
+  const flagOk = (flag) => flag === undefined || typeof flag === 'boolean';
+  return numbered && (entry.elapsedTime === null || typeof entry.elapsedTime === 'string') &&
+    flagOk(entry.dropped) && flagOk(entry.isNew);
 }
 
 /**
