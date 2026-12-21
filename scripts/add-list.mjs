@@ -139,6 +139,14 @@ export function makeKey(name) {
     .replace(/^_+|_+$/g, '');
 }
 
+// A key made only of digits (the album "30") would come first among a JSON
+// object's keys, so the site would list it as the oldest. Such keys get a
+// word in front; the name shown stays "30".
+const DIGITS = /^\d+$/;
+const prefixed = (prefix, key) => DIGITS.test(key) ? `${prefix}_${key}` : key;
+export const listKey = name => prefixed('album', makeKey(name));
+export const artistKeyFor = name => prefixed('artist', makeKey(name));
+
 // Song names in one form: composed accents (NFC), no zero-width characters,
 // single spaces. Names that look the same then compare the same.
 const ZERO_WIDTH = /[\u200B-\u200D\uFEFF]/g;
@@ -149,6 +157,12 @@ export function checkName(name, what = 'Song name') {
   if (CONTROL.test(name)) {
     throw new Error(`${what} ${JSON.stringify(name)} contains a control character. If it came from a file, save it as UTF-8 and try again.`);
   }
+  return name;
+}
+
+// Copied preferences read "A > B", so a song name holding " > " could be read two ways
+export function checkSong(name) {
+  if (checkName(name).includes(' > ')) throw new Error(`The song name "${name}" has " > " in it, which copied preferences use between two songs. Change it and try again.`);
   return name;
 }
 
@@ -164,6 +178,7 @@ export function buildSongList(tracks, skip = []) {
     if (!name) continue;
     const k = name.toLowerCase();
     if (skipSet.has(k)) { skipped.push(name); continue; }
+    checkSong(name);
     if (seen.has(k)) { repeats.push(name); continue; }
     seen.add(k);
     songs.push(name);
@@ -242,7 +257,7 @@ function addArtistLine(factory, artistKey, artistName, formatArtistName) {
 function findArtistKey(data, artistName, formatArtistName) {
   const want = artistName.trim().toLowerCase();
   return Object.keys(data).find(k => k.toLowerCase() === want || formatArtistName(k).toLowerCase() === want)
-    ?? Object.keys(data).find(k => k.toLowerCase() === makeKey(artistName));
+    ?? Object.keys(data).find(k => k.toLowerCase() === artistKeyFor(artistName));
 }
 
 // Returns the new file texts and a summary; writes nothing.
@@ -256,7 +271,7 @@ export function planChange({ dataText, factoryText, formatArtistName, formatAlbu
   let artistKey = findArtistKey(data, list.artist, formatArtistName);
   const newArtist = !artistKey;
   if (newArtist) {
-    artistKey = makeKey(list.artist);
+    artistKey = artistKeyFor(list.artist);
     if (!artistKey) throw new Error(`Could not make a key from "${list.artist}". Use an artist name with letters or numbers.`);
     data[artistKey] = { songs: {}, themes: {} };
     factory = addArtistLine(factory, artistKey, list.artist, formatArtistName);
@@ -269,9 +284,12 @@ export function planChange({ dataText, factoryText, formatArtistName, formatAlbu
   const artist = data[artistKey];
   artist.songs ??= {};
 
-  const key = list.key || makeKey(list.name);
+  const key = list.key || listKey(list.name);
   if (!key || !VALID_KEY.test(key) || key in Object.prototype) {
     throw new Error(`Invalid key "${key}". Use letters, numbers and _, for example --key my_list.`);
+  }
+  if (DIGITS.test(key) && !has(artist.songs, key)) {
+    throw new Error(`The key "${key}" is only digits, so the site would list it first. Pick another key with --key, such as --key album_${key}.`);
   }
   // List ids are shared by all artists on the site, so a key must be unique
   // overall. "<artist>_discography" ids belong to the hand-built lists.
@@ -301,8 +319,9 @@ export function planChange({ dataText, factoryText, formatArtistName, formatAlbu
     const entry = `    ${JSON.stringify(key)}: ${JSON.stringify(list.name)},\n`;
     const existing = new RegExp(`^ *['"]${escapeRe(key)}['"]: .*,\\n`, 'm');
     if (!factory.includes(anchor)) throw new Error('Could not find the album name map in SongListFactory.js');
-    if (existing.test(factory)) factory = factory.replace(existing, entry);
-    else factory = factory.replace(anchor, entry + anchor);
+    // Functions: in a replacement string, "$&" and the like in a name are patterns
+    if (existing.test(factory)) factory = factory.replace(existing, () => entry);
+    else factory = factory.replace(anchor, () => entry + anchor);
     notes.push(`Set the display name "${list.name}" in SongListFactory.js.`);
   }
 
@@ -430,7 +449,7 @@ export async function addFromSource({ source, link, theme, themeNote, opts, root
     const forArtist = link.type === 'artist';
     const artistName = (opts.artist || source.artist || '').trim();
     if (!artistName) throw new Error('Say which artist this is for with --artist "Name".');
-    const key = forArtist ? null : (opts.key || makeKey(opts.name || source.name));
+    const key = forArtist ? null : (opts.key || listKey(opts.name || source.name));
     const plan = planTheme({ dataText: readFileSync(dataPath, 'utf8'), formatArtistName }, { artist: artistName, key, theme });
     log(forArtist
       ? `${artistName}: colours from the artist photo (for the discography list and lists without a cover).`
@@ -466,10 +485,13 @@ export async function addFromSource({ source, link, theme, themeNote, opts, root
     formatAlbumName
   }, { artist, name, key: opts.key, songs, replace: opts.replace, theme });
 
+  const { placeList, artistOnSite, whereShown, discographyCounts, checkDiscography } = await import('./edit-list.mjs');
+  const lf = text => text.replace(/\r\n/g, '\n');
+  const repeatsBefore = discographyCounts(JSON.parse(readFileSync(dataPath, 'utf8')), lf(readFileSync(factoryPath, 'utf8')), plan.artistKey);
+
   // Where it shows: page ticks (opts.shown, opts.inDiscography), left as
   // they are when not given
   if (typeof opts.shown === 'boolean' || typeof opts.inDiscography === 'boolean') {
-    const { placeList, artistOnSite, whereShown } = await import('./edit-list.mjs');
     const crlf = plan.factoryText.includes('\r\n');
     const data = JSON.parse(plan.dataText);
     const placed = placeList(data, plan.factoryText.replace(/\r\n/g, '\n'), plan.artistKey, plan.key, {
@@ -489,6 +511,10 @@ export async function addFromSource({ source, link, theme, themeNote, opts, root
     else if (added) plan.notes.push(`Also added to the end of the ${artist} Discography. Move it into place under Edit a List.`);
     else if (!now.shown && !now.inDiscography) plan.notes.push('Not on the site: it is neither its own list nor in a discography. Its songs stay in artist_data.json.');
   }
+
+  // A new or replaced list must not bring a name into the discography twice
+  checkDiscography(JSON.parse(plan.dataText), lf(plan.factoryText), plan.artistKey,
+    'Leave them out of this list, or take them out of the discography first, so each name appears once.', repeatsBefore);
 
   log(`${name} by ${artist}: ${songs.length} songs (key ${plan.artistKey}.${plan.key})`);
   const byTitle = new Map(source.tracks.map(t => [cleanName(t.title), t.ms]));

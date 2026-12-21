@@ -1,13 +1,13 @@
 // The page in a real browser (Chromium through Playwright). Run by
 // `npm run check` as its own step; `scripts/check.mjs` says how it finds
 // Playwright. Everything here goes through the page's own buttons.
-import { test, before, after } from 'node:test';
+import { test as nodeTest, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 // The repo's own install first, then one on NODE_PATH or beside Node
@@ -15,6 +15,18 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
+// PAGE_TEST_PART=2/4 runs every fourth test, starting from the second;
+// scripts/check.mjs runs all the parts side by side. Unset, every test runs.
+const [part, parts] = (process.env.PAGE_TEST_PART ?? '1/1').split('/').map(Number);
+assert.ok(part >= 1 && part <= parts, `PAGE_TEST_PART: ${process.env.PAGE_TEST_PART}`);
+let testCount = 0;
+let inPart = 0;
+const test = (name, fn) => {
+  if (testCount++ % parts !== part - 1) return;
+  inPart++;
+  nodeTest(name, fn);
+};
+
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 800 };
 
@@ -44,17 +56,25 @@ after(async () => {
   server?.close();
 });
 
-/** A fresh page on the chosen list, with errors collected and the clipboard captured */
-async function open(viewport, { listView = true, mergeInsertion = true } = {}) {
+/**
+ * A fresh page on the chosen list, with errors collected and the clipboard
+ * captured; `clipboard` 'refused' or 'missing' makes copying fail instead
+ */
+async function open(viewport, { listView = true, mergeInsertion = true, clipboard = 'works' } = {}) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.addInitScript(() => {
+  await page.addInitScript(how => {
     window.__copied = [];
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: text => { window.__copied.push(text); return Promise.resolve(); } } });
-  });
+    const writeText = text => {
+      if (how === 'refused') return Promise.reject(new DOMException('denied', 'NotAllowedError'));
+      window.__copied.push(text);
+      return Promise.resolve();
+    };
+    Object.defineProperty(navigator, 'clipboard', { value: how === 'missing' ? undefined : { writeText } });
+  }, clipboard);
   await page.goto(url);
   await page.waitForSelector('#listSelector option', { state: 'attached' });
   // The first short list on the site, so a full sort stays quick and no
@@ -370,6 +390,20 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     // Only this pair was fixed: other wrong answers (here the song between
     // them) can stay, so the rest of the ranking is not checked
     assert.ok(after.indexOf(low) < after.indexOf(high), `${low} should now be above ${high}`);
+    // Each arrow points the way its song went, by as many places
+    const before = [...truth];
+    [before[3], before[5]] = [before[5], before[3]];
+    const arrows = await page.locator('#resultList .rank-song').evaluateAll(buttons => buttons.map(b => {
+      const tag = b.querySelector('.move');
+      return tag ? [tag.textContent, tag.getAttribute('aria-label')] : null;
+    }));
+    assert.deepEqual(arrows, after.map((song, i) => {
+      const places = before.indexOf(song) - i;
+      if (places === 0) return null;
+      const n = Math.abs(places);
+      return [`${places > 0 ? '▲' : '▼'} ${n}`, `moved ${places > 0 ? 'up' : 'down'} ${n} place${n === 1 ? '' : 's'}`];
+    }));
+    assert.ok(after.indexOf(low) < before.indexOf(low), 'no song moved up, so no up arrow was checked');
     assert.match(await page.locator('#fixNote').textContent(), /^Fixed: \d+ answers? dropped/);
     assert.ok(await page.locator('#decisionHistoryBody tr.dropped').count() >= 1);
     assert.ok(await page.locator('#decisionHistoryBody tr.new').count() >= 1);
@@ -1197,3 +1231,201 @@ test('if the canvas fails to draw, it goes and the CSS backdrop shows', async ()
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// A refused clipboard, or none at all (C13)
+for (const clipboard of ['refused', 'missing']) {
+  test(`a ${clipboard} clipboard says the copy failed, never that it copied`, async () => {
+    const { page, context, errors, songs } = await open(PHONE, { clipboard });
+    // Console messages are expected here; thrown errors are not
+    const thrown = [];
+    page.on('pageerror', e => thrown.push(e.message));
+    const failedToast = async (button) => {
+      await page.evaluate(() => { document.getElementById('copyStatus').textContent = ''; });
+      await page.click(button);
+      await page.waitForFunction(() => document.getElementById('copyStatus').textContent !== '');
+      await page.waitForTimeout(100);
+      assert.equal(await page.locator('#copyStatus').textContent(), 'Copy failed. Try again.', button);
+      assert.equal(await page.locator('#copyStatus').evaluate(el => el.classList.contains('error')), true);
+    };
+    await page.click('#startButton');
+    await answer(page, songs, 2);
+    await failedToast('#copyDecisionsButton');
+    await answer(page, songs);
+    await failedToast('#copyButton');
+    await failedToast('#copyHistoryButton');
+    assert.deepEqual(thrown, []);
+    await context.close();
+  });
+}
+
+// The scripts or the song lists do not load (C16)
+const loadFailures = {
+  'the song file is missing': ['**/artist_data.json', route => route.fulfill({ status: 404 })],
+  'the page script is missing': ['**/interface.js', route => route.fulfill({ status: 404 })],
+  // As in a browser too old to read a script: it arrives but does not parse
+  'a script does not parse': ['**/SongListFactory.js', route => route.fulfill({ contentType: 'text/javascript', body: 'import x from;' })],
+};
+
+async function assertLoadError(page) {
+  await page.waitForSelector('#loadError', { state: 'visible', timeout: 5000 });
+  assert.equal(await page.locator('#loadError').textContent(), "The song lists didn't load. Refresh the page, or try a newer browser.");
+  assert.equal(await page.locator('#startButton').isHidden(), true, 'Start shows with nothing to start');
+}
+
+for (const [label, [pattern, handler]] of Object.entries(loadFailures)) {
+  test(`load error: the first screen says so when ${label}`, async () => {
+    const context = await browser.newContext({ viewport: PHONE });
+    const page = await context.newPage();
+    await page.route(pattern, handler);
+    await page.goto(url);
+    await assertLoadError(page);
+    assert.equal(await sideScroll(page), 0);
+    await context.close();
+  });
+}
+
+test('load error: shown when index.html is opened from disk', async () => {
+  const context = await browser.newContext({ viewport: PHONE });
+  const page = await context.newPage();
+  await page.goto(pathToFileURL(join(ROOT, 'index.html')).href);
+  await assertLoadError(page);
+  await context.close();
+});
+
+test('load error: never shown on a slow load that works', async () => {
+  const context = await browser.newContext({ viewport: PHONE });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    window.__errorShown = false;
+    new MutationObserver(() => {
+      const note = document.getElementById('loadError');
+      if (note && !note.hidden) window.__errorShown = true;
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  await page.route('**/artist_data.json', async route => {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await page.goto(url);
+  await page.waitForSelector('#listSelector option', { state: 'attached' });
+  assert.equal(await page.evaluate(() => window.__errorShown), false);
+  assert.equal(await page.locator('#startButton').isVisible(), true);
+  await context.close();
+});
+
+test('load error: with JavaScript off, a line says it is needed', async () => {
+  const context = await browser.newContext({ viewport: PHONE, javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto(url);
+  const line = page.locator('#selectionInterface noscript p');
+  assert.equal(await line.textContent(), 'This page needs JavaScript. Turn it on and refresh.');
+  assert.equal(await line.isVisible(), true);
+  assert.equal(await page.locator('#startButton').isHidden(), true);
+  assert.equal(await page.locator('#loadError').isHidden(), true);
+  await context.close();
+});
+
+// Two tabs on one list (C17)
+test('two tabs on one list: the one with fewer answers does not write over the other', async () => {
+  const { page: first, context, errors, songs, listId } = await open(DESKTOP);
+  const truth = [...songs].reverse();
+  const stored = page => page.evaluate(id => JSON.parse(localStorage.getItem(`savedSort:${id}`)), listId);
+  const note = page => page.locator('#saveNote').textContent();
+  const AHEAD = "Another tab saved this list too. Answers here aren't saved.";
+  const saves = page => page.waitForTimeout(50);
+
+  const second = await context.newPage();
+  second.on('pageerror', e => errors.push(e.message));
+  await second.goto(`${url}?list=${listId}`);
+  await second.waitForSelector('#listSelector option', { state: 'attached' });
+
+  await first.click('#startButton');
+  await answer(first, truth, 4);
+  await saves(first);
+  const ahead = await stored(first);
+  assert.equal(ahead.decisions.length, 4);
+
+  // The second tab's screen is from before that save, so it still offers Start
+  await second.click('#startButton');
+  await answer(second, truth, 1);
+  await second.waitForFunction(text => document.getElementById('saveNote').textContent === text, AHEAD);
+  assert.equal(await second.locator('#leaveButton').isHidden(), true);
+  assert.deepEqual(await stored(first), ahead);
+
+  // Once it holds more, it saves again, and the first tab is the one behind
+  await answer(second, truth, 4);
+  await second.waitForFunction(() => document.getElementById('saveNote').textContent.startsWith('Saved in this browser'));
+  assert.equal(await second.locator('#leaveButton').isHidden(), false);
+  assert.equal((await stored(second)).decisions.length, 5);
+  // It says so at once, before its next answer
+  await first.waitForFunction(text => document.getElementById('saveNote').textContent === text, AHEAD);
+  await answer(first, truth, 1);
+  assert.equal(await note(first), AHEAD);
+
+  // The tab behind finishes: the other tab's save stays. The other save is
+  // made far ahead here, so this sort cannot overtake it before it ends.
+  const real = await stored(second);
+  const far = { ...real, runId: 'far-ahead', decisions: Array(200).fill(real.decisions[0]) };
+  await first.evaluate(([id, record]) => localStorage.setItem(`savedSort:${id}`, JSON.stringify(record)), [listId, far]);
+  await answer(first, truth);
+  assert.deepEqual(await ranking(first), truth);
+  assert.deepEqual(await stored(first), far);
+  await first.evaluate(([id, record]) => localStorage.setItem(`savedSort:${id}`, JSON.stringify(record)), [listId, real]);
+
+  // A resume takes the save over at once, with no new answer
+  const before = await stored(second);
+  await second.reload();
+  await second.waitForSelector('#resumeBox:not([hidden])');
+  await second.click('#resumeButton');
+  await second.waitForFunction(() => /^5 of /.test(document.getElementById('comparison').textContent));
+  await saves(second);
+  assert.match(await note(second), /^Saved in this browser/);
+  assert.equal(await second.locator('#leaveButton').isHidden(), false);
+  const resumed = await stored(second);
+  assert.notEqual(resumed.runId, before.runId);
+  // The same answers, though a resume can give them again in another order
+  assert.deepEqual(resumed.decisions.toSorted(), before.decisions.toSorted());
+
+  // Finishing the run that wrote the save removes it
+  await answer(second, truth);
+  assert.equal(await stored(second), null);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// The tab icon keeps the list's colours after "Rank Another List" (C24)
+test('the tab icon keeps the list colours after Rank Another List', async () => {
+  const { page, context, errors, songs } = await open(DESKTOP);
+  const icon = () => page.locator("link[rel~='icon']").getAttribute('href');
+  const themed = await icon();
+  assert.match(themed, /^data:image\/png/);
+  await page.click('#startButton');
+  await answer(page, songs);
+  await page.click('#restartButton');
+  assert.equal(await icon(), themed);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Reduced motion: the canvas backdrop holds still (C19)
+test('with reduced motion asked for, the backdrop canvas does not move', async () => {
+  const { page, context, errors } = await open(DESKTOP);
+  const picture = () => page.locator('.backdrop canvas').evaluate(c => c.toDataURL());
+  // Past the fade to the chosen list's colours
+  const moved = async () => {
+    await page.waitForTimeout(1000);
+    const first = await picture();
+    await page.waitForTimeout(1500);
+    // A resize draws a frame at the time it is now, even with no frames due
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    return await picture() !== first;
+  };
+  assert.equal(await moved(), true, 'the backdrop does not move at all, so stillness shows nothing');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await moved(), false, 'the backdrop moves');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// scripts/check.mjs adds these up, so no part can drop a test unseen
+console.log(`part ${part} has ${inPart} of ${testCount} tests`);

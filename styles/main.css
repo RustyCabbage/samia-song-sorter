@@ -206,6 +206,13 @@ html.sans-font .section-title {
   margin: 1em 0 0;
 }
 
+/* The song lists did not load (index.html) */
+.load-error {
+  margin: 1.5em 0 0.5em;
+  line-height: 1.5;
+  font-weight: 700;
+}
+
 /* Sort in progress, on the selection screen */
 .resume-box {
   margin: 1.5em 0 0.5em;

@@ -5,8 +5,11 @@
 // the push fails with a message instead of waiting unseen.
 
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { themeProblems } from './cover-theme.mjs';
 
 // The only files an Add writes. Commit refuses anything else.
 export const ADD_FILES = ['artist_data.json', 'SongListFactory.js'];
@@ -147,8 +150,77 @@ export async function syncMain(root) {
   return { pulled: behind };
 }
 
+// Loads SongListFactory.js as the site does and prints every list
+const LOAD_SITE = `
+const { songListRepo: repo } = await import(process.argv[1]);
+console.log(JSON.stringify(repo.getAllLists().map(({ id }) => {
+  const { artist, name, songs, theme } = repo.getList(id);
+  return { artist, name, songs, theme };
+})));
+`;
+
+// The lists the site would show with the committed files, read in a Node
+// process of its own, from a throwaway copy
+async function committedLists(root) {
+  const dir = mkdtempSync(join(tmpdir(), 'add-check-'));
+  try {
+    for (const f of ADD_FILES) writeFileSync(join(dir, f), await git(root, ['show', `HEAD:${f}`]));
+    writeFileSync(join(dir, 'package.json'), '{"type":"module"}\n');
+    const url = pathToFileURL(join(dir, 'SongListFactory.js')).href;
+    return await new Promise((done, fail) => {
+      execFile(process.execPath, ['--input-type=module', '-e', LOAD_SITE, url], { timeout: 30000, windowsHide: true, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
+        if (err) {
+          const why = String(stderr).split('\n').find(l => /^\w*Error\b/.test(l)) ?? err.message;
+          return fail(new Error(why.trim()));
+        }
+        done(JSON.parse(stdout));
+      });
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+// What is wrong with one list, or ''
+function listProblem({ artist, name, songs, theme }) {
+  const list = `${name} (${artist})`;
+  if (!Array.isArray(songs) || songs.length < 2) return `${list} has fewer than 2 songs.`;
+  const seen = new Set();
+  for (const s of songs) {
+    if (typeof s !== 'string' || !s.trim()) return `${list} has a song with no name.`;
+    if (s !== s.trim()) return `${list} has a space at the start or end of "${s}".`;
+    if (s.includes(' > ')) return `${list} has " > " in "${s}", which copied preferences use between two songs.`;
+    if (seen.has(s.toLowerCase())) return `${list} has "${s}" twice.`;
+    seen.add(s.toLowerCase());
+  }
+  const problems = theme ? themeProblems(theme) : ['there are none'];
+  if (problems.length) return `the colours of ${list} do not work: ${problems.join('; ')}.`;
+  return '';
+}
+
+// Throws unless the site loads and its lists are sound with the files as
+// committed, which is what a push puts live. GitHub's own check on main only
+// runs once the push is live.
+export async function checkSite(root) {
+  let lists;
+  try { lists = await committedLists(root); }
+  catch (e) { throw new Error(`Not pushed: the site would not load with these files (${e.message}).`); }
+  const problem = lists.length ? lists.map(listProblem).find(Boolean) : 'the site would have no lists.';
+  if (problem) throw new Error(`Not pushed: ${problem}`);
+  // Lists the site does not show: names only, as the repo's own tests ask
+  const data = JSON.parse(await git(root, ['show', 'HEAD:artist_data.json']));
+  for (const [artist, { songs }] of Object.entries(data)) {
+    for (const [key, names] of Object.entries(songs)) {
+      if (!Array.isArray(names) || !names.length) throw new Error(`Not pushed: the list "${key}" (${artist}) has no songs.`);
+      const bad = names.find(s => typeof s !== 'string' || !s || s !== s.trim());
+      if (bad !== undefined) throw new Error(`Not pushed: the list "${key}" (${artist}) has an empty name or a space at an end: ${JSON.stringify(bad)}.`);
+    }
+  }
+}
+
 // Pushes this folder's main to GitHub, after syncMain has put this folder's
-// commits on top of any newer ones there. A clash pushes nothing.
+// commits on top of any newer ones there. A clash, or files that would
+// break the site, push nothing.
 export async function pushMain(root) {
   const what = await midOperation(root);
   if (what) throw new Error(`Not pushed. ${underWay(what)}`);
@@ -160,6 +232,7 @@ export async function pushMain(root) {
   // After the fetch, so commits that reached GitHub some other way are not counted
   const { commits } = await pendingCommits(root);
   if (!commits.length) return { pushed: [], pulled, head: (await git(root, ['rev-parse', 'HEAD'])).trim() };
+  await checkSite(root);
   try {
     await git(root, ['push', 'origin', `${BRANCH}:${BRANCH}`], { timeout: 120000 });
   } catch (e) {

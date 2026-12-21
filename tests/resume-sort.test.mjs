@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SORTERS, runSort, shuffled } from './sorter-harness.mjs';
-import { saveSort, loadSort, clearSort, latestSavedListId, canSave } from '../SavedSort.js';
+import {
+  saveSort, loadSort, clearSort, latestSavedListId, canSave, claimSort, clearOwnSort, isAheadElsewhere
+} from '../SavedSort.js';
 const { default: notificationManager } = await import('../NotificationManager.js');
 
 // A sort left part-way and picked up later must end with the same ranking,
@@ -247,4 +249,47 @@ test('a save with a time outside the date range or a percent outside 0 to 100 is
     saveSort(storage, 'x', { ...good, ...change }, 1000);
     assert.ok(loadSort(storage, { id: 'x', songs }), JSON.stringify(change));
   }
+});
+
+// Two tabs on one list share one save. Each run has its own id, and a run may
+// not write over another run's save unless it holds more answers.
+test('a run does not overwrite or delete the save of another run that is ahead', () => {
+  const storage = memoryStorage();
+  const songs = ['A', 'B', 'C'];
+  const list = { id: 'x', songs };
+  const run = (runId, decisions, imports = []) =>
+    ({ order: songs, imports, decisions, percent: 0, mergeInsertion: false, runId });
+  const two = [['A', 'B'], ['B', 'C']];
+
+  assert.ok(saveSort(storage, 'x', run('one', two)), 'no save yet');
+  assert.ok(saveSort(storage, 'x', run('one', [['A', 'B']])), 'a run rewrites its own save');
+  assert.ok(saveSort(storage, 'x', run('one', two)));
+  for (const [label, snapshot] of [['fewer', run('two', [['A', 'C']])], ['as many', run('two', [['A', 'C'], ['B', 'C']])]]) {
+    assert.equal(isAheadElsewhere(storage, 'x', snapshot), true, label);
+    assert.equal(saveSort(storage, 'x', snapshot), false, label);
+    assert.equal(loadSort(storage, list).runId, 'one', label);
+  }
+  clearOwnSort(storage, 'x', 'two');
+  assert.equal(loadSort(storage, list).runId, 'one', 'deleted by a run that did not write it');
+  // Imports count as answers
+  assert.ok(saveSort(storage, 'x', run('two', two, [['A', 'C']])), 'more answers');
+  assert.equal(loadSort(storage, list).runId, 'two');
+  assert.equal(isAheadElsewhere(storage, 'x', run('one', two)), true);
+  clearOwnSort(storage, 'x', 'two');
+  assert.equal(storage.getItem('savedSort:x'), null);
+});
+
+test('a resumed run takes over its save, including one from before runs had ids', () => {
+  const storage = memoryStorage();
+  const list = { id: 'x', songs: ['A', 'B', 'C'] };
+  const old = { v: 1, savedAt: 5, order: list.songs, imports: [], decisions: [['A', 'B']], percent: 33, mergeInsertion: false };
+  storage.setItem('savedSort:x', JSON.stringify(old));
+  const saved = loadSort(storage, list);
+  assert.ok(saved, 'a save with no run id did not load');
+  assert.ok(claimSort(storage, 'x', saved, 'new'));
+  assert.deepEqual(loadSort(storage, list), { ...old, runId: 'new' });
+  // Its first save holds no more answers than the one it came from
+  assert.ok(saveSort(storage, 'x', { ...saved, runId: 'new' }));
+  clearOwnSort(storage, 'x', 'new');
+  assert.equal(storage.getItem('savedSort:x'), null);
 });

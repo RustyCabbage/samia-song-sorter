@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createAddServer } from '../scripts/add-server.mjs';
-import { commitFiles, liveSiteUrl, syncMain, pushMain } from '../scripts/add-git.mjs';
+import { commitFiles, liveSiteUrl, syncMain, pushMain, checkSite } from '../scripts/add-git.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FIX = name => join(ROOT, 'tests', 'fixtures', name);
@@ -304,5 +304,46 @@ test('with GitHub ahead, a staged change stops the sync rather than lose its sta
   assert.equal(run(work, 'rev-parse', 'HEAD'), head);
   assert.match(run(work, 'status', '--porcelain'), /^MM README\.md$/m);
   assert.equal(run(work, 'show', ':README.md'), 'staged');
+  run(work, 'reset', '-q', '--hard', 'origin/main');
+});
+
+test('Push sends nothing when the committed files would break the site', async () => {
+  run(work, 'reset', '-q', '--hard', 'origin/main');
+  const dataPath = join(work, 'artist_data.json');
+  const factoryPath = join(work, 'SongListFactory.js');
+  const good = readFileSync(dataPath, 'utf8');
+  const factory = readFileSync(factoryPath, 'utf8');
+  const published = run(origin, 'rev-parse', 'main');
+  const songs = d => d.lorde.songs.melodrama;
+  const broken = [
+    [d => songs(d).splice(1), /^Not pushed: Melodrama \(Lorde\) has fewer than 2 songs\./],
+    [d => songs(d).push(songs(d)[0].toUpperCase()), /^Not pushed: Melodrama \(Lorde\) has ".*" twice\./],
+    [d => songs(d).push('End space '), /^Not pushed: Melodrama \(Lorde\) has a space at the start or end of "End space "\./],
+    [d => d.taylor_swift.songs.covers.push(' b'), /^Not pushed: the list "covers" \(taylor_swift\) has an empty name or a space at an end: " b"\./],
+    [d => songs(d).push('A > B'), /^Not pushed: Melodrama \(Lorde\) has " > " in "A > B"/],
+    [d => { d.lorde.themes.melodrama.textColor = d.lorde.themes.melodrama.backgroundColor; }, /^Not pushed: the colours of Melodrama \(Lorde\) do not work: the text does not reach 4\.5/]
+  ];
+  const refused = async message => {
+    run(work, 'commit', '-q', '-am', 'Broken');
+    const p = await post('/api/push');
+    assert.equal(p.status, 400);
+    assert.match(p.json.error, message);
+    assert.equal(run(origin, 'rev-parse', 'main'), published);
+    run(work, 'reset', '-q', '--hard', 'origin/main');
+  };
+  for (const [edit, message] of broken) {
+    const data = JSON.parse(good);
+    edit(data);
+    writeFileSync(dataPath, JSON.stringify(data, null, 2) + '\n');
+    await refused(message);
+  }
+  writeFileSync(factoryPath, factory.replace('const albumMap = {', "const albumMap = {\n    'x': 'broken,"));
+  await refused(/^Not pushed: the site would not load with these files \(SyntaxError/);
+  writeFileSync(factoryPath, factory.replace(/^  return repo;$/m, '  return new SongListRepository();'));
+  await refused(/^Not pushed: the site would have no lists\./);
+
+  // It is the committed files that are checked, not the folder's copy
+  writeFileSync(dataPath, 'not json');
+  await checkSite(work);
   run(work, 'reset', '-q', '--hard', 'origin/main');
 });

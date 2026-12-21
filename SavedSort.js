@@ -5,12 +5,36 @@
 const PREFIX = 'savedSort:';
 const VERSION = 1;
 
+// The save as stored, or null when there is none or it cannot be read
+function readRecord(storage, listId) {
+  try {
+    return JSON.parse(storage.getItem(PREFIX + listId));
+  } catch (e) {
+    return null;
+  }
+}
+
+const answerCount = (record) => (record.decisions?.length ?? 0) + (record.imports?.length ?? 0);
+
 /**
- * Save `snapshot` (from songSorterFactory.getSnapshot) for `listId`.
- * `savedAt` is the snapshot's `lastAnswerAt` when it has one, else `now`.
- * Returns false when the browser refuses (storage blocked or full).
+ * Whether the stored save belongs to another run of this list (`runId`, one
+ * per start or resume; another tab, say) and holds at least as many answers
+ * as `snapshot`
+ */
+export function isAheadElsewhere(storage, listId, snapshot) {
+  const stored = readRecord(storage, listId);
+  return stored !== null && stored.v === VERSION && stored.runId !== snapshot.runId &&
+    answerCount(stored) >= answerCount(snapshot);
+}
+
+/**
+ * Save `snapshot` (from songSorterFactory.getSnapshot, plus the run's `runId`)
+ * for `listId`. `savedAt` is the snapshot's `lastAnswerAt` when it has one,
+ * else `now`. Returns false when the browser refuses (storage blocked or
+ * full), or when another run is ahead (isAheadElsewhere).
  */
 export function saveSort(storage, listId, snapshot, now = Date.now()) {
+  if (isAheadElsewhere(storage, listId, snapshot)) return false;
   try {
     const {lastAnswerAt, ...rest} = snapshot;
     const record = {v: VERSION, savedAt: lastAnswerAt ?? now, ...rest};
@@ -27,6 +51,26 @@ export function clearSort(storage, listId) {
   } catch (e) {
     // Storage blocked: nothing was saved either
   }
+}
+
+/**
+ * A resumed run takes over the save it came from: `saved` (from loadSort) is
+ * stored again under the new `runId`. Returns false when the browser refuses.
+ */
+export function claimSort(storage, listId, saved, runId) {
+  try {
+    storage.setItem(PREFIX + listId, JSON.stringify({...saved, runId}));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * Remove the save only if run `runId` wrote it
+ */
+export function clearOwnSort(storage, listId, runId) {
+  if (readRecord(storage, listId)?.runId === runId) clearSort(storage, listId);
 }
 
 /**

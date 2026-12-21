@@ -23,9 +23,11 @@ export class DecisionExporter {
     });
   }
 
-  copyToClipboard(text, successMessage) {
+  // The success toast only once the browser has taken the text; a refusal, or
+  // no clipboard at all, says so
+  async copyToClipboard(text, successMessage) {
     try {
-      navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(text);
       notificationManager.showNotification(successMessage, true);
     } catch (err) {
       console.error('Failed to copy text:', err);
