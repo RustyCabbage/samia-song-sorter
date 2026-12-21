@@ -9,21 +9,24 @@
 
 ## Models
 
-A model the owner names wins.
+A model the owner names wins. Set the model and effort when starting each thread or subagent; if one of them cannot be set, tell the owner which. No Haiku and no 5.5 models for new work.
 
 | Job | Model | Effort |
 |---|---|---|
-| Fully specified edit, no judgment (add an album to `artist_data.json`, rename a label) | Haiku | any |
-| Anything needing judgment: features, bug fixes, UI work, tests | Opus | medium |
-| Open design or a change to sorting logic whose approach is not settled | Fable | medium, as lead; Opus or Haiku helpers do hands-on work |
+| Fully specified change, no judgment (wording fix, named one-line fix, add an album to `artist_data.json`, routine run). If it turns out to need judgment, report back and stop | Sonnet 5.6 | low |
+| Building (features), UI work, debugging and bug fixes. If medium is not enough, move to Opus 5.6 low, not Sonnet high | Sonnet 5.6 | medium |
+| Planning, coordinating other agents, analysis, test design, open design (including a sorting change whose approach is not settled), all reviews | Opus 5.6 | low |
+| Very hard tasks only, when Opus 5.6 low has fallen short or clearly would | Opus 5.6 | xhigh |
+
+Fable only when the owner asks for it by name.
 
 ## Independent review
 
-Before merge, run `docs/templates/REVIEW.md` with a fresh read-only agent that did not do the work. Never Haiku, never weaker than the author's model.
+Before merge, run `docs/templates/REVIEW.md` with a fresh read-only agent that did not do the work.
 
 | Change | Reviewer |
 |---|---|
-| Any logic or UI behaviour, including `sorter/`, `GraphUtils.js` and `ImportExportManager.js` | Opus, medium |
+| Any logic or UI behaviour, including `sorter/`, `GraphUtils.js` and `ImportExportManager.js` | Opus 5.6, low |
 | Cosmetic only (wording, colour, spacing), song-list or theme data only, docs only | skipped; the PR says so |
 
 ## Merging
