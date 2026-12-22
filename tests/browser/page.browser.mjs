@@ -1195,7 +1195,8 @@ test('a list change in the middle of a fade carries on from the colour on screen
 });
 
 test('the backdrop moves again after a dropdown choice, even while the dropdown keeps focus', async () => {
-  const context = await browser.newContext({ viewport: DESKTOP });
+  // A touch screen keeps the browser's own dropdown, which keeps focus on a pick
+  const context = await browser.newContext({ viewport: DESKTOP, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   await page.goto(url);
   await page.waitForSelector('#listSelector option', { state: 'attached' });
@@ -1211,6 +1212,34 @@ test('the backdrop moves again after a dropdown choice, even while the dropdown 
   await page.waitForTimeout(800);
   assert.notEqual(await pixels(), a, 'the backdrop stopped while the dropdown kept focus');
   await context.close();
+});
+
+test('mouse screens get dropdowns in the list colours, and touch screens keep their own', async () => {
+  for (const [options, styled] of [[{}, true], [{ hasTouch: true, isMobile: true }, false]]) {
+    const context = await browser.newContext({ viewport: DESKTOP, ...options });
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.waitForSelector('#listSelector option', { state: 'attached' });
+    const appearance = await page.$eval('#listSelector', e => getComputedStyle(e).appearance);
+    assert.equal(appearance === 'base-select', styled, `appearance ${appearance}`);
+    if (styled) {
+      await page.click('#listSelector');
+      const option = page.locator('#listSelector option').nth(1);
+      await option.hover();
+      const [hovered, button] = await option.evaluate(o => {
+        const probe = document.body.appendChild(document.createElement('div'));
+        probe.style.backgroundColor = 'var(--button-color)';
+        const colours = [getComputedStyle(o).backgroundColor, getComputedStyle(probe).backgroundColor];
+        probe.remove();
+        return colours;
+      });
+      assert.equal(hovered, button);
+      const name = await option.textContent();
+      await option.click();
+      assert.equal(await page.$eval('#listSelector', e => e.selectedOptions[0].textContent), name);
+    }
+    await context.close();
+  }
 });
 
 test('if the canvas fails to draw, it goes and the CSS backdrop shows', async () => {
