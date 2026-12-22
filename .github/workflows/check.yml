@@ -28,7 +28,8 @@ jobs:
         browser: [chromium, webkit, firefox]
     name: check (${{ matrix.browser }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Usually under 10; the browser's system packages alone once took 14
+    timeout-minutes: 30
     env:
       PAGE_BROWSER: ${{ matrix.browser }}
     steps:
