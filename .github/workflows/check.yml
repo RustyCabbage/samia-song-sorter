@@ -66,3 +66,11 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node scripts/check.mjs
+      - if: always()
+        run: node scripts/tmp-shots.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.browser }}
+          path: shots
+          retention-days: 1
