@@ -15,6 +15,20 @@ test('pasted text: numbers and play times trimmed, repeats left out', () => {
   assert.deepEqual(repeats, ['lizard']);
 });
 
+test('names the page filled in are not trimmed again', () => {
+  const asIs = new Set(['7 - Eleven', 'Live 10:30']);
+  assert.deepEqual(parsePaste('7 - Eleven\nLive 10:30\n2. Pool', asIs).songs, ['7 - Eleven', 'Live 10:30', 'Pool']);
+});
+
+test('two long names stay apart after loading', () => {
+  const storage = memory();
+  const name = 'n'.repeat(80);
+  saveOwnList(storage, { name, songs: ['a', 'b'] });
+  saveOwnList(storage, { name, songs: ['c', 'd'] });
+  const [first, second] = loadOwnLists(storage).map(l => l.name);
+  assert.notEqual(first, second);
+});
+
 test('pasted text stops at the limit and drops control characters', () => {
   const many = Array.from({ length: MAX_SONGS + 3 }, (_, i) => `Song ${i}`).join('\n');
   assert.equal(parsePaste(many).songs.length, MAX_SONGS);

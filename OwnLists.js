@@ -38,10 +38,13 @@ function unique(names) {
 
 /**
  * Songs from pasted text, one per line, with track numbers and play times
- * trimmed. Returns {songs, repeats, extra}; `extra` counts songs over the limit.
+ * trimmed. A line in `asIs` is a name the page filled in (from a kept list or a
+ * link), so it is not trimmed again: "7 - Eleven" stays whole. Returns
+ * {songs, repeats, extra}; `extra` counts songs over the limit.
  */
-export function parsePaste(text) {
-  return unique(String(text ?? '').split(/\r?\n/).map(line => tidy(cleanLine(line), MAX_SONG_LENGTH)));
+export function parsePaste(text, asIs = new Set()) {
+  return unique(String(text ?? '').split(/\r?\n/)
+    .map(line => tidy(asIs.has(line) ? line : cleanLine(line), MAX_SONG_LENGTH)));
 }
 
 // A stored or linked list made safe to use, or null. Names are tidied again
@@ -83,7 +86,11 @@ function write(storage, lists) {
 function freeName(lists, name, id) {
   const taken = new Set(lists.filter(l => l.id !== id).map(l => l.name));
   let free = name;
-  for (let n = 2; taken.has(free); n++) free = `${name} (${n})`;
+  for (let n = 2; taken.has(free); n++) {
+    // Cut to leave room, or loading would cut the number off again
+    const end = ` (${n})`;
+    free = [...name].slice(0, MAX_NAME_LENGTH - end.length).join('') + end;
+  }
   return free;
 }
 

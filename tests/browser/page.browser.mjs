@@ -1665,6 +1665,72 @@ for (const viewport of [PHONE, DESKTOP]) {
   });
 }
 
+async function newOwnList(page, songs) {
+  await page.selectOption('#artistSelector', 'Your Own List');
+  await page.selectOption('#listSelector', 'own:new');
+  await page.fill('#ownSongs', songs.join('\n'));
+}
+
+test('a list changed or deleted in another tab stops the sort saving, once', async () => {
+  const { page, context, errors } = await open(DESKTOP);
+  const songs = ['7 - Eleven', 'Pool', 'Honey', 'Lizard', 'Proof', 'Dare'];
+  await newOwnList(page, songs.map((s, i) => `${i + 1}. ${s}`));
+  await page.click('#startButton');
+  await answer(page, songs, 1);
+
+  const other = await context.newPage();
+  other.on('pageerror', e => errors.push(e.message));
+  await other.goto(url);
+  await other.waitForFunction(() => window.appStarted);
+  // A rename keeps every title as it was, and the sort
+  await other.click('#ownEdit');
+  await other.fill('#ownName', 'Renamed');
+  await other.click('#ownSave');
+  assert.equal(await other.isVisible('#resumeBox'), true);
+  assert.equal(await other.locator('#songCount').textContent(), '6 songs');
+  // New songs: the sorting tab says so and does not write its save back
+  await other.evaluate(() => { window.__events = 0; addEventListener('storage', () => window.__events++); });
+  await other.click('#ownEdit');
+  await other.fill('#ownSongs', 'Pool\nHoney');
+  await other.click('#ownSave');
+  await page.waitForFunction(() => document.getElementById('saveNote').textContent.startsWith('This list was changed'));
+  await other.waitForTimeout(500);
+  assert.ok(await other.evaluate(() => window.__events) < 3, 'the two tabs keep answering each other');
+  assert.equal(await page.isVisible('#leaveButton'), false);
+
+  // Deleted elsewhere while sorting: the results screen does not offer it again
+  other.once('dialog', d => d.accept());
+  await other.click('#ownDelete');
+  await answer(page, songs);
+  await page.click('#restartButton');
+  assert.equal(await page.locator('#listSelector option').count(), 1);
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('savedSort:own')).length), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a damaged list link says so and leaves an edit alone', async () => {
+  const { page, context, errors } = await open(PHONE);
+  // A fresh load of the link, not a change of "#" on the open page
+  await page.goto('about:blank');
+  await page.goto(`${url}#list=zzz`);
+  await page.waitForFunction(() => document.getElementById('copyStatus').textContent === 'That list link is damaged.');
+  await newOwnList(page, ['a', 'b']);
+  await page.fill('#ownName', 'M');
+  await page.click('#startButton');
+  await page.click('#leaveButton').catch(() => {});
+  await page.reload();
+  await page.waitForFunction(() => window.appStarted);
+  await page.selectOption('#artistSelector', 'Your Own List');
+  await page.click('#ownEdit');
+  await page.evaluate(() => { location.hash = 'list=zzz'; });
+  await page.waitForFunction(() => location.hash === '');
+  assert.equal(await page.inputValue('#ownSongs'), 'a\nb');
+  assert.equal(await page.isVisible('#ownSave'), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 // The music services are stood in for: no test reaches the internet
 test('songs from an Apple Music or Deezer link fill the form', async () => {
   const { page, context, errors } = await open(PHONE);
@@ -1686,9 +1752,17 @@ test('songs from an Apple Music or Deezer link fill the form', async () => {
   await page.fill('#ownLink', 'deezer.com/playlist/5');
   await page.press('#ownLink', 'Enter');
   await page.waitForFunction(() => document.getElementById('ownSongs').value === 'One\nTwo');
+  // Spotify: through the relay once one is set, else the page says it is not
+  const { SPOTIFY_RELAY } = await import('../../LinkImport.js');
+  if (SPOTIFY_RELAY) {
+    await page.route(`${SPOTIFY_RELAY}**`, route => route.fulfill({
+      headers: { 'access-control-allow-origin': '*' }, json: { name: 'S', songs: ['Three', 'Four'] }
+    }));
+  }
   await page.fill('#ownLink', 'https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h');
   await page.click('#ownGet');
-  await page.waitForFunction(() => document.getElementById('ownError').textContent.includes('set up'));
+  await page.waitForFunction(set => set ? document.getElementById('ownSongs').value === 'Three\nFour'
+    : document.getElementById('ownError').textContent.includes('set up'), Boolean(SPOTIFY_RELAY));
   assert.deepEqual(errors, []);
   await context.close();
 });

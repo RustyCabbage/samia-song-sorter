@@ -18,6 +18,13 @@ export function createOwnListScreen({storage, current, pick, refresh}) {
   let editing = false;
   // Lists the browser would not keep: gone when the page closes
   const unsaved = new Set();
+  // Names the page itself put in the form, which are not trimmed again
+  let asIs = new Set();
+  const typed = () => parsePaste($('ownSongs').value, asIs);
+  function fill(songs) {
+    asIs = new Set(songs);
+    $('ownSongs').value = songs.join('\n');
+  }
   // A slow link must not fill the form after a newer one, or after a switch
   let linkRequest = 0;
 
@@ -32,12 +39,14 @@ export function createOwnListScreen({storage, current, pick, refresh}) {
     for (const list of all()) {
       if (!unsaved.has(list.id) && !stored.some(s => s.id === list.id)) songListRepo.removeList(list.id);
     }
-    stored.forEach(addToRepo);
+    // A change the browser refused stays as it is on screen
+    stored.filter(s => !unsaved.has(s.id)).forEach(addToRepo);
   }
 
-  function keep(list) {
+  // With `mustSave`, a list the browser will not keep is left as it was
+  function keep(list, {mustSave = false} = {}) {
     const {list: kept, saved} = saveOwnList(storage, list, all().map(plain));
-    if (!kept) return null;
+    if (!kept || (mustSave && !saved)) return null;
     if (saved) unsaved.delete(kept.id);
     else unsaved.add(kept.id);
     addToRepo(kept);
@@ -48,7 +57,7 @@ export function createOwnListScreen({storage, current, pick, refresh}) {
   const formShown = () => isOwn() && (editing || !current());
 
   function countNote() {
-    const {songs, repeats, extra} = parsePaste($('ownSongs').value);
+    const {songs, repeats, extra} = typed();
     const parts = [];
     if (songs.length || repeats.length) {
       parts.push(`${songs.length} ${songs.length === 1 ? 'song' : 'songs'}.`);
@@ -100,7 +109,7 @@ export function createOwnListScreen({storage, current, pick, refresh}) {
   function clearForm() {
     $('ownLink').value = '';
     $('ownName').value = '';
-    $('ownSongs').value = '';
+    fill([]);
     $('ownError').textContent = '';
   }
 
@@ -113,15 +122,21 @@ export function createOwnListScreen({storage, current, pick, refresh}) {
 
   // The list the form describes, kept and returned; null with a reason shown
   function submit() {
-    const {songs} = parsePaste($('ownSongs').value);
+    const {songs} = typed();
     if (songs.length < 2) {
       $('ownError').textContent = 'Add at least 2 songs, one per line.';
       $('ownSongs').focus();
       return null;
     }
     const old = editing ? current() : null;
+    const list = keep({id: old?.id, name: $('ownName').value, songs},
+      {mustSave: Boolean(old) && !unsaved.has(old.id)});
+    if (!list) {
+      $('ownError').textContent = 'Can\'t save changes in this browser.';
+      return null;
+    }
+    // Only now that the new songs are kept does the old ranking go
     if (old && !sameSongs(songs, old.songs)) clearSort(storage, old.id);
-    const list = keep({id: old?.id, name: $('ownName').value, songs});
     editing = false;
     clearForm();
     linkRequest++;
@@ -136,7 +151,7 @@ export function createOwnListScreen({storage, current, pick, refresh}) {
     try {
       const found = await songsFromLink($('ownLink').value, {fetchJson, jsonp});
       if (request !== linkRequest) return;
-      $('ownSongs').value = found.songs.join('\n');
+      fill(found.songs.map(s => s.trim()));
       if (!editing && found.name) $('ownName').value = found.name;
       countNote();
       if (found.capped) $('ownError').textContent = 'Spotify shows only a playlist\'s first 100 songs.';
@@ -162,7 +177,7 @@ export function createOwnListScreen({storage, current, pick, refresh}) {
     const list = current();
     editing = true;
     $('ownName').value = list.name;
-    $('ownSongs').value = list.songs.join('\n');
+    fill(list.songs);
     $('ownLink').value = '';
     $('ownError').textContent = '';
     render();
@@ -217,7 +232,15 @@ export function createOwnListScreen({storage, current, pick, refresh}) {
     $('ownCancel').addEventListener('click', cancel);
   }
 
-  return {STORE_KEY, fillOptions, formShown, leaveEdit, openLink, reload, render, setup, submit};
+  // Whether answers for these songs can still be saved under this id: another
+  // tab may have changed or deleted the list. Always true for the site's lists.
+  function stillHolds(id, songs) {
+    if (!id.startsWith('own:') || !storage) return true;
+    const stored = loadOwnLists(storage).find(l => l.id === id);
+    return Boolean(stored) && sameSongs(stored.songs, songs);
+  }
+
+  return {STORE_KEY, fillOptions, formShown, leaveEdit, openLink, reload, render, setup, stillHolds, submit};
 }
 
 async function fetchJson(address) {

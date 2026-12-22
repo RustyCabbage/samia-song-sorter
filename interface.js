@@ -336,6 +336,12 @@ function saveNow() {
     clearOwnSort(storage, saving.listId, saving.runId);
     return true;
   }
+  // Saving old songs over a changed list would have the two tabs undo each
+  // other without end
+  if (!ownLists.stillHolds(saving.listId, snapshot.order)) {
+    showSaveState(false, false, true);
+    return false;
+  }
   const record = {...snapshot, runId: saving.runId};
   const saved = saveSort(storage, saving.listId, record);
   showSaveState(saved, !saved && isAheadElsewhere(storage, saving.listId, record));
@@ -343,8 +349,10 @@ function saveNow() {
 }
 
 // "Finish Later" is offered only when answers are being saved
-function showSaveState(works, aheadElsewhere = false) {
-  DOM.saveNote.textContent = works
+function showSaveState(works, aheadElsewhere = false, listChanged = false) {
+  DOM.saveNote.textContent = listChanged
+    ? "This list was changed or deleted in another tab. Answers here aren't saved."
+    : works
     ? 'Saved in this browser. Safe to close the tab.'
     : aheadElsewhere
     ? "Another tab saved this list too. Answers here aren't saved."
@@ -468,8 +476,7 @@ function leaveSort() {
   saving.listId = null;
   state.refocusRow = null;
   DOM.pairList.replaceChildren();
-  showInterface("selection");
-  refreshList();
+  showListScreen();
   (DOM.resumeBox.hidden ? DOM.startButton : DOM.resumeButton).focus();
 }
 
@@ -753,8 +760,9 @@ function checkResultStored() {
 function saveResult(ranking) {
   // A resume that could not claim an old save can be without an id
   saving.runId ??= newRunId();
-  showResultsSaveState(savingWorks && saveFinished(storage, fix.listId, {
-    order: songSorterFactory.getOrder(),
+  const order = songSorterFactory.getOrder();
+  showResultsSaveState(savingWorks && ownLists.stillHolds(fix.listId, order) && saveFinished(storage, fix.listId, {
+    order,
     mergeInsertion: songSorterFactory.isMergeInsertion(),
     ranking,
     log: fix.log.map(logEntry),
@@ -1142,13 +1150,16 @@ function resetInterface() {
   saving.listId = null;
   state.refocusRow = null;
   DOM.pairList.replaceChildren();
+  showListScreen();
+}
+
+// Back from sorting or results. One of your own lists is picked again, since
+// another tab may have changed or deleted it in the meantime.
+function showListScreen() {
   showInterface("selection");
-  // A list another tab deleted in the meantime is no longer offered
-  if (state.currentArtist === OWN_ARTIST) {
-    const id = state.currentSongList?.id;
-    selectList(OWN_ARTIST, id && songListRepo.getList(id) ? id : NEW_LIST);
-  }
-  else updateResumeBox();
+  if (state.currentArtist !== OWN_ARTIST) return updateResumeBox();
+  const id = state.currentSongList?.id;
+  selectList(OWN_ARTIST, id && songListRepo.getList(id) ? id : NEW_LIST);
 }
 
 const ownLists = createOwnListScreen({
@@ -1194,6 +1205,8 @@ function initializeApp() {
     }
   }
 
+  // Before the link below, which may have something to say
+  notificationManager.initialize(DOM.copyStatus);
   // A shared link to someone's list, read before the saves so it wins
   const linkedId = ownLists.openLink();
 
@@ -1224,9 +1237,11 @@ function initializeApp() {
   // A list link pasted into this tab changes only the address after "#"
   window.addEventListener('hashchange', () => {
     if (DOM.selectionInterface.hidden) return;
-    ownLists.leaveEdit();
+    // Any other change after the "#" leaves an edit in progress alone
     const id = ownLists.openLink();
-    if (id) selectList(OWN_ARTIST, id);
+    if (!id) return;
+    ownLists.leaveEdit();
+    selectList(OWN_ARTIST, id);
   });
   // Tells index.html the lists loaded, so it shows no load error
   window.appStarted = true;
@@ -1235,7 +1250,6 @@ function initializeApp() {
   import('./ImportExportManager.js').then(({importExportManager}) => {
     importExportManager.initialize();
   });
-  notificationManager.initialize(DOM.copyStatus);
 }
 
 document.addEventListener("DOMContentLoaded", initializeApp);
