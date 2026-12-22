@@ -1,6 +1,6 @@
-// The page in a real browser (Chromium through Playwright). Run by
-// `npm run check` as its own step; `scripts/check.mjs` says how it finds
-// Playwright. Everything here goes through the page's own buttons.
+// The page in a real browser (Playwright). Run by `npm run check` as its own
+// step; `scripts/check.mjs` says how it finds Playwright. PAGE_BROWSER picks
+// the engine: chromium (unset), firefox or webkit (Safari's engine). Everything here goes through the page's own buttons.
 import { test as nodeTest, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -12,7 +12,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 // The repo's own install first, then one on NODE_PATH or beside Node
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+const ENGINE = process.env.PAGE_BROWSER || 'chromium';
+assert.ok(['chromium', 'firefox', 'webkit'].includes(ENGINE), `PAGE_BROWSER: ${ENGINE}`);
+const playwright = require('playwright');
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
 // PAGE_TEST_PART=2/4 runs every fourth test, starting from the second;
@@ -48,7 +50,14 @@ before(async () => {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   url = `http://127.0.0.1:${server.address().port}/index.html`;
-  browser = await chromium.launch();
+  browser = await playwright[ENGINE].launch();
+  // In WebKit the phone widths also act as a phone (touch, mobile viewport),
+  // the nearest to an iPhone that Playwright has
+  if (ENGINE === 'webkit') {
+    const plain = browser.newContext.bind(browser);
+    browser.newContext = options => plain(options.viewport.width <= PHONE.width
+      ? { ...options, isMobile: true, hasTouch: true } : options);
+  }
 });
 
 after(async () => {

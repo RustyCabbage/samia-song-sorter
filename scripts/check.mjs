@@ -93,14 +93,18 @@ step('tests', () => {
 // 5. The page in a real browser. Playwright is the repo's one development
 // dependency (`npm ci`, then `npx playwright install chromium`); it is also
 // looked for on NODE_PATH and beside Node. Without Playwright or its
-// Chromium the step is skipped, except in CI, where that is a failure.
+// browser the step is skipped, except in CI, where that is a failure.
+// PAGE_BROWSER=firefox or webkit runs it in that engine instead of Chromium.
+const engine = process.env.PAGE_BROWSER || 'chromium';
 const nodePath = [process.env.NODE_PATH, join(dirname(process.execPath), '..', 'lib', 'node_modules')]
   .filter(Boolean).join(delimiter);
 const browserEnv = { ...process.env, NODE_PATH: nodePath };
 const probe = spawnSync(process.execPath, ['-e', `
-  let chromium;
-  try { ({ chromium } = require('playwright')); } catch { console.log('Playwright is not installed: npm ci'); process.exit(3); }
-  if (!require('fs').existsSync(chromium.executablePath())) { console.log('Chromium for Playwright is not installed: npx playwright install chromium'); process.exit(3); }
+  const name = process.env.PAGE_BROWSER || 'chromium';
+  let browser;
+  try { browser = require('playwright')[name]; } catch { console.log('Playwright is not installed: npm ci'); process.exit(3); }
+  if (!browser) { console.log('PAGE_BROWSER must be chromium, firefox or webkit'); process.exit(3); }
+  if (!require('fs').existsSync(browser.executablePath())) { console.log(name + ' for Playwright is not installed: npx playwright install ' + name); process.exit(3); }
 `], { encoding: 'utf8', cwd: ROOT, env: browserEnv });
 const missing = probe.status === 0 ? null : (probe.stdout.trim() || probe.stderr.trim().split('\n')[0] || 'Playwright could not be loaded');
 
@@ -147,7 +151,7 @@ if (missing && !process.env.CI) {
   // a fraction of one run. page.browser.mjs shares its tests out by number.
   const t = Date.now();
   const runs = missing ? [] : await Promise.all(Array.from({ length: BROWSER_PARTS }, (_, i) => browserPart(i + 1)));
-  step('page in a browser', () => missing ? [missing] : [...runs.flatMap(browserProblems), ...missedTests(runs)], t);
+  step(`page in a browser (${engine})`, () => missing ? [missing] : [...runs.flatMap(browserProblems), ...missedTests(runs)], t);
 }
 
 console.log(failed ? `\n${failed} step(s) failed` : '\nall checks passed');
