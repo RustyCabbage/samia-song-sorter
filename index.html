@@ -60,7 +60,23 @@
     </select>
     <div id="songCount" class="song-count" aria-live="polite"></div>
   </div>
+
+  <div id="ownForm" class="own-form" hidden>
+    <label class="field-label" for="ownLink">Fill from a link (optional)</label>
+    <div class="own-row">
+      <input type="url" id="ownLink" class="own-input" placeholder="Album or playlist link" autocomplete="off">
+      <button type="button" id="ownGet" class="button own-get">Get Songs</button>
+    </div>
+    <p id="ownLinkHint" class="own-hint"></p>
+    <label class="field-label" for="ownName">List name</label>
+    <input type="text" id="ownName" class="own-input" maxlength="80" placeholder="My List" autocomplete="off">
+    <label class="field-label" for="ownSongs">Songs, one per line</label>
+    <textarea id="ownSongs" class="own-input own-songs" spellcheck="false"></textarea>
+    <p id="ownCount" class="own-note" aria-live="polite"></p>
+    <p id="ownError" class="own-note own-error" role="alert"></p>
+  </div>
   <p class="instructions">Pick between two songs at a time.</p>
+  <p id="ownSaved" class="own-note" hidden></p>
   <p id="loadError" class="load-error" role="alert" hidden>The song lists didn't load. Refresh the page, or try a newer browser.</p>
   <noscript><p class="load-error">This page needs JavaScript. Turn it on and refresh.</p></noscript>
   <button id="startButton" class="button action-button scale-hover">Start</button>
@@ -69,6 +85,15 @@
     <p id="resumeDetail" class="resume-detail"></p>
     <button id="resumeButton" class="button action-button scale-hover">Resume</button>
     <button type="button" id="startOverButton" class="copy-text start-over">Start Over</button>
+  </div>
+  <div id="ownActions" class="own-links" hidden>
+    <button type="button" id="ownCopy" class="copy-text">Copy Link to This List</button>
+    <button type="button" id="ownEdit" class="copy-text">Edit</button>
+    <button type="button" id="ownDelete" class="copy-text">Delete</button>
+  </div>
+  <div id="ownEditActions" class="own-links" hidden>
+    <button type="button" id="ownSave" class="copy-text">Save Changes</button>
+    <button type="button" id="ownCancel" class="copy-text">Cancel</button>
   </div>
 
   <div class="slider-container">

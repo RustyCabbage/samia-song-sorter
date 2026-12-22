@@ -1206,7 +1206,8 @@ test('a list change in the middle of a fade carries on from the colour on screen
 });
 
 test('the backdrop moves again after a dropdown choice, even while the dropdown keeps focus', async () => {
-  const context = await browser.newContext({ viewport: DESKTOP });
+  // A touch screen keeps the browser's own dropdown, which keeps focus on a pick
+  const context = await browser.newContext({ viewport: DESKTOP, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   await page.goto(url);
   await page.waitForSelector('#listSelector option', { state: 'attached' });
@@ -1230,6 +1231,34 @@ test('the backdrop moves again after a dropdown choice, even while the dropdown 
   await page.waitForTimeout(800);
   assert.notEqual(await pixels(), a, 'the backdrop stopped while the dropdown kept focus');
   await context.close();
+});
+
+test('mouse screens get dropdowns in the list colours, and touch screens keep their own', async () => {
+  for (const [options, styled] of [[{}, true], [{ hasTouch: true, isMobile: true }, false]]) {
+    const context = await browser.newContext({ viewport: DESKTOP, ...options });
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.waitForSelector('#listSelector option', { state: 'attached' });
+    const appearance = await page.$eval('#listSelector', e => getComputedStyle(e).appearance);
+    assert.equal(appearance === 'base-select', styled, `appearance ${appearance}`);
+    if (styled) {
+      await page.click('#listSelector');
+      const option = page.locator('#listSelector option').nth(1);
+      await option.hover();
+      const [hovered, button] = await option.evaluate(o => {
+        const probe = document.body.appendChild(document.createElement('div'));
+        probe.style.backgroundColor = 'var(--button-color)';
+        const colours = [getComputedStyle(o).backgroundColor, getComputedStyle(probe).backgroundColor];
+        probe.remove();
+        return colours;
+      });
+      assert.equal(hovered, button);
+      const name = await option.textContent();
+      await option.click();
+      assert.equal(await page.$eval('#listSelector', e => e.selectedOptions[0].textContent), name);
+    }
+    await context.close();
+  }
 });
 
 test('if the canvas fails to draw, it goes and the CSS backdrop shows', async () => {
@@ -1606,6 +1635,185 @@ test('with reduced motion asked for, the backdrop canvas does not move', async (
   assert.equal(await moved(), true, 'the backdrop does not move at all, so stillness shows nothing');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await moved(), false, 'the backdrop moves');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// Your own list: paste, sort, come back, share by link, edit, delete
+for (const viewport of [PHONE, DESKTOP]) {
+  test(`your own list at ${viewport.width}px: paste, sort, keep, share, edit, delete`, async () => {
+    const { page, context, errors } = await open(viewport);
+    const songs = ['Pool', '<img src=x onerror=alert(1)>', '__proto__', 'constructor', 'Sea Lions', 'Honey'];
+    await page.selectOption('#artistSelector', 'Your Own List');
+    await page.click('#startButton');
+    assert.equal(await page.locator('#ownError').textContent(), 'Add at least 2 songs, one per line.');
+    await page.fill('#ownName', 'Summer');
+    await page.fill('#ownSongs', `1. ${songs.join('\n')}\npool`);
+    assert.match(await page.locator('#ownCount').textContent(), /^6 songs\. 1 repeat left out \("pool"\)/);
+    assert.equal(await sideScroll(page), 0);
+    await page.click('#startButton');
+    assert.equal(await page.locator('#sortingInterface .list-name').textContent(), 'Summer');
+    assert.equal(await page.locator('#appTitle').textContent(), 'Yet Another Song Sorter');
+    await answer(page, songs);
+    assert.deepEqual(await ranking(page), songs);
+
+    // Still there after a reload, with its ranking
+    await page.reload();
+    await page.waitForFunction(() => window.appStarted);
+    assert.equal(await page.inputValue('#artistSelector'), 'Your Own List');
+    assert.equal(await page.locator('#resumeTitle').textContent(), 'Ranking finished');
+    assert.equal(await page.locator('#songCount').textContent(), '6 songs');
+    assert.equal(await sideScroll(page), 0);
+
+    await page.click('#ownCopy');
+    const link = await page.evaluate(() => window.__copied.at(-1));
+    const friend = await browser.newContext({ viewport });
+    const other = await friend.newPage();
+    other.on('pageerror', e => errors.push(e.message));
+    await other.goto(link);
+    await other.waitForFunction(() => window.appStarted);
+    assert.equal(await other.locator('#listSelector option:checked').textContent(), 'Summer');
+    assert.equal(await other.locator('#songCount').textContent(), '6 songs');
+    assert.equal(new URL(other.url()).hash, '');
+    // The same link again, in the open tab, picks the list already there
+    await other.evaluate(hash => { location.hash = hash; }, new URL(link).hash);
+    await other.waitForFunction(() => location.hash === '');
+    assert.equal(await other.locator('#listSelector option').count(), 2);
+    await friend.close();
+
+    // A new name keeps the ranking; new songs clear it
+    await page.click('#ownEdit');
+    assert.equal(await page.isVisible('#startButton'), false);
+    await page.fill('#ownName', 'Winter');
+    await page.click('#ownSave');
+    assert.equal(await page.locator('#listSelector option:checked').textContent(), 'Winter');
+    assert.equal(await page.isVisible('#resumeBox'), true);
+    await page.click('#ownEdit');
+    await page.fill('#ownSongs', 'Pool\nHoney');
+    assert.match(await page.locator('#ownCount').textContent(), /clears this list's ranking/);
+    await page.click('#ownCancel');
+    assert.equal(await page.locator('#songCount').textContent(), '6 songs');
+    await page.click('#ownEdit');
+    await page.fill('#ownSongs', 'Pool\nHoney');
+    await page.click('#ownSave');
+    assert.equal(await page.isVisible('#resumeBox'), false);
+    assert.equal(await page.isVisible('#startButton'), true);
+
+    // Delete asks first
+    page.once('dialog', d => d.dismiss());
+    await page.click('#ownDelete');
+    assert.equal(await page.locator('#listSelector option').count(), 2);
+    page.once('dialog', d => d.accept());
+    await page.click('#ownDelete');
+    assert.equal(await page.locator('#listSelector option').count(), 1);
+    assert.equal(await page.isVisible('#ownForm'), true);
+    // Back to a real artist: the form goes
+    await page.selectOption('#artistSelector', { index: 0 });
+    assert.equal(await page.isVisible('#ownForm'), false);
+    assert.equal(await page.isVisible('#ownActions'), false);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+async function newOwnList(page, songs) {
+  await page.selectOption('#artistSelector', 'Your Own List');
+  await page.selectOption('#listSelector', 'own:new');
+  await page.fill('#ownSongs', songs.join('\n'));
+}
+
+test('a list changed or deleted in another tab stops the sort saving, once', async () => {
+  const { page, context, errors } = await open(DESKTOP);
+  const songs = ['7 - Eleven', 'Pool', 'Honey', 'Lizard', 'Proof', 'Dare'];
+  await newOwnList(page, songs.map((s, i) => `${i + 1}. ${s}`));
+  await page.click('#startButton');
+  await answer(page, songs, 1);
+
+  const other = await context.newPage();
+  other.on('pageerror', e => errors.push(e.message));
+  await other.goto(url);
+  await other.waitForFunction(() => window.appStarted);
+  // A rename keeps every title as it was, and the sort
+  await other.click('#ownEdit');
+  await other.fill('#ownName', 'Renamed');
+  await other.click('#ownSave');
+  assert.equal(await other.isVisible('#resumeBox'), true);
+  assert.equal(await other.locator('#songCount').textContent(), '6 songs');
+  // New songs: the sorting tab says so and does not write its save back
+  await other.evaluate(() => { window.__events = 0; addEventListener('storage', () => window.__events++); });
+  await other.click('#ownEdit');
+  await other.fill('#ownSongs', 'Pool\nHoney');
+  await other.click('#ownSave');
+  await page.waitForFunction(() => document.getElementById('saveNote').textContent.startsWith('This list was changed'));
+  await other.waitForTimeout(500);
+  assert.ok(await other.evaluate(() => window.__events) < 3, 'the two tabs keep answering each other');
+  assert.equal(await page.isVisible('#leaveButton'), false);
+
+  // Deleted elsewhere while sorting: the results screen does not offer it again
+  other.once('dialog', d => d.accept());
+  await other.click('#ownDelete');
+  await answer(page, songs);
+  await page.click('#restartButton');
+  assert.equal(await page.locator('#listSelector option').count(), 1);
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('savedSort:own')).length), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a damaged list link says so and leaves an edit alone', async () => {
+  const { page, context, errors } = await open(PHONE);
+  // A fresh load of the link, not a change of "#" on the open page
+  await page.goto('about:blank');
+  await page.goto(`${url}#list=zzz`);
+  await page.waitForFunction(() => document.getElementById('copyStatus').textContent === 'That list link is damaged.');
+  await newOwnList(page, ['a', 'b']);
+  await page.fill('#ownName', 'M');
+  await page.click('#startButton');
+  await page.click('#leaveButton').catch(() => {});
+  await page.reload();
+  await page.waitForFunction(() => window.appStarted);
+  await page.selectOption('#artistSelector', 'Your Own List');
+  await page.click('#ownEdit');
+  await page.evaluate(() => { location.hash = 'list=zzz'; });
+  await page.waitForFunction(() => location.hash === '');
+  assert.equal(await page.inputValue('#ownSongs'), 'a\nb');
+  assert.equal(await page.isVisible('#ownSave'), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+// The music services are stood in for: no test reaches the internet
+test('songs from an Apple Music or Deezer link fill the form', async () => {
+  const { page, context, errors } = await open(PHONE);
+  await page.route('https://itunes.apple.com/**', route => route.fulfill({
+    headers: { 'access-control-allow-origin': '*' },
+    json: { results: [{ wrapperType: 'collection', collectionName: 'Honey' },
+      ...['Kill Her Freak Out', 'Honey'].map((trackName, i) => ({ wrapperType: 'track', kind: 'song', discNumber: 1, trackNumber: i + 1, trackName }))] }
+  }));
+  await page.route('https://api.deezer.com/**', route => {
+    const address = new URL(route.request().url());
+    const data = address.pathname.endsWith('/tracks') ? { data: [{ title: 'One' }, { title: 'Two' }] } : { title: 'Mix' };
+    return route.fulfill({ contentType: 'text/javascript', body: `${address.searchParams.get('callback')}(${JSON.stringify(data)})` });
+  });
+  await page.selectOption('#artistSelector', 'Your Own List');
+  await page.fill('#ownLink', 'https://music.apple.com/us/album/honey/1696656568');
+  await page.click('#ownGet');
+  await page.waitForFunction(() => document.getElementById('ownSongs').value === 'Kill Her Freak Out\nHoney');
+  assert.equal(await page.inputValue('#ownName'), 'Honey');
+  await page.fill('#ownLink', 'deezer.com/playlist/5');
+  await page.press('#ownLink', 'Enter');
+  await page.waitForFunction(() => document.getElementById('ownSongs').value === 'One\nTwo');
+  // Spotify: through the relay once one is set, else the page says it is not
+  const { SPOTIFY_RELAY } = await import('../../LinkImport.js');
+  if (SPOTIFY_RELAY) {
+    await page.route(`${SPOTIFY_RELAY}**`, route => route.fulfill({
+      headers: { 'access-control-allow-origin': '*' }, json: { name: 'S', songs: ['Three', 'Four'] }
+    }));
+  }
+  await page.fill('#ownLink', 'https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h');
+  await page.click('#ownGet');
+  await page.waitForFunction(set => set ? document.getElementById('ownSongs').value === 'Three\nFour'
+    : document.getElementById('ownError').textContent.includes('set up'), Boolean(SPOTIFY_RELAY));
   assert.deepEqual(errors, []);
   await context.close();
 });

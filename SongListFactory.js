@@ -3,7 +3,7 @@ import ARTIST_DATA from './artist_data.json' with {type: "json"};
 // The site's default look (before a list is picked, and the last fallback)
 export const DEFAULT_THEME = ARTIST_DATA.samia.themes.bloodless;
 
-class SongList {
+export class SongList {
   constructor(id, artist, name, songs, theme) {
     this._id = id;
     this._artist = artist;
@@ -51,6 +51,12 @@ class SongListRepository {
     }
 
     this._lists.set(songList.id, songList);
+    this._listCache = null;
+    this._artistCache = null;
+  }
+
+  removeList(id) {
+    this._lists.delete(id);
     this._listCache = null;
     this._artistCache = null;
   }
@@ -162,6 +168,7 @@ export function formatAlbumName(albumKey) {
     "tmbmil_1": "The Most Beautiful Moment in Life Pt.1",
     "tmbmil_2": "The Most Beautiful Moment in Life Pt.2",
     "tmbmil_young_forever": "The Most Beautiful Moment in Life: Young Forever",
+    "you_seem_pretty_sad_for_a_girl_so_in_love": "you seem pretty sad for a girl so in love",
     'nonAlbumSingles': 'Non-Album Singles',
     'altVersions': 'Alternative Versions',
     'covers': 'Covers',

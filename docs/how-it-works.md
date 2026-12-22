@@ -1,6 +1,6 @@
 # How it works
 
-As of 2026-12-21.
+As of 2026-12-22.
 
 ## Shape
 
@@ -9,8 +9,9 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | File | Role |
 |---|---|
 | `index.html`, `styles/` | Page and styles; each screen is one card. Five theme variables set by `interface.js` give the colours, and `color-mix()` mixes card and line colours from them. `--accent-color` (progress bar, link hover) is the button colour when its contrast with `--page-color` is 3 or more, else the text colour; the album name uses a readable form of it (see Text contrast). Titles, song buttons, ranking and Preference History use the serif `--display-font`. The "Sans-serif" switch adds `sans-font` to `<html>`, saved as `fontStyle` in `localStorage` and applied before paint by an inline `<head>` script. It sets the whole page in Inter (`fonts/Inter.woff2`, Latin letters only, SIL Open Font License in `fonts/OFL.txt`); other letters fall back to the system font, and the file loads only when the switch is on |
-| `styles/backdrop.css`, `Backdrop.js`, `MeshColors.js` | The moving backdrop: four colour fields (`--mesh-1` to `--mesh-4`) drift under a fixed grain layer (SVG noise, overlay blend). They stay still under `prefers-reduced-motion`; at 600px wide or less, three fields drift slower. CSS spans define the look and paths. `Backdrop.js` draws the same fields on one canvas at 1/8 of the screen size, 15 times a second, and hides the spans (class `backdrop-canvas`), since four screen-sized layers made dropdowns lag (PR 30). It follows the theme on `<html>` through a MutationObserver, fading over 0.6 s from the colours on screen, and holds still from a dropdown press until a choice is made or focus leaves. If it fails, at start or later, it removes the canvas and the CSS spans take over; the browser test checks both draw the fields in the same place. `MeshColors.js` takes the fields from the button colours and two hue-shifted neighbours, or from a theme's `meshColors` list of 4 hex colours (any other shape is ignored). Each field keeps hue and saturation and moves lighter or darker, whichever is less, until the text reads on it: 4.5 on `--page-color` and 4.7 or more on the fields, raised per theme until every 25, 50 and 75% blend of page and field also reaches 4.5. If no lightness gets there, black or white is used. If a blend, the muted text or the ranking rows still miss their bars (see Text contrast), page and fields are raised in steps of 0.2 until all pass. Written from scratch: Spicy Lyrics, which inspired it, is AGPL |
+| `styles/backdrop.css`, `Backdrop.js`, `MeshColors.js` | The moving backdrop: four colour fields (`--mesh-1` to `--mesh-4`) drift under a fixed grain layer (SVG noise, overlay blend). They stay still under `prefers-reduced-motion`; at 600px wide or less, three fields drift slower. CSS spans define the look and paths. `Backdrop.js` draws the same fields on one canvas at 1/8 of the screen size, 15 times a second, and hides the spans (class `backdrop-canvas`), since four screen-sized layers made dropdowns lag (PR 30). It follows the theme on `<html>` through a MutationObserver, fading over 0.6 s from the colours on screen, and holds still from a dropdown press until a choice is made or focus leaves (the dropdowns restyled for mouse screens move focus into their list, so it keeps drifting behind those). If it fails, at start or later, it removes the canvas and the CSS spans take over; the browser test checks both draw the fields in the same place. `MeshColors.js` takes the fields from the button colours and two hue-shifted neighbours, or from a theme's `meshColors` list of 4 hex colours (any other shape is ignored). Each field keeps hue and saturation and moves lighter or darker, whichever is less, until the text reads on it: 4.5 on `--page-color` and 4.7 or more on the fields, raised per theme until every 25, 50 and 75% blend of page and field also reaches 4.5. If no lightness gets there, black or white is used. If a blend, the muted text or the ranking rows still miss their bars (see Text contrast), page and fields are raised in steps of 0.2 until all pass. Written from scratch: Spicy Lyrics, which inspired it, is AGPL |
 | `interface.js` | Wires the DOM: list selection, the two choice buttons, the question rows, results, toggles |
+| `styles/buttons.css` | Buttons, switches and the two dropdowns. With a mouse, in a browser that supports `appearance: base-select`, the dropdown lists take the list's colours; touch screens and other browsers keep their own picker |
 | `SongListFactory.js` | Builds every sortable list (one per album, plus hand-built discography lists) from `artist_data.json` |
 | `artist_data.json` | Song names per artist and list, a theme per list (`themes`) and one per artist (`theme`) |
 | `sorter/BaseSorter.js` | Shared sorter logic: asking, recording decisions, inferring known answers by transitivity, progress text and `#progressBar` |
@@ -26,6 +27,8 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | `scripts/cover-theme.mjs`, `scripts/jpeg-thumb.mjs` | Turn a cover JPEG into a theme (see Themes), with the repo's own JPEG reader instead of an image dependency |
 | `ImportExportManager.js` | Copy and import controls and the import dialog |
 | `SavedSort.js` | Keeps one sort per list, in progress or finished, in `localStorage` (see Saved sorts) |
+| `OwnListScreen.js`, `OwnLists.js`, `LinkImport.js`, `SongText.js` | Lists a visitor pastes in (see Your own lists) |
+| `relay/spotify-relay.js` | Cloudflare Worker that reads Spotify tracklists for the page (`docs/spotify-relay.md`); not served by the site's code |
 | `DecisionText.js` | Reads and writes decisions as text (`1. Song A > Song B`) and picks which imported decisions to add |
 | `FaviconManager.js`, `NotificationManager.js` | Favicon colour per theme; toast messages |
 | `images/album_art_decomposition.R` | Offline R script once used for the old hand-made theme colours; no longer needed |
@@ -47,6 +50,17 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 - Embed pages show at most 100 songs of a playlist. If Spotify changes the page or cuts it off, the script stops with an error; `--file` still works.
 
 The local add page (`add-list.bat`), editing lists, where a list shows, and Commit and Push: `docs/add-page.md`.
+
+## Your own lists
+
+"Your Own List" is the last entry in the Artist picker. Its song lists are the visitor's own, then "New List", which shows a form: an optional link, a name, and one song per line.
+
+- `parsePaste` (`OwnLists.js`) trims track numbers and play times as `npm run add` does (`SongText.js`), leaves out repeats ignoring case, turns ` > ` into ` / `, drops control characters and stops at 500 songs.
+- Lists are kept in `localStorage` under `ownLists` with ids `own:<random>`, and join `songListRepo` under the artist "Your Own List", so sorting, saved sorts and results work as for any list. They use the default theme. When storage refuses, the list lasts until the page closes and the page says so.
+- Edit keeps the ranking when only the name or song order changes; other song changes clear it. Delete asks first.
+- "Copy Link to This List" puts the name and songs after `#list=` in the address (base64url JSON), which browsers send to no server. Opening it adds the list, or picks the same one already kept, and removes the part after `#`.
+- "Get Songs" (`LinkImport.js`) fills the form from a link. Apple Music albums come from `itunes.apple.com/lookup`; Apple playlists cannot be read. Deezer albums and playlists come from `api.deezer.com` as JSONP, since it sends no CORS header, so a script from Deezer runs in the page for that request. Spotify goes through the relay; `SPOTIFY_RELAY` is empty until it is set up.
+- Tests: `tests/own-lists.test.mjs`, `tests/link-import.test.mjs` (the relay included) and the browser test, which stands in for the music services.
 
 ## Themes
 
