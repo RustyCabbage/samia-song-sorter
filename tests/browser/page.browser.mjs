@@ -1223,8 +1223,12 @@ test('the backdrop moves again after a dropdown choice, even while the dropdown 
   const held = await pixels();
   await page.waitForTimeout(800);
   assert.equal(await pixels(), held, 'the backdrop did not hold still for the dropdown');
-  const second = await page.locator('#listSelector option').nth(1).getAttribute('value');
-  await page.selectOption('#listSelector', second);
+  // A real key pick where arrow keys pick; a Mac opens the menu instead
+  if (ENGINE === 'webkit' && process.platform === 'darwin') {
+    await page.selectOption('#listSelector', { index: 1 });
+  } else {
+    await page.keyboard.press('ArrowDown');
+  }
   assert.equal(await page.evaluate(() => document.activeElement.id), 'listSelector');
   await page.waitForTimeout(800);
   const a = await pixels();
@@ -1261,6 +1265,10 @@ test('mouse screens get dropdowns in the list colours, and touch screens keep th
       const name = await option.textContent();
       await option.click();
       assert.equal(await page.$eval('#listSelector', e => e.selectedOptions[0].textContent), name);
+    } else {
+      // The browser's own dropdown still picks a list
+      await page.selectOption('#listSelector', { index: 1 });
+      assert.equal(await page.$eval('#listSelector', e => e.selectedIndex), 1);
     }
     await context.close();
   }
@@ -1344,7 +1352,10 @@ test('load error: shown when index.html is opened from disk', async () => {
   await page.goto(pathToFileURL(join(ROOT, 'index.html')).href);
   // Playwright's Firefox lets a page from disk load its own folder, so there
   // the lists simply load; the others block it and must say so
-  if (ENGINE === 'firefox') await page.waitForSelector('#listSelector option', { state: 'attached' });
+  if (ENGINE === 'firefox') {
+    await page.waitForSelector('#listSelector option', { state: 'attached' });
+    assert.equal(await page.locator('#loadError').isHidden(), true, 'the load error shows over a working page');
+  }
   else await assertLoadError(page);
   await context.close();
 });

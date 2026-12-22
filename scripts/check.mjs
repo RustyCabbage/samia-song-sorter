@@ -103,7 +103,7 @@ const probe = spawnSync(process.execPath, ['-e', `
   const name = process.env.PAGE_BROWSER || 'chromium';
   let browser;
   try { browser = require('playwright')[name]; } catch { console.log('Playwright is not installed: npm ci'); process.exit(3); }
-  if (!browser) { console.log('PAGE_BROWSER must be chromium, firefox or webkit'); process.exit(3); }
+  if (!browser) process.exit(3);
   if (!require('fs').existsSync(browser.executablePath())) { console.log(name + ' for Playwright is not installed: npx playwright install ' + name); process.exit(3); }
 `], { encoding: 'utf8', cwd: ROOT, env: browserEnv });
 const missing = probe.status === 0 ? null : (probe.stdout.trim() || probe.stderr.trim().split('\n')[0] || 'Playwright could not be loaded');
@@ -144,7 +144,9 @@ function browserProblems({ part, status, out }) {
   return [`browser tests, part ${part}: exited with ${status}`, ...lines.slice(0, 60)];
 }
 
-if (missing && !process.env.CI) {
+if (!['chromium', 'firefox', 'webkit'].includes(engine)) {
+  step('page in a browser', () => [`PAGE_BROWSER must be chromium, firefox or webkit, not ${engine}`]);
+} else if (missing && !process.env.CI) {
   console.log(`skip  page in a browser (${missing})`);
 } else {
   // In parts side by side: the tests mostly wait on the page, so this takes
