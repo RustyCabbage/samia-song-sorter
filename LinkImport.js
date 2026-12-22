@@ -4,8 +4,8 @@
 // - Apple Music: Apple's lookup service, which any page may read. Albums only.
 // - Deezer: its public API, which a page can read only as a script (JSONP).
 // - Spotify: a page may not read Spotify's tracklist page, so a small relay
-//   does (relay/spotify-relay.js). Empty until the relay is set up.
-export const SPOTIFY_RELAY = '';
+//   does (relay/spotify-relay.js, docs/spotify-relay.md).
+export const SPOTIFY_RELAY = 'https://song-sorter-relay.rustycabbage.workers.dev/';
 
 const MAX_PAGES = 10;
 

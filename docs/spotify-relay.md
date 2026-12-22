@@ -1,6 +1,6 @@
 # Spotify relay
 
-Spotify links in "Your Own List" need a small Cloudflare Worker, `relay/spotify-relay.js`, because a web page may not read Spotify's tracklist page. Apple Music and Deezer links do not use it. Until it is set up, the page says Spotify links are not set up.
+Spotify links in "Your Own List" need a small Cloudflare Worker, `relay/spotify-relay.js`, because a web page may not read Spotify's tracklist page. Apple Music and Deezer links do not use it. The site's relay is set in `SPOTIFY_RELAY` in `LinkImport.js`.
 
 ## What it does
 
