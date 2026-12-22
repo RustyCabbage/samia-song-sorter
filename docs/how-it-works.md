@@ -64,6 +64,8 @@ The local add page (`add-list.bat`), editing lists, where a list shows, and Comm
 
 ## Themes
 
+The ideas and maths behind these rules, with pictures: `docs/background.md`.
+
 Every theme comes from a Spotify image. `npm run add` fetches the embed page's image (the size closest to 300 pixels) from Spotify's image servers, and `scripts/cover-theme.mjs` builds the theme:
 
 1. `jpeg-thumb.mjs` reads each 8x8 block's average colour (the DC coefficient) from baseline and progressive JPEGs, refusing a file that claims over 4096 pixels a side (Spotify covers are 640 at most), has a sampling factor outside 1 to 4, or whose image data ends long before the image does.
