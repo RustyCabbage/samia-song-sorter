@@ -40,14 +40,16 @@ jobs:
   engines:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     concurrency:
-      group: check-${{ matrix.browser }}-${{ github.ref }}
+      group: check-${{ matrix.browser }}-${{ matrix.os }}-${{ github.ref }}
       cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
         include:
           - browser: webkit
-            os: macos-latest
+            os: ubuntu-latest
+          - browser: webkit
+            os: macos-15
           - browser: firefox
             os: ubuntu-latest
     name: check (${{ matrix.browser }})
