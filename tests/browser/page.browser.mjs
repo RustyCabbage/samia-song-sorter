@@ -1234,11 +1234,16 @@ test('the backdrop moves again after a dropdown choice, even while the dropdown 
 });
 
 test('mouse screens get dropdowns in the list colours, and touch screens keep their own', async () => {
-  for (const [options, styled] of [[{}, true], [{ hasTouch: true, isMobile: true }, false]]) {
+  // Firefox has no mobile mode, so only its mouse screen is checked
+  const screens = [[{}, true], [{ hasTouch: true, isMobile: true }, false]];
+  for (const [options, mouse] of ENGINE === 'firefox' ? screens.slice(0, 1) : screens) {
     const context = await browser.newContext({ viewport: DESKTOP, ...options });
     const page = await context.newPage();
     await page.goto(url);
     await page.waitForSelector('#listSelector option', { state: 'attached' });
+    const supported = await page.evaluate(() => CSS.supports('appearance', 'base-select'));
+    if (ENGINE === 'chromium') assert.ok(supported, 'Chromium should support base-select');
+    const styled = mouse && supported;
     const appearance = await page.$eval('#listSelector', e => getComputedStyle(e).appearance);
     assert.equal(appearance === 'base-select', styled, `appearance ${appearance}`);
     if (styled) {
