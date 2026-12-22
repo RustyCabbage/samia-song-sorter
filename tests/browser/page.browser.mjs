@@ -29,6 +29,8 @@ const test = (name, fn) => {
   nodeTest(name, fn);
 };
 
+// Safari on a Mac moves to buttons with Option+Tab; Tab alone stops at text boxes
+const TAB = ENGINE === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 800 };
 
@@ -213,7 +215,7 @@ test('the keyboard alone can answer, reach every control and use the import dial
   await page.focus('#startButton');
   await page.keyboard.press('Enter');
   await page.waitForSelector('.pair-row');
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(TAB);
   assert.equal(await focused(), 'pair-button');
   for (let i = 1; i <= 3; i++) {
     await page.keyboard.press('Enter');
@@ -223,7 +225,7 @@ test('the keyboard alone can answer, reach every control and use the import dial
 
   const reached = new Set();
   for (let i = 0; i < 60; i++) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(TAB);
     const id = await focused();
     reached.add(id);
     if (id === 'importDecisionsButton') break;
@@ -235,7 +237,7 @@ test('the keyboard alone can answer, reach every control and use the import dial
   assert.equal(await page.locator('#importModal [role="dialog"]').count(), 1);
   const stops = new Set();
   for (let i = 0; i < 8; i++) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(TAB);
     stops.add(await focused());
   }
   assert.deepEqual([...stops].sort(), ['cancelImport', 'closeModal', 'confirmImport', 'importTextarea']);
@@ -1213,9 +1215,17 @@ test('the backdrop moves again after a dropdown choice, even while the dropdown 
     return Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data).join();
   });
   await page.focus('#listSelector');
-  await page.keyboard.press('ArrowDown');
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'listSelector');
+  // A key press on the dropdown holds the drift; a choice starts it again.
+  // Shift changes nothing in any engine (arrow keys do not pick in Safari).
+  await page.keyboard.press('Shift');
   await page.waitForTimeout(800); // past any colour fade, so only the drift is left
+  const held = await pixels();
+  await page.waitForTimeout(800);
+  assert.equal(await pixels(), held, 'the backdrop did not hold still for the dropdown');
+  const second = await page.locator('#listSelector option').nth(1).getAttribute('value');
+  await page.selectOption('#listSelector', second);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'listSelector');
+  await page.waitForTimeout(800);
   const a = await pixels();
   await page.waitForTimeout(800);
   assert.notEqual(await pixels(), a, 'the backdrop stopped while the dropdown kept focus');
@@ -1298,7 +1308,10 @@ test('load error: shown when index.html is opened from disk', async () => {
   const context = await browser.newContext({ viewport: PHONE });
   const page = await context.newPage();
   await page.goto(pathToFileURL(join(ROOT, 'index.html')).href);
-  await assertLoadError(page);
+  // Playwright's Firefox lets a page from disk load its own folder, so there
+  // the lists simply load; the others block it and must say so
+  if (ENGINE === 'firefox') await page.waitForSelector('#listSelector option', { state: 'attached' });
+  else await assertLoadError(page);
   await context.close();
 });
 
