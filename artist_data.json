@@ -588,11 +588,11 @@
         "cover": "album/2fenSS68JI1h4Fo296JfGr"
       },
       "evermore": {
-        "backgroundColor": "#211211",
-        "textColor": "#BBB4B2",
-        "buttonColor": "#ECEBEB",
-        "buttonHoverColor": "#EFEFEF",
-        "buttonTextColor": "#040202",
+        "backgroundColor": "#3C211F",
+        "textColor": "#E1DEDD",
+        "buttonColor": "#C4C1C1",
+        "buttonHoverColor": "#CFCCCC",
+        "buttonTextColor": "#070404",
         "meshColors": [
           "#736354",
           "#988B80",
@@ -602,46 +602,46 @@
         "cover": "album/2Xoteh7uEpea4TohMxjtaq"
       },
       "midnights": {
-        "backgroundColor": "#E8E6E2",
-        "textColor": "#6E3A3F",
-        "buttonColor": "#251729",
-        "buttonHoverColor": "#1E1322",
-        "buttonTextColor": "#FDFDFD",
+        "backgroundColor": "#3B2C3F",
+        "textColor": "#EFEEF0",
+        "buttonColor": "#B58E81",
+        "buttonHoverColor": "#C2A298",
+        "buttonTextColor": "#070508",
         "meshColors": [
-          "#6E3A3F",
-          "#251729",
-          "#AC7262",
-          "#C4C6C9"
+          "#1B162C",
+          "#91645D",
+          "#753C40",
+          "#554E5C"
         ],
-        "cover": "album/151w1FgRZfnKZA9FEcg9Z3"
+        "cover": "album/1fnJ7k0bllNfL1kVdNVW1A"
       },
       "ttpd": {
-        "backgroundColor": "#ECEAE7",
-        "textColor": "#504841",
-        "buttonColor": "#504841",
-        "buttonHoverColor": "#423B35",
-        "buttonTextColor": "#FDFDFD",
+        "backgroundColor": "#312C28",
+        "textColor": "#C4BFBA",
+        "buttonColor": "#C4BFBA",
+        "buttonHoverColor": "#CFCBC6",
+        "buttonTextColor": "#060505",
         "meshColors": [
-          "#8A8379",
-          "#ACA69D",
-          "#CECAC2",
-          "#504841"
+          "#8A857F",
+          "#625D58",
+          "#C4BFBA",
+          "#3F3A35"
         ],
-        "cover": "album/1Mo4aZ8pdj6L1jx8zSwJnt"
+        "cover": "album/5H7ixXZfsNMGbIE5OBSpcb"
       },
       "showgirl": {
-        "backgroundColor": "#0B0104",
-        "textColor": "#EBEBEB",
-        "buttonColor": "#930435",
-        "buttonHoverColor": "#79032B",
-        "buttonTextColor": "#EBEBEB",
+        "backgroundColor": "#4A643B",
+        "textColor": "#F1F3EF",
+        "buttonColor": "#B28B54",
+        "buttonHoverColor": "#C0A073",
+        "buttonTextColor": "#090C07",
         "meshColors": [
-          "#290411",
-          "#56141F",
-          "#930435",
-          "#844F34"
+          "#81743F",
+          "#508B69",
+          "#72AC8D",
+          "#B28B54"
         ],
-        "cover": "album/4hF2gTGuPYlykYuphDxi8J"
+        "cover": "album/4a6NzYL1YHRUgx9e3YZI6I"
       }
     }
   },
@@ -753,9 +753,9 @@
       "solar_power": {
         "backgroundColor": "#9FC9E5",
         "textColor": "#13181B",
-        "buttonColor": "#85430F",
-        "buttonHoverColor": "#6D370C",
-        "buttonTextColor": "#F7FBFD",
+        "buttonColor": "#CE6817",
+        "buttonHoverColor": "#D78341",
+        "buttonTextColor": "#13181B",
         "meshColors": [
           "#C2DFEB",
           "#78ABD7",
@@ -845,7 +845,12 @@
         "Connell",
         "Sunset Tower",
         "Eleven Eleven",
-        "Care"
+        "Care",
+        "Do I Dare",
+        "House That Always Rains",
+        "Door",
+        "Moths",
+        "The Best"
       ]
     },
     "theme": {
@@ -920,18 +925,18 @@
         "cover": "album/39gMxRpFKgIVvw3krIIam5"
       },
       "wishbone": {
-        "backgroundColor": "#3F647B",
-        "textColor": "#F0F3F4",
-        "buttonColor": "#102D38",
-        "buttonHoverColor": "#0D252E",
-        "buttonTextColor": "#F0F3F4",
+        "backgroundColor": "#000F1B",
+        "textColor": "#96B4C4",
+        "buttonColor": "#96B4C4",
+        "buttonHoverColor": "#A9C2CF",
+        "buttonTextColor": "#000203",
         "meshColors": [
-          "#71828B",
-          "#102D38",
-          "#24495D",
-          "#B2B1B2"
+          "#04374F",
+          "#175772",
+          "#96B4C4",
+          "#517D94"
         ],
-        "cover": "album/1Q0kTJx8DrQd8RJW9L7eIN"
+        "cover": "album/01FqYKXIKnGNh2dqdB4fjD"
       }
     }
   },
@@ -1082,6 +1087,21 @@
         "scared of my guitar",
         "stranger",
         "so american"
+      ],
+      "you_seem_pretty_sad_for_a_girl_so_in_love": [
+        "drop dead",
+        "stupid song",
+        "honeybee",
+        "maggots for brains",
+        "u + me = <3",
+        "my way",
+        "purple",
+        "the cure",
+        "begged",
+        "what’s wrong with me",
+        "less",
+        "expectations",
+        "cigarette smoke"
       ]
     },
     "theme": {
@@ -1126,6 +1146,20 @@
           "#CBAB95"
         ],
         "cover": "album/1xJHno7SmdVtZAtXbdbDZp"
+      },
+      "you_seem_pretty_sad_for_a_girl_so_in_love": {
+        "backgroundColor": "#869DA8",
+        "textColor": "#101314",
+        "buttonColor": "#F1D3C8",
+        "buttonHoverColor": "#F4DBD2",
+        "buttonTextColor": "#101314",
+        "meshColors": [
+          "#6D8795",
+          "#E5B09B",
+          "#A87056",
+          "#332E2B"
+        ],
+        "cover": "album/3WZZF72ihlKPZBS4zSsNHl"
       }
     }
   },

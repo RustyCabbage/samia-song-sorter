@@ -162,6 +162,7 @@ export function formatAlbumName(albumKey) {
     "tmbmil_1": "The Most Beautiful Moment in Life Pt.1",
     "tmbmil_2": "The Most Beautiful Moment in Life Pt.2",
     "tmbmil_young_forever": "The Most Beautiful Moment in Life: Young Forever",
+    "you_seem_pretty_sad_for_a_girl_so_in_love": "you seem pretty sad for a girl so in love",
     'nonAlbumSingles': 'Non-Album Singles',
     'altVersions': 'Alternative Versions',
     'covers': 'Covers',
