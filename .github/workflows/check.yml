@@ -13,15 +13,24 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  # The whole check once per engine: Chromium, Safari's engine (WebKit) and
+  # Firefox. On Linux: GitHub could not give out a Mac runner on 2026-12-22.
+  engines:
     # Drafts are skipped; the thread marks the PR ready once, when done.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Concurrency sits on the job so a skipped draft run cannot cancel a real one.
     concurrency:
-      group: check-${{ github.ref }}
+      group: check-${{ matrix.browser }}-${{ github.ref }}
       cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit, firefox]
+    name: check (${{ matrix.browser }})
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      PAGE_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,5 +41,14 @@ jobs:
           cache: npm
       # Playwright is the one development dependency; it drives the page test.
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node scripts/check.mjs
+
+  # The one result to wait for before a merge: passes only if all three did
+  check:
+    needs: engines
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.engines.result }}" = success

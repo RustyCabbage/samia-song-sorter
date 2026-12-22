@@ -1,6 +1,6 @@
-// The page in a real browser (Chromium through Playwright). Run by
-// `npm run check` as its own step; `scripts/check.mjs` says how it finds
-// Playwright. Everything here goes through the page's own buttons.
+// The page in a real browser (Playwright). Run by `npm run check` as its own
+// step; `scripts/check.mjs` says how it finds Playwright. PAGE_BROWSER picks
+// the engine: chromium (unset), firefox or webkit (Safari's engine). Everything here goes through the page's own buttons.
 import { test as nodeTest, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -12,7 +12,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 // The repo's own install first, then one on NODE_PATH or beside Node
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+const ENGINE = process.env.PAGE_BROWSER || 'chromium';
+assert.ok(['chromium', 'firefox', 'webkit'].includes(ENGINE), `PAGE_BROWSER: ${ENGINE}`);
+const playwright = require('playwright');
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
 // PAGE_TEST_PART=2/4 runs every fourth test, starting from the second;
@@ -27,6 +29,8 @@ const test = (name, fn) => {
   nodeTest(name, fn);
 };
 
+// Safari on a Mac moves to buttons with Option+Tab; Tab alone stops at text boxes
+const TAB = ENGINE === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 800 };
 
@@ -48,7 +52,14 @@ before(async () => {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   url = `http://127.0.0.1:${server.address().port}/index.html`;
-  browser = await chromium.launch();
+  browser = await playwright[ENGINE].launch();
+  // In WebKit the phone widths also act as a phone (touch, mobile viewport),
+  // the nearest to an iPhone that Playwright has
+  if (ENGINE === 'webkit') {
+    const plain = browser.newContext.bind(browser);
+    browser.newContext = options => plain(options.viewport.width <= PHONE.width
+      ? { ...options, isMobile: true, hasTouch: true } : options);
+  }
 });
 
 after(async () => {
@@ -204,7 +215,7 @@ test('the keyboard alone can answer, reach every control and use the import dial
   await page.focus('#startButton');
   await page.keyboard.press('Enter');
   await page.waitForSelector('.pair-row');
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(TAB);
   assert.equal(await focused(), 'pair-button');
   for (let i = 1; i <= 3; i++) {
     await page.keyboard.press('Enter');
@@ -214,7 +225,7 @@ test('the keyboard alone can answer, reach every control and use the import dial
 
   const reached = new Set();
   for (let i = 0; i < 60; i++) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(TAB);
     const id = await focused();
     reached.add(id);
     if (id === 'importDecisionsButton') break;
@@ -226,7 +237,7 @@ test('the keyboard alone can answer, reach every control and use the import dial
   assert.equal(await page.locator('#importModal [role="dialog"]').count(), 1);
   const stops = new Set();
   for (let i = 0; i < 8; i++) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(TAB);
     stops.add(await focused());
   }
   assert.deepEqual([...stops].sort(), ['cancelImport', 'closeModal', 'confirmImport', 'importTextarea']);
@@ -1205,9 +1216,21 @@ test('the backdrop moves again after a dropdown choice, even while the dropdown 
     return Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data).join();
   });
   await page.focus('#listSelector');
-  await page.keyboard.press('ArrowDown');
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'listSelector');
+  // A key press on the dropdown holds the drift; a choice starts it again.
+  // Shift changes nothing in any engine (arrow keys do not pick in Safari).
+  await page.keyboard.press('Shift');
   await page.waitForTimeout(800); // past any colour fade, so only the drift is left
+  const held = await pixels();
+  await page.waitForTimeout(800);
+  assert.equal(await pixels(), held, 'the backdrop did not hold still for the dropdown');
+  // A real key pick where arrow keys pick; a Mac opens the menu instead
+  if (ENGINE === 'webkit' && process.platform === 'darwin') {
+    await page.selectOption('#listSelector', { index: 1 });
+  } else {
+    await page.keyboard.press('ArrowDown');
+  }
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'listSelector');
+  await page.waitForTimeout(800);
   const a = await pixels();
   await page.waitForTimeout(800);
   assert.notEqual(await pixels(), a, 'the backdrop stopped while the dropdown kept focus');
@@ -1215,11 +1238,16 @@ test('the backdrop moves again after a dropdown choice, even while the dropdown 
 });
 
 test('mouse screens get dropdowns in the list colours, and touch screens keep their own', async () => {
-  for (const [options, styled] of [[{}, true], [{ hasTouch: true, isMobile: true }, false]]) {
+  // Firefox has no mobile mode, so only its mouse screen is checked
+  const screens = [[{}, true], [{ hasTouch: true, isMobile: true }, false]];
+  for (const [options, mouse] of ENGINE === 'firefox' ? screens.slice(0, 1) : screens) {
     const context = await browser.newContext({ viewport: DESKTOP, ...options });
     const page = await context.newPage();
     await page.goto(url);
     await page.waitForSelector('#listSelector option', { state: 'attached' });
+    const supported = await page.evaluate(() => CSS.supports('appearance', 'base-select'));
+    if (ENGINE === 'chromium') assert.ok(supported, 'Chromium should support base-select');
+    const styled = mouse && supported;
     const appearance = await page.$eval('#listSelector', e => getComputedStyle(e).appearance);
     assert.equal(appearance === 'base-select', styled, `appearance ${appearance}`);
     if (styled) {
@@ -1237,6 +1265,10 @@ test('mouse screens get dropdowns in the list colours, and touch screens keep th
       const name = await option.textContent();
       await option.click();
       assert.equal(await page.$eval('#listSelector', e => e.selectedOptions[0].textContent), name);
+    } else {
+      // The browser's own dropdown still picks a list
+      await page.selectOption('#listSelector', { index: 1 });
+      assert.equal(await page.$eval('#listSelector', e => e.selectedIndex), 1);
     }
     await context.close();
   }
@@ -1318,7 +1350,13 @@ test('load error: shown when index.html is opened from disk', async () => {
   const context = await browser.newContext({ viewport: PHONE });
   const page = await context.newPage();
   await page.goto(pathToFileURL(join(ROOT, 'index.html')).href);
-  await assertLoadError(page);
+  // Playwright's Firefox lets a page from disk load its own folder, so there
+  // the lists simply load; the others block it and must say so
+  if (ENGINE === 'firefox') {
+    await page.waitForSelector('#listSelector option', { state: 'attached' });
+    assert.equal(await page.locator('#loadError').isHidden(), true, 'the load error shows over a working page');
+  }
+  else await assertLoadError(page);
   await context.close();
 });
 

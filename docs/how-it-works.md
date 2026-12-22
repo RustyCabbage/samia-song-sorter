@@ -152,7 +152,7 @@ A plain script in `index.html` shows "The song lists didn't load..." and hides S
 
 ### The page in a browser
 
-`tests/browser/page.browser.mjs` serves the repo on a local port and drives it in Chromium through Playwright, using only the page's own buttons and keys:
+`tests/browser/page.browser.mjs` serves the repo on a local port and drives it through Playwright (Chromium unless `PAGE_BROWSER` says `firefox` or `webkit`, Safari's engine), using only the page's own buttons and keys:
 
 - a full sort by clicks at 390 and 1280 px wide, list view and focus mode, both sorters: exact ranking, progress bar matching the percent, no sideways scroll, no console errors;
 - copy history and ranking, then an import that answers every question of a new sort, with only imported decisions in the history;
@@ -170,7 +170,7 @@ A plain script in `index.html` shows "The song lists didn't load..." and hides S
 
 `npm run check` runs these tests in 4 parts side by side (`PAGE_TEST_PART`); `npm run test:page` runs them in one. `.github/workflows/check.yml` runs the check on pull requests and on every push to `main`.
 
-Playwright (pinned in `package.json`) is the only development dependency. CI installs it with `npm ci` and `npx playwright install --with-deps chromium`. Without Playwright or its Chromium, `npm run check` prints `skip` for this step and names what is missing; in CI that fails. The check also looks for Playwright on `NODE_PATH` and beside Node, where a cloud session has it. The test sorts the first list of 8 to 14 songs, so it names no list.
+Playwright (pinned in `package.json`) is the only development dependency. CI installs it with `npm ci` and `npx playwright install --with-deps <browser>`, and runs the whole check three times, all on Linux: `check (chromium)`, `check (webkit)` and `check (firefox)`. The job `check` passes only when all three do. In WebKit, widths of 390 px and less also act as a phone (touch, mobile viewport). Engine differences the test allows for: Safari on a Mac tabs to buttons only with Option+Tab; Playwright's Firefox lets `index.html` load from disk; only browsers with `base-select` get the restyled dropdowns. Without Playwright or the browser, `npm run check` prints `skip` for this step and names what is missing; in CI that fails. The check also looks for Playwright on `NODE_PATH` and beside Node, where a cloud session has it. The test sorts the first list of 8 to 14 songs, so it names no list.
 
 ## Known issues
 
@@ -178,5 +178,5 @@ None.
 
 ## Not covered yet
 
-- The browser test uses Chromium only and one short list.
+- The browser test uses one short list for most cases. Its WebKit is not Safari on an iPhone, and the Mac build of WebKit is not run.
 - `runSort` in the harness replaces `requestUserComparison`; `runQueued` goes through the real question queue and `handleOption`, answering open questions in a chosen order. `doComparison` and inference run for real.
