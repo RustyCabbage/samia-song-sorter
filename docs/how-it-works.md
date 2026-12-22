@@ -59,7 +59,7 @@ The local add page (`add-list.bat`), editing lists, where a list shows, and Comm
 - Lists are kept in `localStorage` under `ownLists` with ids `own:<random>`, and join `songListRepo` under the artist "Your Own List", so sorting, saved sorts and results work as for any list. They use the default theme. When storage refuses, the list lasts until the page closes and the page says so.
 - Edit keeps the ranking when only the name or song order changes; other song changes clear it. Delete asks first.
 - "Copy Link to This List" puts the name and songs after `#list=` in the address (base64url JSON), which browsers send to no server. Opening it adds the list, or picks the same one already kept, and removes the part after `#`.
-- "Get Songs" (`LinkImport.js`) fills the form from a link. Apple Music albums come from `itunes.apple.com/lookup`; Apple playlists cannot be read. Deezer albums and playlists come from `api.deezer.com` as JSONP, since it sends no CORS header, so a script from Deezer runs in the page for that request. Spotify goes through the relay; `SPOTIFY_RELAY` is empty until it is set up.
+- "Get Songs" (`LinkImport.js`) fills the form from a link. Apple Music albums come from `itunes.apple.com/lookup`; Apple playlists cannot be read. Deezer albums and playlists come from `api.deezer.com` as JSONP, since it sends no CORS header, so a script from Deezer runs in the page for that request. Spotify goes through the relay at `SPOTIFY_RELAY`; with that empty, the page says Spotify links are not set up.
 - Tests: `tests/own-lists.test.mjs`, `tests/link-import.test.mjs` (the relay included) and the browser test, which stands in for the music services.
 
 ## Themes

@@ -4,7 +4,7 @@ Only work that must wait: on the owner, a date, or another change.
 
 ## Waiting on the owner
 
-Set up the Spotify relay and give its address (`docs/spotify-relay.md`). Until then Spotify links in "Your Own List" say they are not set up.
+Nothing.
 
 ## Ideas from the README todo list
 
