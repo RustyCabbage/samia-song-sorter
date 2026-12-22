@@ -16,10 +16,13 @@ const server = createServer(async (req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 await mkdir('shots', { recursive: true });
 const browser = await playwright[engine].launch();
-const views = { phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, ...(engine === 'webkit' ? { isMobile: true, hasTouch: true } : {}) }, desktop: { viewport: { width: 1280, height: 800 } } };
+const views = { phone: { viewport: { width: 390, height: 844 }, ...(engine === 'webkit' ? { isMobile: true, hasTouch: true } : {}) }, desktop: { viewport: { width: 1280, height: 800 } } };
 for (const [name, options] of Object.entries(views)) {
   const page = await (await browser.newContext(options)).newPage();
-  const shot = n => page.screenshot({ path: `shots/${engine}-${name}-${n}.jpg`, type: 'jpeg', quality: 70, fullPage: true });
+  const shot = async n => {
+    const b = (await page.screenshot({ type: 'jpeg', quality: 45, fullPage: true, scale: 'css' })).toString('base64');
+    for (let i = 0; i < b.length; i += 4000) console.log(`@@${engine}-${name}-${n} ${b.slice(i, i + 4000)}`);
+  };
   await page.goto(`http://127.0.0.1:${server.address().port}/index.html`);
   await page.waitForSelector('#listSelector option', { state: 'attached' });
   await page.waitForTimeout(1500);

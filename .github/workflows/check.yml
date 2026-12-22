@@ -67,10 +67,6 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node scripts/check.mjs
       - if: always()
-        run: node scripts/tmp-shots.mjs
+        run: node --test --test-reporter=spec --test-name-pattern="mid-sort|keyboard alone|answered row|dropdown keeps|opened from disk" tests/browser/page.browser.mjs
       - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: shots-${{ matrix.browser }}
-          path: shots
-          retention-days: 1
+        run: node scripts/tmp-shots.mjs
