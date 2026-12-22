@@ -1588,5 +1588,110 @@ test('with reduced motion asked for, the backdrop canvas does not move', async (
   await context.close();
 });
 
+// Your own list: paste, sort, come back, share by link, edit, delete
+for (const viewport of [PHONE, DESKTOP]) {
+  test(`your own list at ${viewport.width}px: paste, sort, keep, share, edit, delete`, async () => {
+    const { page, context, errors } = await open(viewport);
+    const songs = ['Pool', '<img src=x onerror=alert(1)>', '__proto__', 'constructor', 'Sea Lions', 'Honey'];
+    await page.selectOption('#artistSelector', 'Your Own List');
+    await page.click('#startButton');
+    assert.equal(await page.locator('#ownError').textContent(), 'Add at least 2 songs, one per line.');
+    await page.fill('#ownName', 'Summer');
+    await page.fill('#ownSongs', `1. ${songs.join('\n')}\npool`);
+    assert.match(await page.locator('#ownCount').textContent(), /^6 songs\. 1 repeat left out \("pool"\)/);
+    assert.equal(await sideScroll(page), 0);
+    await page.click('#startButton');
+    assert.equal(await page.locator('#sortingInterface .list-name').textContent(), 'Summer');
+    assert.equal(await page.locator('#appTitle').textContent(), 'Yet Another Song Sorter');
+    await answer(page, songs);
+    assert.deepEqual(await ranking(page), songs);
+
+    // Still there after a reload, with its ranking
+    await page.reload();
+    await page.waitForFunction(() => window.appStarted);
+    assert.equal(await page.inputValue('#artistSelector'), 'Your Own List');
+    assert.equal(await page.locator('#resumeTitle').textContent(), 'Ranking finished');
+    assert.equal(await page.locator('#songCount').textContent(), '6 songs');
+    assert.equal(await sideScroll(page), 0);
+
+    await page.click('#ownCopy');
+    const link = await page.evaluate(() => window.__copied.at(-1));
+    const friend = await browser.newContext({ viewport });
+    const other = await friend.newPage();
+    other.on('pageerror', e => errors.push(e.message));
+    await other.goto(link);
+    await other.waitForFunction(() => window.appStarted);
+    assert.equal(await other.locator('#listSelector option:checked').textContent(), 'Summer');
+    assert.equal(await other.locator('#songCount').textContent(), '6 songs');
+    assert.equal(new URL(other.url()).hash, '');
+    // The same link again, in the open tab, picks the list already there
+    await other.evaluate(hash => { location.hash = hash; }, new URL(link).hash);
+    await other.waitForFunction(() => location.hash === '');
+    assert.equal(await other.locator('#listSelector option').count(), 2);
+    await friend.close();
+
+    // A new name keeps the ranking; new songs clear it
+    await page.click('#ownEdit');
+    assert.equal(await page.isVisible('#startButton'), false);
+    await page.fill('#ownName', 'Winter');
+    await page.click('#ownSave');
+    assert.equal(await page.locator('#listSelector option:checked').textContent(), 'Winter');
+    assert.equal(await page.isVisible('#resumeBox'), true);
+    await page.click('#ownEdit');
+    await page.fill('#ownSongs', 'Pool\nHoney');
+    assert.match(await page.locator('#ownCount').textContent(), /clears this list's ranking/);
+    await page.click('#ownCancel');
+    assert.equal(await page.locator('#songCount').textContent(), '6 songs');
+    await page.click('#ownEdit');
+    await page.fill('#ownSongs', 'Pool\nHoney');
+    await page.click('#ownSave');
+    assert.equal(await page.isVisible('#resumeBox'), false);
+    assert.equal(await page.isVisible('#startButton'), true);
+
+    // Delete asks first
+    page.once('dialog', d => d.dismiss());
+    await page.click('#ownDelete');
+    assert.equal(await page.locator('#listSelector option').count(), 2);
+    page.once('dialog', d => d.accept());
+    await page.click('#ownDelete');
+    assert.equal(await page.locator('#listSelector option').count(), 1);
+    assert.equal(await page.isVisible('#ownForm'), true);
+    // Back to a real artist: the form goes
+    await page.selectOption('#artistSelector', { index: 0 });
+    assert.equal(await page.isVisible('#ownForm'), false);
+    assert.equal(await page.isVisible('#ownActions'), false);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+// The music services are stood in for: no test reaches the internet
+test('songs from an Apple Music or Deezer link fill the form', async () => {
+  const { page, context, errors } = await open(PHONE);
+  await page.route('https://itunes.apple.com/**', route => route.fulfill({
+    headers: { 'access-control-allow-origin': '*' },
+    json: { results: [{ wrapperType: 'collection', collectionName: 'Honey' },
+      ...['Kill Her Freak Out', 'Honey'].map((trackName, i) => ({ wrapperType: 'track', kind: 'song', discNumber: 1, trackNumber: i + 1, trackName }))] }
+  }));
+  await page.route('https://api.deezer.com/**', route => {
+    const address = new URL(route.request().url());
+    const data = address.pathname.endsWith('/tracks') ? { data: [{ title: 'One' }, { title: 'Two' }] } : { title: 'Mix' };
+    return route.fulfill({ contentType: 'text/javascript', body: `${address.searchParams.get('callback')}(${JSON.stringify(data)})` });
+  });
+  await page.selectOption('#artistSelector', 'Your Own List');
+  await page.fill('#ownLink', 'https://music.apple.com/us/album/honey/1696656568');
+  await page.click('#ownGet');
+  await page.waitForFunction(() => document.getElementById('ownSongs').value === 'Kill Her Freak Out\nHoney');
+  assert.equal(await page.inputValue('#ownName'), 'Honey');
+  await page.fill('#ownLink', 'deezer.com/playlist/5');
+  await page.press('#ownLink', 'Enter');
+  await page.waitForFunction(() => document.getElementById('ownSongs').value === 'One\nTwo');
+  await page.fill('#ownLink', 'https://open.spotify.com/album/37mwvUCrctINwVYeayXa7h');
+  await page.click('#ownGet');
+  await page.waitForFunction(() => document.getElementById('ownError').textContent.includes('set up'));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 // scripts/check.mjs adds these up, so no part can drop a test unseen
 console.log(`part ${part} has ${inPart} of ${testCount} tests`);

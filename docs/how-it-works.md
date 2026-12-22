@@ -1,6 +1,6 @@
 # How it works
 
-As of 2026-12-21.
+As of 2026-12-22.
 
 ## Shape
 
@@ -26,6 +26,8 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | `scripts/cover-theme.mjs`, `scripts/jpeg-thumb.mjs` | Turn a cover JPEG into a theme (see Themes), with the repo's own JPEG reader instead of an image dependency |
 | `ImportExportManager.js` | Copy and import controls and the import dialog |
 | `SavedSort.js` | Keeps one sort per list, in progress or finished, in `localStorage` (see Saved sorts) |
+| `OwnListScreen.js`, `OwnLists.js`, `LinkImport.js`, `SongText.js` | Lists a visitor pastes in (see Your own lists) |
+| `relay/spotify-relay.js` | Cloudflare Worker that reads Spotify tracklists for the page (`docs/spotify-relay.md`); not served by the site's code |
 | `DecisionText.js` | Reads and writes decisions as text (`1. Song A > Song B`) and picks which imported decisions to add |
 | `FaviconManager.js`, `NotificationManager.js` | Favicon colour per theme; toast messages |
 | `images/album_art_decomposition.R` | Offline R script once used for the old hand-made theme colours; no longer needed |
@@ -47,6 +49,17 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 - Embed pages show at most 100 songs of a playlist. If Spotify changes the page or cuts it off, the script stops with an error; `--file` still works.
 
 The local add page (`add-list.bat`), editing lists, where a list shows, and Commit and Push: `docs/add-page.md`.
+
+## Your own lists
+
+"Your Own List" is the last entry in the Artist picker. Its song lists are the visitor's own, then "New List", which shows a form: an optional link, a name, and one song per line.
+
+- `parsePaste` (`OwnLists.js`) trims track numbers and play times as `npm run add` does (`SongText.js`), leaves out repeats ignoring case, turns ` > ` into ` / `, drops control characters and stops at 500 songs.
+- Lists are kept in `localStorage` under `ownLists` with ids `own:<random>`, and join `songListRepo` under the artist "Your Own List", so sorting, saved sorts and results work as for any list. They use the default theme. When storage refuses, the list lasts until the page closes and the page says so.
+- Edit keeps the ranking when only the name or song order changes; other song changes clear it. Delete asks first.
+- "Copy Link to This List" puts the name and songs after `#list=` in the address (base64url JSON), which browsers send to no server. Opening it adds the list, or picks the same one already kept, and removes the part after `#`.
+- "Get Songs" (`LinkImport.js`) fills the form from a link. Apple Music albums come from `itunes.apple.com/lookup`; Apple playlists cannot be read. Deezer albums and playlists come from `api.deezer.com` as JSONP, since it sends no CORS header, so a script from Deezer runs in the page for that request. Spotify goes through the relay; `SPOTIFY_RELAY` is empty until it is set up.
+- Tests: `tests/own-lists.test.mjs`, `tests/link-import.test.mjs` (the relay included) and the browser test, which stands in for the music services.
 
 ## Themes
 

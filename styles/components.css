@@ -233,3 +233,93 @@ html.sans-font .results-container li.top {
     padding: 0.5em 0.375em;
   }
 }
+
+/* Your own list: the paste form and the buttons under a saved list */
+.own-form .field-label {
+  margin-top: 1em;
+}
+
+.own-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--line-color);
+  border-radius: var(--tile-radius);
+  /* The tile tint, which keeps text contrast on every theme */
+  background: var(--tile-color);
+  color: var(--text-color);
+  padding: 0.75em;
+  font: inherit;
+}
+
+.own-input::placeholder {
+  color: var(--muted-text-color);
+  opacity: 1;
+}
+
+.own-songs {
+  display: block;
+  height: 11.5em;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.own-row {
+  display: flex;
+  gap: 0.5em;
+}
+
+.own-row .own-input {
+  min-width: 0;
+}
+
+.button.own-get {
+  flex: none;
+  padding: 0 1em;
+  border-radius: 999px;
+  font-size: 0.9em;
+  font-weight: 700;
+}
+
+.own-get:disabled {
+  cursor: progress;
+}
+
+.own-hint,
+.own-note {
+  margin: 0.5em 0 0;
+  font-size: 0.9em;
+  color: var(--muted-text-color);
+  text-align: center;
+}
+
+.own-hint {
+  text-align: left;
+}
+
+.own-note:empty {
+  display: none;
+}
+
+.own-error {
+  color: var(--text-color);
+  font-weight: 700;
+}
+
+.own-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5em;
+  margin: 0.5em 0;
+}
+
+.own-links[hidden] {
+  display: none;
+}
+
+.own-links .copy-text {
+  margin: 0;
+  padding-left: 0.9em;
+  padding-right: 0.9em;
+  font-size: 0.85em;
+}

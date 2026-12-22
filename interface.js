@@ -1,4 +1,5 @@
-import {songListRepo} from './SongListFactory.js';
+import {songListRepo, DEFAULT_THEME} from './SongListFactory.js';
+import {createOwnListScreen, NEW_LIST, OWN_ARTIST} from './OwnListScreen.js';
 import {songSorterFactory} from './sorter/SongSorterFactory.js';
 import notificationManager from './NotificationManager.js';
 import {faviconManager} from './FaviconManager.js';
@@ -108,6 +109,7 @@ const state = (() => {
       applySongCount();
       applyTheme();
       updateResumeBox();
+      ownLists.render();
     },
     currentArtist: (artist) => {
       if (artist) {
@@ -146,7 +148,8 @@ function applyTheme() {
   state.currentThemeId = songListId;
 
   if (!state.themeCache[songListId]) {
-    const {backgroundColor, textColor, buttonColor, buttonHoverColor, buttonTextColor} = state.currentSongList._theme;
+    const theme = state.currentSongList?.theme ?? DEFAULT_THEME;
+    const {backgroundColor, textColor, buttonColor, buttonHoverColor, buttonTextColor} = theme;
     state.themeCache[songListId] = {
       '--background-color': backgroundColor,
       '--text-color': textColor,
@@ -156,10 +159,10 @@ function applyTheme() {
     };
     let page = backgroundColor;
     try {
-      meshColors(state.currentSongList._theme).forEach((c, i) => {
+      meshColors(theme).forEach((c, i) => {
         state.themeCache[songListId][`--mesh-${i + 1}`] = c;
       });
-      page = pageColor(state.currentSongList._theme);
+      page = pageColor(theme);
     } catch (e) {
       // Bad theme data: use the plain theme fields so the last album's colours do not stay
       ['--button-color', '--button-hover-color', '--button-color', '--button-hover-color'].forEach((v, i) => {
@@ -168,9 +171,9 @@ function applyTheme() {
     }
     state.themeCache[songListId]['--page-color'] = page;
     try {
-      state.themeCache[songListId]['--muted-text-color'] = mutedTextColor(state.currentSongList._theme);
+      state.themeCache[songListId]['--muted-text-color'] = mutedTextColor(theme);
       state.themeCache[songListId]['--tile-color'] =
-        `color-mix(in srgb, ${tileColor(state.currentSongList._theme)} ${TILE_TINT * 100}%, transparent)`;
+        `color-mix(in srgb, ${tileColor(theme)} ${TILE_TINT * 100}%, transparent)`;
     } catch (e) {
       state.themeCache[songListId]['--muted-text-color'] = textColor;
       state.themeCache[songListId]['--tile-color'] = 'var(--line-color)';
@@ -178,7 +181,7 @@ function applyTheme() {
     const accent = pickAccent(buttonColor, page, textColor);
     state.themeCache[songListId]['--accent-color'] = accent;
     try {
-      state.themeCache[songListId]['--accent-text-color'] = accentTextColor(state.currentSongList._theme, accent);
+      state.themeCache[songListId]['--accent-text-color'] = accentTextColor(theme, accent);
     } catch (e) {
       state.themeCache[songListId]['--accent-text-color'] = textColor;
     }
@@ -225,7 +228,7 @@ function updateTitles(interfaceType) {
     document.title = defaultTitle;
     DOM.appTitle.textContent = defaultTitle;
   } else if ((interfaceType === "sorting" || interfaceType === "results") && state.currentArtist) {
-    const artistTitle = `${state.currentArtist} Song Sorter`;
+    const artistTitle = state.currentArtist === OWN_ARTIST ? defaultTitle : `${state.currentArtist} Song Sorter`;
     document.title = artistTitle;
     DOM.appTitle.textContent = artistTitle;
     updateListName(state.currentSongList.name);
@@ -234,7 +237,9 @@ function updateTitles(interfaceType) {
 
 function populateArtistListSelector() {
   const fragment = document.createDocumentFragment();
-  for (const artist of songListRepo.getAllArtists()) {
+  // Your own lists come last, after every artist
+  const artists = songListRepo.getAllArtists().filter(a => a !== OWN_ARTIST);
+  for (const artist of [...artists, OWN_ARTIST]) {
     const option = document.createElement("option");
     option.value = artist;
     option.textContent = artist;
@@ -247,6 +252,12 @@ function populateSongListSelectorByArtist(artist) {
   DOM.listSelector.innerHTML = '';
 
   const fragment = document.createDocumentFragment();
+
+  if (artist === OWN_ARTIST) {
+    ownLists.fillOptions(DOM.listSelector);
+    state.currentSongList = null;
+    return;
+  }
 
   for (const list of songListRepo.getListsByArtist(artist)) {
     const option = document.createElement("option");
@@ -352,6 +363,24 @@ function forgetSave(listId) {
   if (savingWorks) clearSort(storage, listId);
 }
 
+// Pick a list by artist and id; NEW_LIST is the empty paste form
+function selectList(artist, listId) {
+  DOM.artistSelector.value = artist;
+  // Filled again each time: your own lists come and go
+  state.currentArtist = artist;
+  populateSongListSelectorByArtist(artist);
+  DOM.listSelector.value = listId;
+  state.currentSongList = listId === NEW_LIST ? null : songListRepo.getList(listId);
+  refreshList();
+}
+
+// Draw the list screen for what is picked now
+function refreshList() {
+  applySongCount();
+  updateResumeBox();
+  ownLists.render();
+}
+
 const savedTimeFormat = new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
 });
@@ -440,14 +469,18 @@ function leaveSort() {
   state.refocusRow = null;
   DOM.pairList.replaceChildren();
   showInterface("selection");
-  updateResumeBox();
+  refreshList();
   (DOM.resumeBox.hidden ? DOM.startButton : DOM.resumeButton).focus();
 }
 
 // Handlers by element id, for the delegated listeners in setupEventListeners
 const eventHandlers = {
   click: {
-    startButton: () => startSortingProcess(),
+    startButton: () => {
+      // The paste form first becomes a list
+      if (ownLists.formShown() && !ownLists.submit()) return;
+      startSortingProcess();
+    },
     resumeButton: resumeSort,
     startOverButton: startOver,
     leaveButton: leaveSort,
@@ -474,16 +507,15 @@ const eventHandlers = {
   change: {
     artistSelector: (e) => {
       const selectedArtist = e.target.value;
-      state.currentArtist = selectedArtist;
-      state.currentSongList = songListRepo.getList(songListRepo.getListsByArtist(selectedArtist)[0].id);
+      ownLists.leaveEdit();
+      const first = songListRepo.getListsByArtist(selectedArtist)[0];
+      selectList(selectedArtist, first?.id ?? NEW_LIST);
     },
     listSelector: (e) => {
+      ownLists.leaveEdit();
       const selectedListId = e.target.value;
-      if (selectedListId) {
-        state.currentSongList = songListRepo.getList(selectedListId);
-      } else {
-        state.currentSongList = null;
-      }
+      state.currentSongList = selectedListId === NEW_LIST ? null : songListRepo.getList(selectedListId);
+      refreshList();
     },
     shuffleToggle: (e) => state.shouldShuffle = e.target.checked,
     mergeTypeToggle: (e) => state.shouldMergeInsert = e.target.checked,
@@ -1111,7 +1143,29 @@ function resetInterface() {
   state.refocusRow = null;
   DOM.pairList.replaceChildren();
   showInterface("selection");
-  updateResumeBox();
+  // A list another tab deleted in the meantime is no longer offered
+  if (state.currentArtist === OWN_ARTIST) {
+    const id = state.currentSongList?.id;
+    selectList(OWN_ARTIST, id && songListRepo.getList(id) ? id : NEW_LIST);
+  }
+  else updateResumeBox();
+}
+
+const ownLists = createOwnListScreen({
+  storage: savingWorks ? storage : null,
+  current: () => state.currentSongList,
+  pick: (listId) => selectList(OWN_ARTIST, listId),
+  refresh: refreshList
+});
+
+// Another tab added, changed or deleted a list
+function reloadOwnLists() {
+  ownLists.reload();
+  // The sorting and results screens keep the list they started with
+  if (DOM.selectionInterface.hidden || DOM.artistSelector.value !== OWN_ARTIST) return;
+  if (ownLists.formShown()) return;
+  const id = state.currentSongList.id;
+  selectList(OWN_ARTIST, songListRepo.getList(id) ? id : NEW_LIST);
 }
 
 function initializeApp() {
@@ -1124,6 +1178,8 @@ function initializeApp() {
   state.useCleanPrefs = DOM.cleanPrefsToggle.checked;
 
   showInterface("selection");
+  ownLists.reload();
+  ownLists.setup();
   populateArtistListSelector();
 
   // Default: the first artist and its first list
@@ -1138,35 +1194,39 @@ function initializeApp() {
     }
   }
 
+  // A shared link to someone's list, read before the saves so it wins
+  const linkedId = ownLists.openLink();
+
   // A saved sort, part-way or finished: open on its list so the box shows
   const savedListId = savingWorks ? latestSavedListId(storage, songListRepo.getAllLists().map(l => songListRepo.getList(l.id))) : null;
-  if (savedListId) {
-    const list = songListRepo.getList(savedListId);
-    DOM.artistSelector.value = list.artist;
-    state.currentArtist = list.artist;
-    DOM.listSelector.value = list.id;
-    state.currentSongList = list;
-  }
+  if (savedListId) selectList(songListRepo.getList(savedListId).artist, savedListId);
 
   // A link that names a list (index.html?list=honey, as the local add page
   // opens) starts on that list
   const askedId = new URLSearchParams(window.location.search).get('list');
   const asked = askedId && songListRepo.getAllLists().some(l => l.id === askedId) ? songListRepo.getList(askedId) : null;
-  if (asked) {
-    DOM.artistSelector.value = asked.artist;
-    state.currentArtist = asked.artist;
-    DOM.listSelector.value = asked.id;
-    state.currentSongList = asked;
-  }
+  if (asked) selectList(asked.artist, asked.id);
+  if (linkedId) selectList(OWN_ARTIST, linkedId);
 
   showSaveState(savingWorks);
 
   setupEventListeners();
   // Another tab wrote or deleted a save: show it now, not at the next answer
-  window.addEventListener('storage', () => {
-    if (!DOM.selectionInterface.hidden) updateResumeBox();
+  window.addEventListener('storage', (e) => {
+    if (e.key === ownLists.STORE_KEY) reloadOwnLists();
+    if (!DOM.selectionInterface.hidden) {
+      updateResumeBox();
+      ownLists.render();
+    }
     else if (!DOM.resultsInterface.hidden) checkResultStored();
     else if (saving.listId !== null) saveNow();
+  });
+  // A list link pasted into this tab changes only the address after "#"
+  window.addEventListener('hashchange', () => {
+    if (DOM.selectionInterface.hidden) return;
+    ownLists.leaveEdit();
+    const id = ownLists.openLink();
+    if (id) selectList(OWN_ARTIST, id);
   });
   // Tells index.html the lists loaded, so it shows no load error
   window.appStarted = true;

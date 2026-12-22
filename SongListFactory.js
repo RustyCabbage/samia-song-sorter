@@ -3,7 +3,7 @@ import ARTIST_DATA from './artist_data.json' with {type: "json"};
 // The site's default look (before a list is picked, and the last fallback)
 export const DEFAULT_THEME = ARTIST_DATA.samia.themes.bloodless;
 
-class SongList {
+export class SongList {
   constructor(id, artist, name, songs, theme) {
     this._id = id;
     this._artist = artist;
@@ -51,6 +51,12 @@ class SongListRepository {
     }
 
     this._lists.set(songList.id, songList);
+    this._listCache = null;
+    this._artistCache = null;
+  }
+
+  removeList(id) {
+    this._lists.delete(id);
     this._listCache = null;
     this._artistCache = null;
   }
