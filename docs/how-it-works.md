@@ -31,7 +31,6 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | `relay/spotify-relay.js` | Cloudflare Worker that reads Spotify tracklists for the page (`docs/spotify-relay.md`); not served by the site's code |
 | `DecisionText.js` | Reads and writes decisions as text (`1. Song A > Song B`) and picks which imported decisions to add |
 | `FaviconManager.js`, `NotificationManager.js` | Favicon colour per theme; toast messages |
-| `images/album_art_decomposition.R` | Offline R script once used for the old hand-made theme colours; no longer needed |
 
 `SavedSort.js` and `DecisionText.js` have no DOM, so tests run them in Node.
 

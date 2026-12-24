@@ -21,8 +21,5 @@
       "Read(./.env)",
       "Read(./.env.*)"
     ]
-  },
-  "env": {
-    "TZ": "America/Edmonton"
   }
 }
