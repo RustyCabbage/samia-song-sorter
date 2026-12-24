@@ -38,4 +38,4 @@ Before merge, run `docs/templates/REVIEW.md` with a fresh read-only agent that d
 
 ## Usage
 
-No usage cap (owner, 2026-12-04). CI minutes are free (public repo). Builds and tests use the America/Edmonton time zone.
+No usage cap (owner, 2026-12-04). CI minutes are free (public repo).

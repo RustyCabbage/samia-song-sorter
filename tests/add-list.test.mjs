@@ -213,14 +213,14 @@ test('a playlist goes under the artist given, with a display name when the key c
     );
     const { code } = await run(dir, [
       'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M', '--html', FIX('spotify-embed-playlist.html'),
-      '--artist', 'Samia', '--name', "aly's Road Trip"
+      '--artist', 'Samia', '--name', "sam's Road Trip"
     ]);
     assert.equal(code, 0);
     const data = JSON.parse(readFileSync(join(dir, 'artist_data.json'), 'utf8'));
-    assert.deepEqual(data.samia.songs.alys_road_trip, ['Pool', 'Ribs', 'Kid Krow Intro']);
+    assert.deepEqual(data.samia.songs.sams_road_trip, ['Pool', 'Ribs', 'Kid Krow Intro']);
     const repo = await loadRepo(dir);
-    assert.equal(repo.getList('alys_road_trip').name, "aly's Road Trip");
-    assert.ok(repo.getListsByArtist('Samia').some(l => l.id === 'alys_road_trip'));
+    assert.equal(repo.getList('sams_road_trip').name, "sam's Road Trip");
+    assert.ok(repo.getListsByArtist('Samia').some(l => l.id === 'sams_road_trip'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
