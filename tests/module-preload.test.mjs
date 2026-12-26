@@ -23,10 +23,10 @@ test('index.html fetches exactly the files interface.js needs at start', () => {
   const head = read('index.html').split('</head>')[0];
   const listed = [
     ...head.matchAll(/<script type="module" src="([^"]+)">/g),
-    ...head.matchAll(/<link rel="modulepreload"(?: as="json")? href="([^"]+)">/g)
+    ...head.matchAll(/<script type="module">import "\.\/([^"]+)" with \{type: "json"\};<\/script>/g),
+    ...head.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)
   ].map(m => m[1]);
   const needed = importedBy('interface.js');
   assert.ok(needed.has('sorter/BaseSorter.js') && needed.has('artist_data.json'), 'the import reader found too little');
   assert.deepEqual(listed.sort(), [...needed].sort());
-  assert.ok(head.includes('<link rel="modulepreload" as="json" href="artist_data.json">'));
 });

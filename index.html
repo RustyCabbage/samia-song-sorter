@@ -37,7 +37,7 @@
   <script type="module" src="sorter/MergeInsertionSorter.js"></script>
   <script type="module" src="sorter/MergeSorter.js"></script>
   <script type="module" src="sorter/FixMistakes.js"></script>
-  <link rel="modulepreload" as="json" href="artist_data.json">
+  <script type="module">import "./artist_data.json" with {type: "json"};</script>
   <script>
     // Before first paint, so the font does not switch on load
     try {

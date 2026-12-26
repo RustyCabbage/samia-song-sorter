@@ -1450,6 +1450,9 @@ test('two tabs on one list: the one with fewer answers does not write over the o
   assert.deepEqual(done.ranking, truth);
   await first.evaluate(([id, record]) => localStorage.setItem(`savedSort:${id}`, JSON.stringify(record)), [listId, real]);
 
+  // The second tab can see the first one's write a moment later (WebKit)
+  await second.waitForFunction(([id, runId]) => JSON.parse(localStorage.getItem(`savedSort:${id}`)).runId === runId, [listId, real.runId]);
+
   // A resume takes the save over at once, with no new answer
   const before = await stored(second);
   await second.reload();
