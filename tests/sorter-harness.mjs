@@ -64,7 +64,9 @@ export function shuffled(arr, seed) {
 export async function runQueued(SorterClass, items, trueOrder = items, pick = () => 0) {
   const rank = new Map(trueOrder.map((s, i) => [s, i]));
   const sorter = new SorterClass();
-  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+  // setImmediate also runs after every pending promise, without the 1 ms wait
+  // of setTimeout, which made up most of the test run
+  const settle = () => new Promise(resolve => setImmediate(resolve));
   const asked = [];
   const openCounts = [];
   const origLog = console.log;

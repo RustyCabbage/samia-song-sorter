@@ -17,7 +17,26 @@
   <link rel="stylesheet" href="styles/fix-mistakes.css">
   <link rel="icon" href="images/favicon-32x32.png" type="image/png">
 
+  <!-- Every module interface.js needs at start, so the browser fetches them
+       together instead of finding them one import at a time.
+       tests/module-preload.test.mjs keeps this list right. -->
   <link rel="modulepreload" href="interface.js">
+  <link rel="modulepreload" href="SongListFactory.js">
+  <link rel="modulepreload" as="json" href="artist_data.json">
+  <link rel="modulepreload" href="OwnListScreen.js">
+  <link rel="modulepreload" href="OwnLists.js">
+  <link rel="modulepreload" href="SongText.js">
+  <link rel="modulepreload" href="LinkImport.js">
+  <link rel="modulepreload" href="SavedSort.js">
+  <link rel="modulepreload" href="MeshColors.js">
+  <link rel="modulepreload" href="NotificationManager.js">
+  <link rel="modulepreload" href="FaviconManager.js">
+  <link rel="modulepreload" href="GraphUtils.js">
+  <link rel="modulepreload" href="sorter/SongSorterFactory.js">
+  <link rel="modulepreload" href="sorter/BaseSorter.js">
+  <link rel="modulepreload" href="sorter/MergeInsertionSorter.js">
+  <link rel="modulepreload" href="sorter/MergeSorter.js">
+  <link rel="modulepreload" href="sorter/FixMistakes.js">
   <script>
     // Before first paint, so the font does not switch on load
     try {
