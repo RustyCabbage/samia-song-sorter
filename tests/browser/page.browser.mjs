@@ -1692,8 +1692,8 @@ for (const [name, viewport, listView] of [['phone, list view', PHONE, true], ['d
       await saved(n);
     }
     assert.equal(await record(page, listId), null);
-    // The reload put focus mode back to off
-    await drawn(0, true);
+    // A reload keeps the focus mode switch in Firefox and turns it off in others
+    await drawn(0, !await page.locator('#sortFocusModeToggle').isChecked());
     await page.waitForFunction(() => document.getElementById('undoButton').disabled);
     assert.equal(await sideScroll(page), 0);
     // Answered the other way round now: nothing of the first answers is left
