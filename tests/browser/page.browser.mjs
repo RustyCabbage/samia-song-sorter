@@ -720,7 +720,7 @@ test('answer numbers in the decision history stay on one line', async () => {
 for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
   test(`add page: edit a list and start a discography, then commit (${name})`, async () => {
     const { createAddServer } = await import('../../scripts/add-server.mjs');
-    const { cpSync, mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+    const { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
     const { execFileSync } = await import('node:child_process');
     const dir = mkdtempSync(join(tmpdir(), 'edit-page-'));
@@ -860,6 +860,14 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       await sorter.waitForSelector('#listSelector option', { state: 'attached' });
       assert.equal(await sorter.locator('#listSelector option[value=melodrama]').count(), 0);
       assert.equal(await sorter.locator('#listSelector option[value=lorde_discography]').count(), 1);
+      // A refresh shows changed song data too, not the copy fetched ahead
+      const dataPath = join(dir, 'artist_data.json');
+      const data = JSON.parse(readFileSync(dataPath, 'utf8'));
+      data.samia.songs.honey.push('Added Later');
+      writeFileSync(dataPath, JSON.stringify(data, null, 2));
+      await sorter.reload();
+      await sorter.waitForSelector('#listSelector option', { state: 'attached' });
+      assert.ok(await sorter.evaluate(async () => (await import('./SongListFactory.js')).songListRepo.getList('honey').songs.includes('Added Later')), 'the refresh kept the old song data');
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
@@ -1441,6 +1449,9 @@ test('two tabs on one list: the one with fewer answers does not write over the o
   assert.equal(done.finished, true);
   assert.deepEqual(done.ranking, truth);
   await first.evaluate(([id, record]) => localStorage.setItem(`savedSort:${id}`, JSON.stringify(record)), [listId, real]);
+
+  // The second tab can see the first one's write a moment later (WebKit)
+  await second.waitForFunction(([id, runId]) => JSON.parse(localStorage.getItem(`savedSort:${id}`)).runId === runId, [listId, real.runId]);
 
   // A resume takes the save over at once, with no new answer
   const before = await stored(second);

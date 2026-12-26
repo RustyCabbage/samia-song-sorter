@@ -1,7 +1,8 @@
 // Runs the real sorter classes in Node by stubbing the few browser globals
 // they touch, and answers each comparison from a hidden true order.
 globalThis.document ??= { getElementById: () => ({ textContent: '' }) };
-globalThis.requestAnimationFrame ??= (fn) => setTimeout(fn, 0);
+// Same queue as `settle` in runQueued, so questions are drawn between answers
+globalThis.requestAnimationFrame ??= (fn) => setImmediate(fn);
 
 const { default: MergeSorter } = await import('../sorter/MergeSorter.js');
 const { default: MergeInsertionSorter } = await import('../sorter/MergeInsertionSorter.js');
@@ -64,7 +65,9 @@ export function shuffled(arr, seed) {
 export async function runQueued(SorterClass, items, trueOrder = items, pick = () => 0) {
   const rank = new Map(trueOrder.map((s, i) => [s, i]));
   const sorter = new SorterClass();
-  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+  // setImmediate also runs after every pending promise, without the 1 ms wait
+  // of setTimeout, which made up most of the test run
+  const settle = () => new Promise(resolve => setImmediate(resolve));
   const asked = [];
   const openCounts = [];
   const origLog = console.log;

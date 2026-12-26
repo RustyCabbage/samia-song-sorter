@@ -18,6 +18,26 @@
   <link rel="icon" href="images/favicon-32x32.png" type="image/png">
 
   <link rel="modulepreload" href="interface.js">
+  <!-- Every module interface.js needs at start, so the browser fetches them
+       together instead of finding them one import at a time. Script tags, not
+       modulepreload: with that, Safari's engine kept old copies after a
+       refresh. tests/module-preload.test.mjs keeps this list right. -->
+  <script type="module" src="SongListFactory.js"></script>
+  <script type="module" src="OwnListScreen.js"></script>
+  <script type="module" src="OwnLists.js"></script>
+  <script type="module" src="SongText.js"></script>
+  <script type="module" src="LinkImport.js"></script>
+  <script type="module" src="SavedSort.js"></script>
+  <script type="module" src="MeshColors.js"></script>
+  <script type="module" src="NotificationManager.js"></script>
+  <script type="module" src="FaviconManager.js"></script>
+  <script type="module" src="GraphUtils.js"></script>
+  <script type="module" src="sorter/SongSorterFactory.js"></script>
+  <script type="module" src="sorter/BaseSorter.js"></script>
+  <script type="module" src="sorter/MergeInsertionSorter.js"></script>
+  <script type="module" src="sorter/MergeSorter.js"></script>
+  <script type="module" src="sorter/FixMistakes.js"></script>
+  <script type="module">import "./artist_data.json" with {type: "json"};</script>
   <script>
     // Before first paint, so the font does not switch on load
     try {

@@ -108,13 +108,20 @@ export function formatDecisions(history, useClean = false) {
     .map((d, i) => `${i + 1}. ${d.chosen} > ${d.rejected}`);
 }
 
-function wouldCreateCycle(decisions, newDecision) {
-  if (newDecision.chosen === newDecision.rejected) return true;
+// chosen -> Set of the songs it beat, to add decisions to one at a time
+function addToGraph(graph, {chosen, rejected}) {
+  if (!graph.has(chosen)) graph.set(chosen, new Set());
+  graph.get(chosen).add(rejected);
+}
+
+function graphOf(decisions) {
   const graph = new Map();
-  for (const {chosen, rejected} of decisions) {
-    if (!graph.has(chosen)) graph.set(chosen, new Set());
-    graph.get(chosen).add(rejected);
-  }
+  for (const decision of decisions) addToGraph(graph, decision);
+  return graph;
+}
+
+function wouldCreateCycle(graph, newDecision) {
+  if (newDecision.chosen === newDecision.rejected) return true;
   // A path from the loser back to the winner means the new decision contradicts the rest
   const visited = new Set();
   const stack = [newDecision.rejected];
@@ -147,14 +154,14 @@ export function planImport(decisions, currentHistory, songs, useClean = false) {
     // dropped first, so the rest has no loop for the closure to spread. A
     // dropped line that names a song outside the list counts as that.
     const consistent = [];
-    const working = [...currentHistory];
+    const working = graphOf(currentHistory);
     for (const decision of decisions) {
       if (wouldCreateCycle(working, decision)) {
         if (isInList(decision)) stats.conflicts++;
         else stats.notInList++;
       } else {
         consistent.push(decision);
-        working.push(decision);
+        addToGraph(working, decision);
       }
     }
     // The closure comes before the list filter: a decision about a song
@@ -171,7 +178,7 @@ export function planImport(decisions, currentHistory, songs, useClean = false) {
   }
 
   const existing = new Set(currentHistory.map(d => decisionKey(d.chosen, d.rejected)));
-  const working = [...currentHistory];
+  const working = graphOf(currentHistory);
   const toAdd = [];
   for (const decision of candidates) {
     if (!isInList(decision)) {
@@ -188,7 +195,7 @@ export function planImport(decisions, currentHistory, songs, useClean = false) {
       continue;
     }
     existing.add(key);
-    working.push(decision);
+    addToGraph(working, decision);
     toAdd.push(decision);
     stats.added++;
   }
