@@ -70,6 +70,19 @@ export function clearSort(storage, listId) {
   }
 }
 
+// A finished record that holds together, whatever songs its list has now
+const isFinished = (record) => record?.finished === true && Array.isArray(record.order) &&
+  fitsList(record, record.order);
+
+/**
+ * The list's stored finished ranking, or null. Unlike loadSort it removes
+ * nothing, so a tab showing an older version of a list can use it.
+ */
+export function readFinished(storage, listId) {
+  const record = readRecord(storage, listId);
+  return isFinished(record) ? record : null;
+}
+
 const pastKey = (listId, runId) => `${PAST}${listId}:${runId}`;
 
 /**
@@ -109,8 +122,7 @@ export function loadPast(storage, listId) {
       } catch (e) {
         // Unreadable: removed below
       }
-      if (record?.finished === true && Array.isArray(record.order) && fitsList(record, record.order) &&
-        key === prefix + record.runId) found.push(record);
+      if (isFinished(record) && key === prefix + record.runId) found.push(record);
       else storage.removeItem(key);
     }
   } catch (e) {

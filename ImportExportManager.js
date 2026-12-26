@@ -1,7 +1,7 @@
 import {DOM, state} from './interface.js';
 import notificationManager from './NotificationManager.js';
 import {formatDecisions, importSummary, parseDecisions, planImport} from './DecisionText.js';
-import { addImportedDecision, checkCurrentComparison, getDecisionHistory } from './sorter/SongSorterFactory.js';
+import { addImportedDecision, checkCurrentComparison, getDecisionHistory, songSorterFactory } from './sorter/SongSorterFactory.js';
 
 /**
  * Copies the ranking and the preference history to the clipboard
@@ -126,7 +126,8 @@ export class DecisionImporter {
       return;
     }
 
-    const songs = state.currentSongList.songs;
+    // The sort's own songs: a past ranking can hold others than its list does now
+    const songs = songSorterFactory.getOrder();
     const parsedDecisions = parseDecisions(text, songs);
     if (!parsedDecisions.length) {
       notificationManager.showNotification("No valid preferences found.", false, 5000, true);

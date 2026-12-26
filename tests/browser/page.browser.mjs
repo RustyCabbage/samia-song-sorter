@@ -1755,6 +1755,109 @@ for (const [name, viewport, listView] of [['phone, list view', PHONE, true], ['d
   });
 }
 
+test('Undo keeps the view picked mid-sort, list or focus mode', async () => {
+  for (const listView of [true, false]) {
+    const { page, context, errors, songs } = await open(DESKTOP, { listView });
+    await page.click('#startButton');
+    await answer(page, songs, 2);
+    await page.locator('#sortFocusModeToggle').evaluate(el => el.click());
+    await page.click('#undoButton');
+    const text = listView ? /^Comparison #2 / : /^1 of /;
+    await page.waitForFunction(t => new RegExp(t).test(document.getElementById('comparison').textContent), text.source);
+    const rows = await page.locator('.pair-row').count();
+    assert.ok(listView ? rows === 0 : rows > 1, `${rows} rows`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('a past ranking keeps to its own songs when an import names one added since', async () => {
+  const { page, context, errors, songs, listId } = await open(DESKTOP);
+  // As if the last song had been added to the list after the ranking
+  await page.evaluate(([id, order]) => {
+    const log = order.slice(1).map((s, i) => ({ comparison: i + 1, chosen: order[i], rejected: s, elapsedTime: null, type: 'decision' }));
+    localStorage.setItem(`pastRanking:${id}:old`, JSON.stringify({ v: 1, finished: true, savedAt: 1, order, mergeInsertion: true, ranking: order, log, runId: 'old' }));
+  }, [listId, songs.slice(0, -1)]);
+  await page.reload();
+  await page.selectOption('#listSelector', listId);
+  await page.click('.past-ranking');
+  await openHistory(page);
+  await page.locator('.wrong-tick').first().check();
+  await page.locator('.wrong-tick').nth(1).check();
+  await page.click('#redoButton');
+  await page.click('#importDecisionsButton');
+  await page.fill('#importTextarea', `1. ${songs.at(-1)} > ${songs[0]}`);
+  await page.click('#confirmImport');
+  await page.keyboard.press('Escape');
+  await answer(page, songs);
+  await page.click('#restartButton');
+  assert.equal(await page.locator('.past-ranking').count(), 1);
+  await page.click('.past-ranking');
+  assert.equal((await ranking(page)).length, songs.length - 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('two tabs: a results screen leaves the other tab\'s saves alone and keeps its focus', async () => {
+  const { page: first, context, errors, songs, listId } = await sortWithSlip(DESKTOP);
+  const second = await context.newPage();
+  await second.goto(`${url}?list=${listId}`);
+  await second.waitForSelector('#resumeBox:not([hidden])');
+  const focused = songs[2];
+  await first.focus(`.rank-song[data-song="${focused}"]`);
+  // A save for songs the first tab does not know
+  const other = JSON.stringify({ v: 1, savedAt: 5, order: ['x', 'y'], mergeInsertion: true, imports: [], decisions: [['x', 'y']], percent: 5, runId: 'z' });
+  await second.evaluate(([id, raw]) => localStorage.setItem(`savedSort:${id}`, raw), [listId, other]);
+  await first.waitForFunction(() => /^Another tab/.test(document.getElementById('resultsSaveNote').textContent));
+  assert.equal(await second.evaluate(id => localStorage.getItem(`savedSort:${id}`), listId), other);
+  assert.equal(await first.evaluate(() => document.activeElement.dataset.song), focused);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('two tabs: Rank Again during the other tab\'s redo, and no room for its finished ranking', async () => {
+  const { page: first, context, errors, songs, listId, truth } = await sortWithSlip(DESKTOP);
+  await openHistory(first);
+  for (const tick of await first.locator('#decisionHistoryBody .wrong-tick').all()) await tick.check();
+  const second = await context.newPage();
+  await second.goto(`${url}?list=${listId}`);
+  await first.click('#redoButton');
+  await second.click('#startOverButton');
+  await answer(second, songs, 1);
+  await second.waitForFunction(id => localStorage.getItem(`savedSort:${id}`), listId);
+  await answer(first, truth);
+  const pastCount = () => first.evaluate(id => Object.keys(localStorage).filter(k => k.startsWith(`pastRanking:${id}:`)).length, listId);
+  assert.equal(await pastCount(), 1);
+  assert.equal(await first.locator('#pastDate').isVisible(), true);
+  assert.equal((await record(first, listId)).decisions.length, 1, 'the other tab\'s sort was replaced');
+
+  // The second tab finishes; the first ranks the list too, with no room to set that aside
+  await first.click('#restartButton');
+  await first.click('#startOverButton');
+  await answer(first, songs, 1);
+  await answer(second, songs);
+  const kept = await record(first, listId);
+  assert.equal(kept.finished, true);
+  await first.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (String(key).startsWith('pastRanking:')) throw new DOMException('full', 'QuotaExceededError');
+      return setItem.call(this, key, value);
+    };
+  });
+  await answer(first, songs);
+  assert.deepEqual(await record(first, listId), kept);
+  assert.equal(await first.locator('#resultsSaveNote').textContent(), LOST_NOTE);
+  // Rank Again also stops there, with the ranking kept
+  await first.click('#restartButton');
+  assert.equal(await first.evaluate(() => document.activeElement.id), 'resumeButton');
+  await first.click('#startOverButton');
+  assert.equal(await first.locator('#selectionInterface').isVisible(), true);
+  assert.deepEqual(await record(first, listId), kept);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('Undo during a redo takes back only the redo\'s own answers', async () => {
   const { page, context, errors, truth } = await sortWithSlip(PHONE);
   await openHistory(page);

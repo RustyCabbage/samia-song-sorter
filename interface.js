@@ -6,7 +6,7 @@ import {faviconManager} from './FaviconManager.js';
 import {accentTextColor, contrastRatio, meshColors, mutedTextColor, pageColor, tileColor, TILE_TINT} from './MeshColors.js';
 import {
   archiveFinished, canSave, claimSort, clearOwnSort, clearPast, clearSort, isAheadElsewhere, isPastStored, isStored,
-  latestSavedListId, loadPast, loadSort, saveFinished, savePast, saveSort
+  latestSavedListId, loadPast, loadSort, readFinished, saveFinished, savePast, saveSort
 } from './SavedSort.js';
 import {answerChain, answerModels, fewestToDrop, movedSongs} from './sorter/FixMistakes.js';
 
@@ -546,7 +546,7 @@ function leaveSort() {
   state.refocusRow = null;
   DOM.pairList.replaceChildren();
   showListScreen();
-  (DOM.resumeBox.hidden ? DOM.startButton : DOM.resumeButton).focus();
+  focusListScreen();
 }
 
 // Handlers by element id, for the delegated listeners in setupEventListeners
@@ -687,7 +687,7 @@ function onPopState() {
 // What going back to the list would lose, or null
 function unsavedWork() {
   if (!DOM.resultsInterface.hidden) return fix.saved ? null : 'this ranking';
-  if (run.isRedo) return 'these fixes';
+  if (run.isRedo) return fix.saved ? 'these fixes' : 'this ranking';
   if (!songSorterFactory.canUndo() && songSorterFactory.getDecisionHistory().length === 0) return null;
   return savingWorks && saveNow() ? null : 'your answers';
 }
@@ -784,7 +784,7 @@ function undoAnswer() {
   state.refocusRow = null;
   DOM.pairList.replaceChildren();
   run.redrawn = true;
-  songSorterFactory.undoLast(run.view).then(run.done);
+  songSorterFactory.undoLast({...run.view, showAll: state.listView}).then(run.done);
   // No answers left would not save by itself, and the old save must go
   if (!run.isRedo) scheduleSave();
 }
@@ -923,8 +923,8 @@ function checkResultStored() {
     if (record) fix.past = {savedAt: record.savedAt};
     showPastState();
   }
-  fillCompare();
-  renderRanking();
+  // Redrawn only when the compared ranking went, so focus and an open panel stay
+  if (fillCompare()) renderRanking();
   if (fix.past ? isPastStored(storage, fix.listId, saving.runId) : isStored(storage, fix.listId, saving.runId)) {
     showResultsSaveState(true);
     return;
@@ -947,12 +947,20 @@ function saveResult(ranking, replaces = null) {
     log: fix.log.map(logEntry),
     runId: saving.runId
   };
+  if (replaces !== null && !fix.past) {
+    // Another tab set the ranking being fixed aside in the meantime
+    const record = savingWorks ? loadPast(storage, fix.listId).find(r => r.runId === replaces) : null;
+    if (record) fix.past = {savedAt: record.savedAt};
+  }
   // A past ranking can hold other songs than its list does now
   const songs = fix.past ? state.currentSongList.songs : order;
   if (!savingWorks || !ownLists.stillHolds(fix.listId, songs)) return showResultsSaveState(false);
   if (fix.past) return showResultsSaveState(savePast(storage, fix.listId, result, fix.past.savedAt, replaces));
-  // Another tab finished this list too: its ranking becomes a past one
-  if (!isStored(storage, fix.listId, replaces)) archiveFinished(storage, fix.listId);
+  // Another tab finished this list too: its ranking becomes a past one. With
+  // no room for that, it stays and this one is the one not saved.
+  if (!isStored(storage, fix.listId, replaces) && !archiveFinished(storage, fix.listId)) {
+    return showResultsSaveState(false);
+  }
   showResultsSaveState(saveFinished(storage, fix.listId, result));
 }
 
@@ -992,18 +1000,26 @@ function showPastState() {
 // The list's other finished rankings, newest first
 function comparable() {
   if (!savingWorks) return [];
-  const current = loadSort(storage, state.currentSongList);
-  return [...(current?.finished ? [current] : []), ...loadPast(storage, fix.listId)]
+  const current = readFinished(storage, fix.listId);
+  return [...(current ? [current] : []), ...loadPast(storage, fix.listId)]
     .filter(r => r.runId !== saving.runId);
 }
 
+// Returns whether the ranking compared with is gone
 function fillCompare() {
   const others = comparable();
-  if (!others.some(r => r.runId === fix.compare?.runId)) fix.compare = null;
+  const gone = fix.compare !== null && !others.some(r => r.runId === fix.compare.runId);
+  if (gone) fix.compare = null;
   DOM.compareRow.hidden = others.length === 0;
+  const shown = [...DOM.compareSelect.options].slice(1).map(o => o.value);
+  if (shown.join() === others.map(r => r.runId).join()) {
+    DOM.compareSelect.value = fix.compare?.runId ?? '';
+    return gone;
+  }
   DOM.compareSelect.replaceChildren(new Option('None', ''),
     ...others.map(r => new Option(savedTime(r.savedAt), r.runId)));
   DOM.compareSelect.value = fix.compare?.runId ?? '';
+  return gone;
 }
 
 // Where `song`, now in place `place`, is in the compared ranking. "was" for
@@ -1408,6 +1424,12 @@ function resetInterface() {
   state.refocusRow = null;
   DOM.pairList.replaceChildren();
   showListScreen();
+  focusListScreen();
+}
+
+// The control just used is hidden: the keyboard carries on from here
+function focusListScreen() {
+  (DOM.resumeBox.hidden ? DOM.startButton : DOM.resumeButton).focus();
 }
 
 // Back from sorting or results. One of your own lists is picked again, since
