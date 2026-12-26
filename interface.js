@@ -5,7 +5,8 @@ import notificationManager from './NotificationManager.js';
 import {faviconManager} from './FaviconManager.js';
 import {accentTextColor, contrastRatio, meshColors, mutedTextColor, pageColor, tileColor, TILE_TINT} from './MeshColors.js';
 import {
-  canSave, claimSort, clearOwnSort, clearSort, isAheadElsewhere, isStored, latestSavedListId, loadSort, saveFinished, saveSort
+  archiveFinished, canSave, claimSort, clearOwnSort, clearPast, clearSort, isAheadElsewhere, isPastStored, isStored,
+  latestSavedListId, loadPast, loadSort, readFinished, saveFinished, savePast, saveSort
 } from './SavedSort.js';
 import {answerChain, answerModels, fewestToDrop, movedSongs} from './sorter/FixMistakes.js';
 
@@ -28,6 +29,9 @@ const DOM = (() => {
     resumeDetail: "resumeDetail",
     resumeButton: "resumeButton",
     startOverButton: "startOverButton",
+    pastBox: "pastBox",
+    pastList: "pastList",
+    pastMore: "pastMore",
 
     // Sorting interface
     sortingInterface: "sortingInterface",
@@ -39,6 +43,7 @@ const DOM = (() => {
     batchNote: "batchNote",
     pairList: "pairList",
     saveNote: "saveNote",
+    undoButton: "undoButton",
     leaveButton: "leaveButton",
     copyDecisionsButton: "copyDecisionsButton",
     importDecisionsButton: "importDecisionsButton",
@@ -56,6 +61,15 @@ const DOM = (() => {
     resultsSaveNote: "resultsSaveNote",
     resultsCleanPrefsToggle: "resultsCleanPrefsToggle",
     restartButton: "restartButton",
+    pastDate: "pastDate",
+    compareRow: "compareRow",
+    compareSelect: "compareSelect",
+    deletePast: "deletePast",
+    historyCount: "historyCount",
+    historyPager: "historyPager",
+    historyPrevious: "historyPrevious",
+    historyNext: "historyNext",
+    historyRange: "historyRange",
     fixNote: "fixNote",
     moveBanner: "moveBanner",
     moveBannerText: "moveBannerText",
@@ -389,9 +403,17 @@ function refreshList() {
   ownLists.render();
 }
 
-const savedTimeFormat = new Intl.DateTimeFormat(undefined, {
-  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
-});
+const timeParts = {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'};
+const savedTimeFormat = new Intl.DateTimeFormat(undefined, timeParts);
+const savedYearFormat = new Intl.DateTimeFormat(undefined, {year: 'numeric', ...timeParts});
+
+// The year only when it is not this one
+function savedTime(time) {
+  const thisYear = new Date(time).getFullYear() === new Date().getFullYear();
+  return (thisYear ? savedTimeFormat : savedYearFormat).format(time);
+}
+
+const topSongs = (saved) => `Top ${Math.min(3, saved.ranking.length)}: ${saved.ranking.slice(0, 3).join(', ')}`;
 
 // The resume box replaces Start when the chosen list has a saved sort. It
 // offers to resume a sort in progress, or to show a finished ranking again.
@@ -400,6 +422,7 @@ function updateResumeBox() {
   const saved = savingWorks && list ? loadSort(storage, list) : null;
   DOM.resumeBox.hidden = !saved;
   DOM.startButton.hidden = Boolean(saved);
+  renderPast(list);
   if (!saved) return;
 
   const finished = saved.finished === true;
@@ -415,11 +438,9 @@ function updateResumeBox() {
   if (imported > 0) answerText += ` plus ${imported} imported`;
   const name = document.createElement('i');
   name.textContent = list.name;
-  const when = savedTimeFormat.format(new Date(saved.savedAt));
+  const when = savedTime(saved.savedAt);
   if (finished) {
-    const top = saved.ranking.slice(0, 3);
-    DOM.resumeDetail.replaceChildren(name,
-      `: ${answerText}, finished ${when}. Top ${top.length}: ${top.join(', ')}.`);
+    DOM.resumeDetail.replaceChildren(name, `: ${answerText}, finished ${when}. ${topSongs(saved)}.`);
     DOM.startOverButton.textContent = 'Rank Again';
     return;
   }
@@ -428,6 +449,44 @@ function updateResumeBox() {
   DOM.startOverButton.textContent = imported > 0
     ? 'Start Over (Clears All)'
     : `Start Over (Clears ${plural(answers, 'Answer')})`;
+}
+
+// The list's earlier rankings, newest first: the first few, or all of them
+const PAST_SHOWN = 5;
+function renderPast(list, all = false) {
+  const past = savingWorks && list ? loadPast(storage, list.id) : [];
+  DOM.pastBox.hidden = past.length === 0;
+  if (DOM.resumeBox.hidden) DOM.resumeBox.after(DOM.pastBox);
+  else DOM.resumeBox.append(DOM.pastBox);
+  DOM.pastMore.hidden = all || past.length <= PAST_SHOWN;
+  DOM.pastMore.textContent = `Show All ${past.length}`;
+  DOM.pastList.replaceChildren(...(all ? past : past.slice(0, PAST_SHOWN)).map(record => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'past-ranking';
+    button.dataset.run = record.runId;
+    const top = document.createElement('small');
+    top.textContent = topSongs(record);
+    button.append(savedTime(record.savedAt), top);
+    item.append(button);
+    return item;
+  }));
+}
+
+function openPast(e) {
+  const button = e.target.closest('.past-ranking');
+  if (!button) return;
+  const record = loadPast(storage, state.currentSongList.id).find(r => r.runId === button.dataset.run);
+  // Deleted in another tab
+  if (!record) return updateResumeBox();
+  seeRanking(record, true);
+}
+
+function deletePast() {
+  if (!fix.past || !window.confirm(`Delete the ranking from ${savedTime(fix.past.savedAt)}?`)) return;
+  clearPast(storage, fix.listId, saving.runId);
+  resetInterface();
 }
 
 // The save the box shows, or null after showing the box as it is now when the
@@ -448,12 +507,13 @@ function resumeSort() {
 }
 
 // A stored finished sort, back on the results screen as it was
-function seeRanking(saved) {
+function seeRanking(saved, isPast = false) {
   cancelScheduledSave();
   saving.listId = null;
   saving.runId = saved.runId;
   songSorterFactory.restoreSorter(saved.order, saved.mergeInsertion, saved.log.filter(e => !e.dropped));
   fix.listId = state.currentSongList.id;
+  fix.past = isPast ? {savedAt: saved.savedAt} : null;
   fix.log = saved.log.map(logEntry);
   fix.marked.clear();
   fix.moved = new Map();
@@ -462,9 +522,18 @@ function seeRanking(saved) {
   showRanking([...saved.ranking]);
 }
 
+// "Start Over" clears a sort in progress; "Rank Again" moves the finished
+// ranking to the past ones
 function startOver() {
-  if (!boxedSave()) return;
-  if (state.currentSongList) forgetSave(state.currentSongList.id);
+  const saved = boxedSave();
+  if (!saved) return;
+  const listId = state.currentSongList.id;
+  if (!saved.finished) {
+    forgetSave(listId);
+  } else if (!archiveFinished(storage, listId)) {
+    notificationManager.showNotification('No room to keep this ranking. Delete a past one first.', false);
+    return;
+  }
   startSortingProcess();
 }
 
@@ -477,7 +546,7 @@ function leaveSort() {
   state.refocusRow = null;
   DOM.pairList.replaceChildren();
   showListScreen();
-  (DOM.resumeBox.hidden ? DOM.startButton : DOM.resumeButton).focus();
+  focusListScreen();
 }
 
 // Handlers by element id, for the delegated listeners in setupEventListeners
@@ -490,6 +559,7 @@ const eventHandlers = {
     },
     resumeButton: resumeSort,
     startOverButton: startOver,
+    undoButton: undoAnswer,
     leaveButton: leaveSort,
     // Each answers the question it shows; a second click before the next
     // question is drawn does nothing. A keyboard press (detail 0) keeps focus
@@ -504,6 +574,13 @@ const eventHandlers = {
       if (e.detail !== 0) DOM.btnB.blur();
     },
     restartButton: resetInterface,
+    pastMore: () => {
+      renderPast(state.currentSongList, true);
+      DOM.pastList.children[PAST_SHOWN]?.firstElementChild.focus();
+    },
+    deletePast,
+    historyPrevious: () => turnHistoryPage(-1),
+    historyNext: () => turnHistoryPage(1),
     cancelMove: () => {
       const song = fix.moving;
       endMove();
@@ -524,6 +601,10 @@ const eventHandlers = {
       state.currentSongList = selectedListId === NEW_LIST ? null : songListRepo.getList(selectedListId);
       refreshList();
     },
+    compareSelect: (e) => {
+      fix.compare = comparable().find(r => r.runId === e.target.value) ?? null;
+      renderRanking();
+    },
     shuffleToggle: (e) => state.shouldShuffle = e.target.checked,
     mergeTypeToggle: (e) => state.shouldMergeInsert = e.target.checked,
     focusModeToggle: (e) => state.listView = !e.target.checked,
@@ -541,6 +622,7 @@ function setupEventListeners() {
 
   setupHelpHints();
   DOM.pairList.addEventListener('click', answerFromList);
+  DOM.pastList.addEventListener('click', openPast);
   DOM.resultList.addEventListener('click', clickInRanking);
   DOM.resultsInterface.addEventListener('change', tickAnswer);
   DOM.resultsInterface.addEventListener('keydown', e => {
@@ -562,6 +644,52 @@ function showInterface(type) {
   }
 
   updateTitles(type);
+  matchHistory(type);
+}
+
+// The browser's Back button. The sorting and results screens sit on one
+// history entry above the list screen, so Back returns to the list. Leaving
+// them by a button takes that entry off again (`goingBack` until it is off).
+const trail = {url: '', goingBack: false};
+const onAwayEntry = () => window.history.state?.away === true;
+
+function matchHistory(type) {
+  if (trail.goingBack || onAwayEntry() === (type !== 'selection')) return;
+  if (type === 'selection') {
+    trail.goingBack = true;
+    window.history.back();
+    return;
+  }
+  trail.url = window.location.href;
+  try {
+    window.history.pushState({away: true}, '');
+  } catch (e) {
+    // Refused (Safari limits how often): Back then leaves the page, as before
+  }
+}
+
+const shownInterface = () => Object.keys(interfaces).find(name => !DOM[interfaces[name]].hidden);
+
+function onPopState() {
+  const own = trail.goingBack;
+  trail.goingBack = false;
+  // Our own step back, or a Forward press: the entry must fit the screen,
+  // which may have changed since
+  if (own || onAwayEntry() || !DOM.selectionInterface.hidden) return matchHistory(shownInterface());
+  // The address was edited (a pasted list link), not a step back
+  if (window.location.href !== trail.url) return;
+  if (!DOM.importModal.hidden) DOM.closeModal.click();
+  const loss = unsavedWork();
+  if (loss && !window.confirm(`Leave and lose ${loss}?`)) return matchHistory(shownInterface());
+  resetInterface();
+}
+
+// What going back to the list would lose, or null
+function unsavedWork() {
+  if (!DOM.resultsInterface.hidden) return fix.saved ? null : 'this ranking';
+  if (run.isRedo) return fix.saved ? 'these fixes' : 'this ranking';
+  if (!songSorterFactory.canUndo() && songSorterFactory.getDecisionHistory().length === 0) return null;
+  return savingWorks && saveNow() ? null : 'your answers';
 }
 
 // List view: every question that doesn't wait on another answer, up to this many
@@ -609,7 +737,9 @@ function renderOpenQuestions(shown, openCount) {
   rows.forEach((row, i) => {
     if (DOM.pairList.children[i] !== row) DOM.pairList.insertBefore(row, DOM.pairList.children[i] ?? null);
   });
-  if (before.length > 0) fresh.forEach(markFresh);
+  if (run.redrawn) rows.forEach(markFresh);
+  else if (before.length > 0) fresh.forEach(markFresh);
+  run.redrawn = false;
 
   if (state.refocusRow !== null) {
     const open = [...DOM.pairList.children].filter(row => !row.classList.contains('answered'));
@@ -627,6 +757,36 @@ function renderOpenQuestions(shown, openCount) {
     if (waiting > 0) note += ` ${waiting} more waiting.`;
   }
   DOM.batchNote.textContent = note;
+}
+
+// The sort or redo on screen: how to draw it and what follows its last
+// answer. `redrawn`: an undo cleared the rows, so the new ones may land
+// where the pointer is.
+const run = {view: null, done: null, isRedo: false, redrawn: false};
+
+function follow(sorting, view, done, isRedo = false) {
+  Object.assign(run, {view, done, isRedo, redrawn: false});
+  DOM.undoButton.disabled = !songSorterFactory.canUndo();
+  sorting.then(done);
+}
+
+function drawQuestions(shown, openCount) {
+  renderOpenQuestions(shown, openCount);
+  const canUndo = songSorterFactory.canUndo();
+  // A disabled button drops the focus: hand it to the first question
+  const refocus = !canUndo && document.activeElement === DOM.undoButton;
+  DOM.undoButton.disabled = !canUndo;
+  if (refocus) (state.listView ? DOM.pairList.querySelector('.pair-button') : DOM.btnA)?.focus();
+}
+
+function undoAnswer() {
+  if (!songSorterFactory.canUndo()) return;
+  state.refocusRow = null;
+  DOM.pairList.replaceChildren();
+  run.redrawn = true;
+  songSorterFactory.undoLast({...run.view, showAll: state.listView}).then(run.done);
+  // No answers left would not save by itself, and the old save must go
+  if (!run.isRedo) scheduleSave();
 }
 
 // The row ignores taps for FRESH_ROW_MS; a row that moves again starts its wait again
@@ -694,12 +854,12 @@ function startSortingProcess(saved = null) {
   document.getElementById("progressBar").value = 0;
   showQuestionView(false);
   const view = {
-    showAll: state.listView, maxShown: LIST_VIEW_MAX, onQueueChange: renderOpenQuestions, onSaveNeeded: scheduleSave
+    showAll: state.listView, maxShown: LIST_VIEW_MAX, onQueueChange: drawQuestions, onSaveNeeded: scheduleSave
   };
   const sorting = saved
     ? songSorterFactory.resumeSorting(saved, view)
     : songSorterFactory.startSorting(state.currentSongList.songs, state.shouldShuffle, state.shouldMergeInsert, view);
-  sorting.then(ranking => {
+  follow(sorting, view, ranking => {
     // Finished: the stored sort in progress gives way to the ranking
     cancelScheduledSave();
     saving.listId = null;
@@ -712,6 +872,11 @@ function startSortingProcess(saved = null) {
 // only the kept ones.
 const fix = {
   listId: null,
+  // Set for a past ranking: {savedAt}, when it was finished
+  past: null,
+  // The other ranking this one is compared with (a stored record), or null
+  compare: null,
+  historyPage: 0,
   // Whether the ranking on screen is stored
   saved: false,
   log: [],
@@ -751,28 +916,58 @@ function showResultsSaveState(works) {
 
 // Another tab may have ranked this list again since
 function checkResultStored() {
-  if (!fix.saved || isStored(storage, fix.listId, saving.runId)) return;
+  if (!savingWorks) return;
+  if (!fix.past && isPastStored(storage, fix.listId, saving.runId)) {
+    // Another tab ranked the list again, so this is a past ranking now
+    const record = loadPast(storage, fix.listId).find(r => r.runId === saving.runId);
+    if (record) fix.past = {savedAt: record.savedAt};
+    showPastState();
+  }
+  // Redrawn only when the compared ranking went, so focus and an open panel stay
+  if (fillCompare()) renderRanking();
+  if (fix.past ? isPastStored(storage, fix.listId, saving.runId) : isStored(storage, fix.listId, saving.runId)) {
+    showResultsSaveState(true);
+    return;
+  }
+  if (!fix.saved) return;
   fix.saved = false;
   DOM.resultsSaveNote.textContent = 'Another tab cleared or replaced this ranking. Refreshing loses it.';
 }
 
-// Store the finished ranking and say whether that worked
-function saveResult(ranking) {
+// Store the finished ranking and say whether that worked. `replaces` is the
+// run whose ranking a redo fixed.
+function saveResult(ranking, replaces = null) {
   // A resume that could not claim an old save can be without an id
   saving.runId ??= newRunId();
   const order = songSorterFactory.getOrder();
-  showResultsSaveState(savingWorks && ownLists.stillHolds(fix.listId, order) && saveFinished(storage, fix.listId, {
+  const result = {
     order,
     mergeInsertion: songSorterFactory.isMergeInsertion(),
     ranking,
     log: fix.log.map(logEntry),
     runId: saving.runId
-  }));
+  };
+  if (replaces !== null && !fix.past) {
+    // Another tab set the ranking being fixed aside in the meantime
+    const record = savingWorks ? loadPast(storage, fix.listId).find(r => r.runId === replaces) : null;
+    if (record) fix.past = {savedAt: record.savedAt};
+  }
+  // A past ranking can hold other songs than its list does now
+  const songs = fix.past ? state.currentSongList.songs : order;
+  if (!savingWorks || !ownLists.stillHolds(fix.listId, songs)) return showResultsSaveState(false);
+  if (fix.past) return showResultsSaveState(savePast(storage, fix.listId, result, fix.past.savedAt, replaces));
+  // Another tab finished this list too: its ranking becomes a past one. With
+  // no room for that, it stays and this one is the one not saved.
+  if (!isStored(storage, fix.listId, replaces) && !archiveFinished(storage, fix.listId)) {
+    return showResultsSaveState(false);
+  }
+  showResultsSaveState(saveFinished(storage, fix.listId, result));
 }
 
 // A finished first sort: start a fresh log from its answers
 function showResult(listId, ranking) {
   fix.listId = listId;
+  fix.past = null;
   fix.log = songSorterFactory.getDecisionHistory().filter(d => d.type !== 'infer').map(answerFrom);
   fix.marked.clear();
   fix.moved = new Map();
@@ -785,10 +980,67 @@ function showRanking(ranking) {
   fix.ranking = ranking;
   fix.moving = null;
   fix.target = null;
+  fix.compare = null;
+  showPastState();
+  fillCompare();
   renderRanking();
+  // Open on the answers a redo added
+  fix.historyPage = Math.floor(Math.max(0, fix.log.findIndex(e => e.isNew)) / HISTORY_PAGE);
   renderHistory();
   updateRedoBar();
   showInterface("results");
+}
+
+function showPastState() {
+  DOM.pastDate.hidden = !fix.past;
+  if (fix.past) DOM.pastDate.textContent = `Finished ${savedTime(fix.past.savedAt)}`;
+  DOM.deletePast.hidden = !fix.past;
+}
+
+// The list's other finished rankings, newest first
+function comparable() {
+  if (!savingWorks) return [];
+  const current = readFinished(storage, fix.listId);
+  return [...(current ? [current] : []), ...loadPast(storage, fix.listId)]
+    .filter(r => r.runId !== saving.runId);
+}
+
+// Returns whether the ranking compared with is gone
+function fillCompare() {
+  const others = comparable();
+  const gone = fix.compare !== null && !others.some(r => r.runId === fix.compare.runId);
+  if (gone) fix.compare = null;
+  DOM.compareRow.hidden = others.length === 0;
+  const shown = [...DOM.compareSelect.options].slice(1).map(o => o.value);
+  if (shown.join() === others.map(r => r.runId).join()) {
+    DOM.compareSelect.value = fix.compare?.runId ?? '';
+    return gone;
+  }
+  DOM.compareSelect.replaceChildren(new Option('None', ''),
+    ...others.map(r => new Option(savedTime(r.savedAt), r.runId)));
+  DOM.compareSelect.value = fix.compare?.runId ?? '';
+  return gone;
+}
+
+// Where `song`, now in place `place`, is in the compared ranking. "was" for
+// an earlier ranking, "later" when a past one is compared with a newer one.
+function compareTag(song, place) {
+  const other = fix.compare.ranking.indexOf(song) + 1;
+  const tag = document.createElement('span');
+  tag.className = 'compared';
+  if (other === 0) {
+    tag.textContent = 'not in it';
+  } else if (other === place) {
+    tag.textContent = 'same';
+  } else {
+    const newer = fix.past !== null && fix.compare.savedAt > fix.past.savedAt;
+    const up = newer ? other < place : place < other;
+    const arrow = document.createElement('span');
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = up ? '\u25B2 ' : '\u25BC ';
+    tag.append(arrow, `${newer ? 'later' : 'was'} ${other}`);
+  }
+  return tag;
 }
 
 const capitalize = (text) => text[0].toUpperCase() + text.slice(1);
@@ -812,7 +1064,9 @@ function renderRanking() {
     name.className = 'name';
     name.textContent = song;
     button.append(name);
-    if (fix.moved.has(song)) {
+    if (fix.compare) {
+      button.append(compareTag(song, i + 1));
+    } else if (fix.moved.has(song)) {
       const places = fix.moved.get(song);
       const tag = document.createElement('span');
       tag.className = 'move';
@@ -1021,8 +1275,26 @@ function updateWhyPanel() {
   estimateChoice(fix.target, fix.moving, panel.querySelector('.pick-cost'));
 }
 
+const HISTORY_PAGE = 50;
+
+function turnHistoryPage(by) {
+  fix.historyPage += by;
+  renderHistory();
+  // At either end the button pressed is disabled and drops the focus
+  if (DOM.historyPrevious.disabled) DOM.historyNext.focus();
+  else if (DOM.historyNext.disabled) DOM.historyPrevious.focus();
+}
+
 function renderHistory() {
-  const rows = fix.log.map((entry, index) => {
+  const from = fix.historyPage * HISTORY_PAGE;
+  const to = Math.min(from + HISTORY_PAGE, fix.log.length);
+  DOM.historyCount.textContent = plural(fix.log.length, 'answer');
+  DOM.historyPager.hidden = fix.log.length <= HISTORY_PAGE;
+  DOM.historyRange.textContent = `${from + 1} to ${to} of ${fix.log.length}`;
+  DOM.historyPrevious.disabled = from === 0;
+  DOM.historyNext.disabled = to === fix.log.length;
+  const rows = fix.log.slice(from, to).map((entry, i) => {
+    const index = from + i;
     const row = document.createElement('tr');
     if (entry.dropped) row.classList.add('dropped');
     if (entry.isNew) row.classList.add('new');
@@ -1126,9 +1398,10 @@ function redo(drop, added = null) {
   DOM.saveNote.textContent = fix.saved
     ? 'Fixes are saved when you finish.'
     : "Fixes aren't saved. Finish before closing the tab.";
-  const view = {showAll: state.listView, maxShown: LIST_VIEW_MAX, onQueueChange: renderOpenQuestions};
-  songSorterFactory.redoSorting(kept, numberFrom, view).then(ranking => {
+  const view = {showAll: state.listView, maxShown: LIST_VIEW_MAX, onQueueChange: drawQuestions};
+  follow(songSorterFactory.redoSorting(kept, numberFrom, view), view, ranking => {
     // A ranking of its own, apart from the one another tab may be showing
+    const replaces = saving.runId;
     saving.runId = newRunId();
     const keys = new Set(kept.map(k => `${k.comparison}\u0000${k.chosen}\u0000${k.rejected}`));
     const fresh = songSorterFactory.getDecisionHistory()
@@ -1139,10 +1412,10 @@ function redo(drop, added = null) {
     DOM.fixNote.textContent = `Fixed: ${plural(droppedCount, 'answer')} dropped, ${plural(newCount, 'new answer')}. ` +
       (fix.moved.size === 0 ? 'No songs moved.' : `${plural(fix.moved.size, 'song')} moved.`);
     DOM.fixNote.hidden = false;
-    saveResult(ranking);
+    saveResult(ranking, replaces);
     showRanking(ranking);
     DOM.fixNote.scrollIntoView?.({block: 'nearest'});
-  });
+  }, true);
 }
 
 function resetInterface() {
@@ -1151,6 +1424,12 @@ function resetInterface() {
   state.refocusRow = null;
   DOM.pairList.replaceChildren();
   showListScreen();
+  focusListScreen();
+}
+
+// The control just used is hidden: the keyboard carries on from here
+function focusListScreen() {
+  (DOM.resumeBox.hidden ? DOM.startButton : DOM.resumeButton).focus();
 }
 
 // Back from sorting or results. One of your own lists is picked again, since
@@ -1234,6 +1513,7 @@ function initializeApp() {
     else if (!DOM.resultsInterface.hidden) checkResultStored();
     else if (saving.listId !== null) saveNow();
   });
+  window.addEventListener('popstate', onPopState);
   // A list link pasted into this tab changes only the address after "#"
   window.addEventListener('hashchange', () => {
     if (DOM.selectionInterface.hidden) return;

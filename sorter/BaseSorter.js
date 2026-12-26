@@ -25,6 +25,9 @@ export default class BaseSorter {
       comparisons: {completed: 0, worstCase: 0, bestCase: 0},
       decisionHistory: [],
       compareQueue: [],
+      // The person's own answers, [chosen, rejected], in the order given. The
+      // history can differ: a resume gives answers again in question order
+      answers: [],
       nextQuestionId: 0,
       lastDecisionTimestamp: null,
       inferCount: 0
@@ -46,6 +49,10 @@ export default class BaseSorter {
     this.redoFrom = null;
     this.redoAnswers = 0;
     this.importedDuringRedo = false;
+    // The answers a redo started from, for an undo part-way through it
+    this.redoKept = [];
+    // pairKey of the answer just undone: its question is shown first
+    this.firstKey = null;
 
     // Id of the question on the two big buttons (one-question mode)
     this.shownId = null;
@@ -87,6 +94,8 @@ export default class BaseSorter {
       this.resuming = true;
       for (const [chosen, rejected] of saved.imports) this.pushImport({chosen, rejected});
       for (const [chosen, rejected] of saved.decisions) this.replay.set(pairKey(chosen, rejected), chosen);
+      this.sortState.answers = [...saved.decisions];
+      if (saved.first) this.firstKey = pairKey(...saved.first);
       this.sortState.lastAnswerAt = saved.savedAt;
     } else if (shuffle) {
       songsToSort = shuffleArray(songsToSort);
@@ -104,13 +113,24 @@ export default class BaseSorter {
    * are the answers still trusted, given back as they were (number, type),
    * so only what they no longer settle is asked. New answers are numbered
    * after `redo.numberFrom`. The song order is the one the first sort used.
+   * An undo also passes `redo.imports` and `redo.answers`, the imports and
+   * the answers this redo already has, and `redo.first`, the undone one.
    */
   async startRedo(redo) {
     this.resetState();
     const order = [...redo.order];
     this.keepAnswers(order, redo.kept);
+    this.redoKept = redo.kept;
     this.redoFrom = redo.numberFrom;
     this.redoAnswers = 0;
+    if (redo.answers) {
+      this.resuming = true;
+      for (const [chosen, rejected] of redo.imports) this.pushImport({chosen, rejected});
+      this.importedDuringRedo = redo.imports.length > 0;
+      for (const [chosen, rejected] of redo.answers) this.replay.set(pairKey(chosen, rejected), chosen);
+      this.sortState.answers = [...redo.answers];
+      if (redo.first) this.firstKey = pairKey(...redo.first);
+    }
 
     this.sortState.comparisons.worstCase = this.calculateWorstCase(order.length);
     this.sortState.comparisons.bestCase = this.calculateBestCase(order.length);
@@ -192,9 +212,13 @@ export default class BaseSorter {
     // A detached sorter's questions are never shown or answered
     if (this.detached) return new Promise(() => {});
     return new Promise(resolve => {
-      this.sortState.compareQueue.push({
-        id: ++this.sortState.nextQuestionId, songA: songA, songB: songB, resolve: resolve
-      });
+      const question = {id: ++this.sortState.nextQuestionId, songA: songA, songB: songB, resolve: resolve};
+      if (this.firstKey !== null && pairKey(songA, songB) === this.firstKey) {
+        this.firstKey = null;
+        this.sortState.compareQueue.unshift(question);
+      } else {
+        this.sortState.compareQueue.push(question);
+      }
       this.scheduleShow();
     });
   }
@@ -247,6 +271,8 @@ export default class BaseSorter {
     // The person's first answer ends a resume's catching up
     this.resuming = false;
     this.sortState.lastAnswerAt = Date.now();
+    const {songA, songB} = comparison;
+    this.sortState.answers.push(selectedLeft ? [songA, songB] : [songB, songA]);
     comparison.resolve({selectedLeft: selectedLeft, type: 'decision'});
     this.scheduleShow();
   }
@@ -417,6 +443,9 @@ export default class BaseSorter {
     this.redoFrom = null;
     this.redoAnswers = 0;
     this.importedDuringRedo = false;
+    this.redoKept = [];
+    this.firstKey = null;
+    this.sortState.answers = [];
     this.replay.clear();
     this.sortState.decisionHistory = [];
     this.sortState.compareQueue = [];
@@ -452,6 +481,15 @@ export default class BaseSorter {
   }
 
   /**
+   * The person's answers that are in the history, in the order given
+   */
+  getAnswers() {
+    const recorded = new Set(this.sortState.decisionHistory
+      .filter(d => d.type === 'decision').map(d => pairKey(d.chosen, d.rejected)));
+    return this.sortState.answers.filter(([chosen, rejected]) => recorded.has(pairKey(chosen, rejected)));
+  }
+
+  /**
    * What a later visit needs to carry on: the song order, the imported
    * decisions and the person's own answers. Answers worked out from those
    * are left out, since the sort works them out again.
@@ -462,7 +500,7 @@ export default class BaseSorter {
     return {
       order: [...this.sortState.order],
       imports: history.filter(d => d.comparison === 'X').map(d => [d.chosen, d.rejected]),
-      decisions: history.filter(d => d.type === 'decision').map(d => [d.chosen, d.rejected]),
+      decisions: this.getAnswers(),
       // When the person last answered or imported, not when this was saved
       lastAnswerAt: this.sortState.lastAnswerAt ?? Date.now(),
       percent: bestCase > 0 ? Math.min(99, Math.floor(completed / bestCase * 100)) : 0

@@ -106,6 +106,12 @@
     <button id="resumeButton" class="button action-button scale-hover">Resume</button>
     <button type="button" id="startOverButton" class="copy-text start-over">Start Over</button>
   </div>
+  <!-- interface.js puts this inside the box above when that shows -->
+  <div id="pastBox" class="resume-box past-box" hidden>
+    <h2 class="resume-title">Past Rankings</h2>
+    <ul id="pastList" class="past-list"></ul>
+    <button type="button" id="pastMore" class="copy-text start-over" hidden>Show All</button>
+  </div>
   <div id="ownActions" class="own-links" hidden>
     <button type="button" id="ownCopy" class="copy-text">Copy Link to This List</button>
     <button type="button" id="ownEdit" class="copy-text">Edit</button>
@@ -171,6 +177,7 @@
   </div>
   <p id="saveNote" class="save-note">Refreshing loses progress.</p>
   <div class="sorting-actions">
+    <button type="button" id="undoButton" class="leave-button undo-button" disabled>Undo</button>
     <button type="button" id="leaveButton" class="leave-button" hidden>Finish Later</button>
     <button type="button" id="copyDecisionsButton" class="copy-text">Copy Preferences</button>
     <button type="button" id="importDecisionsButton" class="copy-text">Import Preferences</button>
@@ -210,6 +217,13 @@
 <section id="resultsInterface" aria-live="polite" hidden>
   <div class="results-container">
     <h2 id="resultTitle">Your <i class="list-name"></i> Ranking</h2>
+    <p id="pastDate" class="fix-note" hidden></p>
+    <div id="compareRow" class="compare-row" hidden>
+      <label for="compareSelect">Compare with</label>
+      <select id="compareSelect" class="button song-list-select compare-select">
+        <!-- Filled by interface.js -->
+      </select>
+    </div>
     <p id="fixNote" class="fix-note" hidden></p>
     <div id="moveBanner" class="fix-banner" hidden>
       <span id="moveBannerText"></span>
@@ -220,10 +234,13 @@
     </ol>
     <p class="fix-hint">Wrong spot? Tap a song, then the song it goes above.</p>
     <button type="button" id="copyButton" class="copy-text">Copy Ranking</button>
+    <button type="button" id="deletePast" class="copy-text" hidden>Delete This Ranking</button>
     <p id="resultsSaveNote" class="save-note"></p>
   </div>
+  <button id="restartButton" class="button action-button scale-hover">Rank Another List</button>
   <div class="history-container">
-    <h2>Preference History</h2>
+    <details id="historyFold" class="history-fold">
+    <summary><h2>Preference History</h2> <span id="historyCount" class="history-count"></span></summary>
     <p class="fix-hint">Tick wrong answers. Only affected songs are asked again.</p>
     <div class="decision-table">
       <table aria-label="Preference history">
@@ -240,11 +257,17 @@
         </tbody>
       </table>
     </div>
+    <div id="historyPager" class="history-pager" hidden>
+      <button type="button" id="historyPrevious" class="copy-text">Previous</button>
+      <span id="historyRange" aria-live="polite"></span>
+      <button type="button" id="historyNext" class="copy-text">Next</button>
+    </div>
+    <button type="button" id="copyHistoryButton" class="copy-text">Copy History</button>
+    </details>
     <div id="redoBar" class="redo-bar" hidden>
       <span class="redo-text"><b id="redoCount"></b><small id="redoCost"></small></span>
       <button type="button" id="redoButton" class="redo-button">Redo</button>
     </div>
-    <button type="button" id="copyHistoryButton" class="copy-text">Copy History</button>
   </div>
   <div class="slider-container">
     <div class="toggle-row">
@@ -259,7 +282,6 @@
       <p id="resultsCleanPrefsHelp" class="help-text" hidden><span>Skips preferences the others imply.</span> <span>Example: with A>B and B>C, A>C is skipped.</span></p>
     </div>
   </div>
-  <button id="restartButton" class="button action-button scale-hover">Rank Another List</button>
 </section>
 
 <!-- Notification Banner -->

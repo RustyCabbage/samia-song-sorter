@@ -3,6 +3,8 @@
 // tab. Each function takes the storage object so tests can pass their own.
 
 const PREFIX = 'savedSort:';
+// Finished rankings set aside by a later sort of the list, one key each
+const PAST = 'pastRanking:';
 const VERSION = 1;
 
 // The save as stored, or null when there is none or it cannot be read
@@ -66,6 +68,105 @@ export function clearSort(storage, listId) {
   } catch (e) {
     // Storage blocked: nothing was saved either
   }
+}
+
+// A finished record that holds together, whatever songs its list has now
+const isFinished = (record) => record?.finished === true && Array.isArray(record.order) &&
+  fitsList(record, record.order);
+
+/**
+ * The list's stored finished ranking, or null. Unlike loadSort it removes
+ * nothing, so a tab showing an older version of a list can use it.
+ */
+export function readFinished(storage, listId) {
+  const record = readRecord(storage, listId);
+  return isFinished(record) ? record : null;
+}
+
+const pastKey = (listId, runId) => `${PAST}${listId}:${runId}`;
+
+/**
+ * Move the list's finished ranking to its past rankings, so a new sort can
+ * take its place. Returns false, with nothing changed, when the browser
+ * refuses.
+ */
+export function archiveFinished(storage, listId) {
+  const record = readRecord(storage, listId);
+  if (record?.finished !== true) return true;
+  // Removed first: with storage nearly full there is no room for both
+  const raw = storage.getItem(PREFIX + listId);
+  try {
+    storage.removeItem(PREFIX + listId);
+    storage.setItem(pastKey(listId, record.runId), raw);
+    return true;
+  } catch (e) {
+    storage.setItem(PREFIX + listId, raw);
+    return false;
+  }
+}
+
+/**
+ * The list's past rankings, newest first. Each is checked against its own
+ * song order, not the list, so they outlast songs added to the list later.
+ * One that cannot be read is removed.
+ */
+export function loadPast(storage, listId) {
+  const prefix = pastKey(listId, '');
+  const found = [];
+  try {
+    const keys = Array.from({length: storage.length}, (_, i) => storage.key(i)).filter(k => k.startsWith(prefix));
+    for (const key of keys) {
+      let record = null;
+      try {
+        record = JSON.parse(storage.getItem(key));
+      } catch (e) {
+        // Unreadable: removed below
+      }
+      if (isFinished(record) && key === prefix + record.runId) found.push(record);
+      else storage.removeItem(key);
+    }
+  } catch (e) {
+    return [];
+  }
+  return found.sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/**
+ * Store a past ranking after a redo, in place of run `replaces`. `savedAt` is
+ * the time the ranking was first finished, so it keeps its place.
+ */
+export function savePast(storage, listId, result, savedAt, replaces) {
+  try {
+    storage.setItem(pastKey(listId, result.runId), JSON.stringify({v: VERSION, finished: true, savedAt, ...result}));
+  } catch (e) {
+    return false;
+  }
+  clearPast(storage, listId, replaces);
+  return true;
+}
+
+export function isPastStored(storage, listId, runId) {
+  try {
+    return storage.getItem(pastKey(listId, runId)) !== null;
+  } catch (e) {
+    return false;
+  }
+}
+
+export function clearPast(storage, listId, runId) {
+  try {
+    storage.removeItem(pastKey(listId, runId));
+  } catch (e) {
+    // Storage blocked: nothing was saved either
+  }
+}
+
+/**
+ * Remove the list's save and every past ranking, when the list is deleted
+ */
+export function clearList(storage, listId) {
+  clearSort(storage, listId);
+  for (const {runId} of loadPast(storage, listId)) clearPast(storage, listId, runId);
 }
 
 /**

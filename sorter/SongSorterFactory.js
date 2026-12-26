@@ -20,16 +20,21 @@ export class SongSorterFactory {
     return this.currentSorter;
   }
 
-  /**
-   * `view.showAll` shows every open question (up to `view.maxShown`) at once;
-   * `view.onQueueChange(shown, openCount)` is called whenever they change.
-   */
-  async startSorting(songs, shuffle = false, useMergeInsertion = false, view = {}, saved = null) {
+  createShownSorter(useMergeInsertion, view) {
     const sorter = this.createSorter(useMergeInsertion);
     sorter.showAll = Boolean(view.showAll);
     if (view.maxShown) sorter.maxShown = view.maxShown;
     sorter.onQueueChange = view.onQueueChange ?? null;
     sorter.onSaveNeeded = view.onSaveNeeded ?? null;
+    return sorter;
+  }
+
+  /**
+   * `view.showAll` shows every open question (up to `view.maxShown`) at once;
+   * `view.onQueueChange(shown, openCount)` is called whenever they change.
+   */
+  async startSorting(songs, shuffle = false, useMergeInsertion = false, view = {}, saved = null) {
+    const sorter = this.createShownSorter(useMergeInsertion, view);
     return await sorter.startSorting(songs, shuffle, saved);
   }
 
@@ -56,11 +61,34 @@ export class SongSorterFactory {
   async redoSorting(kept, numberFrom, view = {}) {
     const previous = this.currentSorter;
     const order = previous.sortState.order;
-    const sorter = this.createSorter(previous instanceof MergeInsertionSorter);
-    sorter.showAll = Boolean(view.showAll);
-    if (view.maxShown) sorter.maxShown = view.maxShown;
-    sorter.onQueueChange = view.onQueueChange ?? null;
+    const sorter = this.createShownSorter(previous instanceof MergeInsertionSorter, view);
     return await sorter.startRedo({order, kept, numberFrom});
+  }
+
+  canUndo() {
+    const sorter = this.currentSorter;
+    return Boolean(sorter) && !sorter.detached && sorter.sortState.answers.length > 0;
+  }
+
+  /**
+   * Take back the person's last answer in the running sort or redo: the sort
+   * starts again without it and is given every other answer and import, then
+   * asks that question first. Resolves with the ranking, as startSorting does.
+   */
+  async undoLast(view = {}) {
+    const previous = this.currentSorter;
+    const answers = previous.getAnswers();
+    const first = answers.pop() ?? null;
+    const snapshot = previous.getSnapshot();
+    const sorter = this.createShownSorter(previous instanceof MergeInsertionSorter, view);
+    if (previous.redoFrom === null) {
+      return await sorter.startSorting(snapshot.order, false, {...snapshot, decisions: answers, savedAt: snapshot.lastAnswerAt, first});
+    }
+    return await sorter.startRedo({
+      order: snapshot.order, kept: previous.redoKept, numberFrom: previous.redoFrom, answers, first,
+      // The first imports in the history are the kept ones
+      imports: snapshot.imports.slice(previous.redoKept.filter(d => d.type === 'import').length)
+    });
   }
 
   /**
