@@ -8,6 +8,6 @@ Nothing.
 
 ## Ideas from the README todo list
 
-In `todo.md`: elapsed-time column in the Preference History, animating inferred decisions, undo, skip, restart mid-sort with a seeded shuffle.
+In `todo.md`: elapsed-time column in the Preference History, animating inferred decisions, skip, restart mid-sort with a seeded shuffle.
 
 Adding lists from Spotify links is done (`npm run add`).

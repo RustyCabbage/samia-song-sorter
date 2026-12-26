@@ -6,7 +6,7 @@ import {
   loadOwnLists, parsePaste, saveOwnList, MAX_SONGS, STORE_KEY
 } from './OwnLists.js';
 import {LinkError, songsFromLink, SPOTIFY_RELAY} from './LinkImport.js';
-import {clearSort, loadSort} from './SavedSort.js';
+import {clearList, clearSort, loadSort} from './SavedSort.js';
 import notificationManager from './NotificationManager.js';
 
 export const OWN_ARTIST = 'Your Own List';
@@ -94,6 +94,7 @@ export function createOwnListScreen({storage, current, pick, refresh}) {
       if (editing) {
         $('startButton').hidden = true;
         $('resumeBox').hidden = true;
+        $('pastBox').hidden = true;
       }
     }
     if (!editing && !current()) $('startButton').hidden = false;
@@ -191,9 +192,9 @@ export function createOwnListScreen({storage, current, pick, refresh}) {
 
   function remove() {
     const list = current();
-    if (!window.confirm(`Delete "${list.name}" and its ranking?`)) return;
+    if (!window.confirm(`Delete "${list.name}" and its rankings?`)) return;
     deleteOwnList(storage, list.id);
-    clearSort(storage, list.id);
+    clearList(storage, list.id);
     unsaved.delete(list.id);
     songListRepo.removeList(list.id);
     pick(all().at(-1)?.id ?? NEW_LIST);

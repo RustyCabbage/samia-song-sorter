@@ -1,6 +1,6 @@
 # How it works
 
-As of 2026-12-22.
+As of 2026-12-26.
 
 ## Shape
 
@@ -26,7 +26,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | `scripts/add-git.mjs` | Commit, list unpushed commits, push to main and check the live site, for the add page |
 | `scripts/cover-theme.mjs`, `scripts/jpeg-thumb.mjs` | Turn a cover JPEG into a theme (see Themes), with the repo's own JPEG reader instead of an image dependency |
 | `ImportExportManager.js` | Copy and import controls and the import dialog |
-| `SavedSort.js` | Keeps one sort per list, in progress or finished, in `localStorage` (see Saved sorts) |
+| `SavedSort.js` | Keeps one sort per list, in progress or finished, and its past rankings in `localStorage` (see Saved sorts) |
 | `OwnListScreen.js`, `OwnLists.js`, `LinkImport.js`, `SongText.js` | Lists a visitor pastes in (see Your own lists) |
 | `relay/spotify-relay.js` | Cloudflare Worker that reads Spotify tracklists for the page (`docs/spotify-relay.md`); not served by the site's code |
 | `DecisionText.js` | Reads and writes decisions as text (`1. Song A > Song B`) and picks which imported decisions to add |
@@ -56,7 +56,7 @@ The local add page (`add-list.bat`), editing lists, where a list shows, and Comm
 
 - `parsePaste` (`OwnLists.js`) trims track numbers and play times as `npm run add` does (`SongText.js`), leaves out repeats ignoring case, turns ` > ` into ` / `, drops control characters and stops at 500 songs.
 - Lists are kept in `localStorage` under `ownLists` with ids `own:<random>`, and join `songListRepo` under the artist "Your Own List", so sorting, saved sorts and results work as for any list. They use the default theme. When storage refuses, the list lasts until the page closes and the page says so.
-- Edit keeps the ranking when only the name or song order changes; other song changes clear it. Delete asks first.
+- Edit keeps the ranking when only the name or song order changes; other song changes clear it, but not the past rankings. Delete asks first and removes those too.
 - "Copy Link to This List" puts the name and songs after `#list=` in the address (base64url JSON), which browsers send to no server. Opening it adds the list, or picks the same one already kept, and removes the part after `#`.
 - "Get Songs" (`LinkImport.js`) fills the form from a link. Apple Music albums come from `itunes.apple.com/lookup`; Apple playlists cannot be read. Deezer albums and playlists come from `api.deezer.com` as JSONP, since it sends no CORS header, so a script from Deezer runs in the page for that request. Spotify goes through the relay at `SPOTIFY_RELAY`; with that empty, the page says Spotify links are not set up.
 - Tests: `tests/own-lists.test.mjs`, `tests/link-import.test.mjs` (the relay included) and the browser test, which stands in for the music services.
@@ -85,12 +85,27 @@ Every theme comes from a Spotify image. `npm run add` fetches the embed page's i
 - Every question not waiting on another answer is open at once. Merge sort runs all merges together, each passing songs on as it places them, so the next round can start early. Ford-Johnson asks each pairing, deeper rounds included, as soon as both songs are known; its insertions stay one at a time, since each answer picks the next question. The questions asked do not depend on answer order (`tests/open-questions.test.mjs`).
 - The list view (default) shows up to 10 open questions as rows and how many wait. The next waiting question takes an answered row's place, so rows under the pointer do not move; others join the bottom. A row new in its place, or moved up because nothing filled a gap, is faded and ignores taps for 0.4 s after its last move (`FRESH_ROW_MS`, class `fresh`), so a second tap cannot answer an unread question. Keyboard answers are not held back. Focus mode (a switch, off by default) shows the oldest open question as two big buttons. In code the list view is `state.listView`, the opposite of the switch (`focusModeToggle`). The sorting screen has its own Focus mode and Sans-serif switches (`sortFocusModeToggle`, `sortSansFontToggle`), kept in step with the first screen's. Switching focus mode mid-sort calls `SongSorterFactory.setShowAll`, which redraws the open questions the new way; queue, answers and progress stay as they were. Rows drawn by the switch all get the `fresh` wait, since they land where the pointer may be. Open questions live in `compareQueue` with an id. `handleOption(selectedLeft, id)` answers one; an import answers every open question it settles. Big buttons and rows answer the id of the question shown (`answerShown`), so a second click before the next is drawn does nothing.
 
+## Undo
+
+Undo, beside "Finish Later", takes back the person's last answer; each press takes back one more, also after a resume.
+
+- `SongSorterFactory.undoLast` starts the same sorter again on the same song order with every other answer and import, as a resume does, and puts the undone question first in the queue (`firstKey`). On the 263-song list with 1,450 answers it takes about 40 ms at 4 times slower CPU.
+- `sortState.answers` keeps the answers in the order given, and saves store them in that order. The history cannot say which came last: a resume gives answers again in question order.
+- Imports stay. If a later import implies the undone answer, the question does not come back.
+- In a redo, Undo takes back only the redo's own answers. Once the ranking shows, mistakes are fixed as below.
+- `tests/undo.test.mjs` runs both sorters with wrong answers undone at once: the other answers must stay, the question must come first, and the ranking and worst case must hold.
+
+## The Back button
+
+The sorting and results screens sit on one history entry (`{away: true}`) above the list screen, so the browser's Back returns to the list, as "Finish Later" and "Rank Another List" do (`matchHistory` and `onPopState` in `interface.js`). Leaving by a button takes the entry off again, and a Forward press is stepped back. Back asks first when it would lose something: a redo part-way, or answers or a ranking that could not be saved.
+
 ## Fixing mistakes after a sort
 
 On the results page a person can drop answers and sort again, any number of times (`sorter/FixMistakes.js`; page side in the `fix` section of `interface.js` and `styles/fix-mistakes.css`).
 
 - Tapping a ranked song, then one above it, opens a panel, "Why Y is above X", with the shortest run of the person's answers that puts Y over X (`answerChain`), each with a Wrong tick. If other answers also do, the panel says ticking these may not move it.
 - "Pick again": picking X drops the fewest answers that put Y over X (a minimum cut by max flow, `fewestToDrop`), records X > Y, and sorts again. Picking Y closes the panel.
+- The Preference History starts closed and shows 50 answers a page (`HISTORY_PAGE`), since a 263-song sort made the page about 160 phone screens tall. After a redo it is on the page of the first new answer. Ticks hold across pages.
 - The Preference History table has a Wrong column. Any tick shows the redo bar: the tick count and about how many questions a redo asks.
 - A redo starts the same sorter on the same song order (`BaseSorter.startRedo`) and gives back every answer not dropped, so it asks only what they no longer settle. New answers are numbered after the last one. Dropped answers are never flipped, since that can contradict the rest.
 - The estimate (`countRedoQuestions`) runs the redo on spare sorters against a few likely rankings: the current one; per dropped answer (up to 4), one with the loser just above the winner and one with the winner just below the loser; and one with every dropped answer's loser above its winner. It reads "about a to b" and is not a bound.
@@ -125,19 +140,27 @@ On the results page a person can drop answers and sort again, any number of time
 
 ## Saved sorts
 
-Each list has at most one save, under `savedSort:<list id>` in `localStorage`: a sort in progress or a finished one. A sort in progress is saved after each answer and import. Its save holds the starting order, the sorter, imports, the person's answers, the percent shown and the time of the last answer or import (replays on resume do not move it). Worked-out answers are not saved; a resumed sort works them out again.
+Each list has at most one save, besides its past rankings, under `savedSort:<list id>` in `localStorage`: a sort in progress or a finished one. A sort in progress is saved after each answer and import. Its save holds the starting order, the sorter, imports, the person's answers, the percent shown and the time of the last answer or import (replays on resume do not move it). Worked-out answers are not saved; a resumed sort works them out again.
 
 - A list with a sort in progress shows "Sort in progress" with Resume and Start Over in place of Start.
 - Resume starts the same sorter on the saved order, adds the imports, then replays each saved answer as its question comes up (`replay` in `BaseSorter.doComparison`, checked before inference). The shuffle and Ford-Johnson switches do not apply to a resumed sort, and the box says so; focus mode does. "Inferred N comparisons" toasts stay hidden until the person's first answer or import (`tests/known-preference.test.mjs`). The box counts imported decisions apart from the person's answers.
 - "Finish Later" saves at once and returns to the selection screen. Start Over deletes the save.
 - When a sort finishes, a finished record replaces the save: `finished: true`, the song order, the sorter, the ranking, every answer of the history (number, both songs, type, time taken, and the `dropped` and `isNew` marks), the finish time (`savedAt`) and the run's `runId`. A finished redo writes it again with a new finish time. The move arrows and the "Fixed" line are not kept.
-- A list with a finished record shows "Ranking finished" with the answer count, the finish time and the top 3 (top 2 for 2 songs), and See Ranking and Rank Again in place of Start. See Ranking opens the results screen with no questions: `SongSorterFactory.restoreSorter` rebuilds the sorter from the song order and the answers not dropped, so copying and fixing work as after the sort. Rank Again deletes the record and starts a new sort, as Start Over does.
+- A list with a finished record shows "Ranking finished" with the answer count, the finish time and the top 3 (top 2 for 2 songs), and See Ranking and Rank Again in place of Start. See Ranking opens the results screen with no questions: `SongSorterFactory.restoreSorter` rebuilds the sorter from the song order and the answers not dropped, so copying and fixing work as after the sort. Rank Again moves the record to the past rankings and starts a new sort.
 - On load the page opens on the list saved most recently, in progress or finished.
 - The results screen says "Saved in this browser. Safe to close the tab.", or "Can't save in this browser. Refreshing loses this ranking." when the write failed or storage is blocked. If it fails, what was stored before stays: the sort in progress, or for a redo the earlier ranking.
 - A save is deleted when it no longer fits its list (a song added, removed or renamed), cannot be read, has a format version other than 1 or a time that is not a valid date, or mixes the fields of the two kinds. A sort in progress is also deleted for a percent outside 0 to 100, and a finished one for a ranking that does not hold each song once or an answer that is not well formed.
 - When storage is blocked (nothing is saved) or a save fails part-way (storage full), the stop button is hidden and the sorting screen says refreshing will lose the answers; if the "Finish Later" save fails, the page stays on the sorting screen. The next save that works switches it back.
 
-- Each start or resume gets a random `runId`, kept in the save, so two tabs on one list do not overwrite each other. A run saving part-way writes only over no save, its own, or a sort in progress with fewer answers (decisions plus imports), never over another run's finished record. Finishing always writes. A run that is behind shows "Another tab saved this list too. Answers here aren't saved." and hides "Finish Later" until it holds more answers. Resuming claims the save under the new id at once. A `storage` event updates the note, the box on the list screen and the results screen's note as soon as another tab saves or clears. Start Over and Rank Again delete any save. A tab still sorting after another finished keeps the note until it finishes, and then its ranking replaces the stored one.
+- Each start or resume gets a random `runId`, kept in the save, so two tabs on one list do not overwrite each other. A run saving part-way writes only over no save, its own, or a sort in progress with fewer answers (decisions plus imports), never over another run's finished record. Finishing always writes. A run that is behind shows "Another tab saved this list too. Answers here aren't saved." and hides "Finish Later" until it holds more answers. Resuming claims the save under the new id at once. A `storage` event updates the note, the box on the list screen and the results screen's note as soon as another tab saves or clears. Start Over deletes any save in progress. A tab still sorting after another finished keeps the note until it finishes; then its ranking becomes the list's own and the other tab's a past one.
+
+### Past rankings
+
+- Each is a finished record under `pastRanking:<list id>:<run id>`, listed on the list screen newest first with its finish time and top 3: five, then "Show All". If storage has no room to move a ranking there, Rank Again says so and does nothing.
+- They are checked against their own song order, not the list's, so they stay when songs are added to a list.
+- Tapping one opens it on the results screen with its finish time and "Delete This Ranking", which asks first. A redo there changes that ranking alone and keeps its finish time.
+- "Compare with" shows when the list has another finished ranking. Each song then shows its place there: "was 3" for an earlier ranking, "later 3" when a past ranking is compared with a newer one, "same", or "not in it". Its arrow points up when the song stands higher in the newer of the two. The choice is not saved.
+- `tests/past-rankings.test.mjs` covers the storage; the browser test the screens.
 
 ## When the page cannot load
 

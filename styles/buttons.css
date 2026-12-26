@@ -386,7 +386,19 @@
   transition: color var(--transition-speed) ease;
 }
 
-.leave-button[hidden] {
+.undo-button::before {
+  content: "\21B6\00A0";
+  content: "\21B6\00A0" / "";
+}
+
+.leave-button:disabled,
+.copy-text:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.leave-button[hidden],
+.copy-text[hidden] {
   display: none;
 }
 

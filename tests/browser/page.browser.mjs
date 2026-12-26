@@ -110,6 +110,11 @@ async function open(viewport, { listView = true, mergeInsertion = true, clipboar
   return { page, context, errors, songs, listId: list.id };
 }
 
+// The Preference History starts closed
+async function openHistory(page) {
+  if (!await page.locator('#historyFold').evaluate(el => el.open)) await page.click('#historyFold summary');
+}
+
 const sideScroll = page => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const resultsShown = page => page.evaluate(() => !document.getElementById('resultsInterface').hidden);
 const ranking = page => page.locator('#resultList .rank-song .name').allTextContents();
@@ -184,6 +189,7 @@ test('export, then import through the dialog, answers every question of a new so
   const truth = [...songs].reverse();
   await page.click('#startButton');
   await answer(page, truth);
+  await openHistory(page);
   await page.click('#copyHistoryButton');
   await page.click('#copyButton');
   const [history, rankingText] = await page.evaluate(() => window.__copied);
@@ -422,6 +428,7 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     // Dropped answers are left out of the copied history
     const droppedPairs = await page.locator('#decisionHistoryBody tr.dropped').evaluateAll(trs =>
       trs.map(tr => `${tr.children[1].textContent} > ${tr.children[2].textContent}`));
+    await openHistory(page);
     await page.click('#copyHistoryButton');
     const copied = await page.evaluate(() => window.__copied.at(-1));
     for (const pair of droppedPairs) assert.ok(!copied.includes(pair), `copied a dropped answer: ${pair}`);
@@ -440,6 +447,7 @@ test('ticking wrong answers in the history and redoing gives the true order', as
   const rows = await page.locator('#decisionHistoryBody tr').evaluateAll(trs => trs.map(tr => [tr.children[1].textContent, tr.children[2].textContent]));
   const wrong = rows.map((r, i) => [r, i]).filter(([[chosen, rejected]]) => truth.indexOf(chosen) > truth.indexOf(rejected));
   assert.ok(wrong.length >= 1);
+  await openHistory(page);
   for (const [, i] of wrong) await page.locator('#decisionHistoryBody tr').nth(i).locator('.wrong-tick').check();
   await page.waitForSelector('#redoBar:not([hidden])');
   assert.match(await page.locator('#redoCount').textContent(), new RegExp(`^${wrong.length} answers? marked wrong`));
@@ -628,7 +636,8 @@ test('the source link is at the end of the page, off every control, and big enou
         const box = link.getBoundingClientRect();
         const fixed = [link, link.parentElement, link.closest('footer')].some(el => getComputedStyle(el).position === 'fixed');
         const over = [...document.querySelectorAll('button, select, input, label, a')].filter(el => {
-          if (el === link || el.closest('[hidden]')) return false;
+          // What a closed fold holds has a size but is not on screen
+          if (el === link || el.closest('[hidden]') || el.closest('details:not([open]) > :not(summary)')) return false;
           const r = el.getBoundingClientRect();
           return r.width > 0 && Math.min(r.right, box.right) > Math.max(r.left, box.left) + 0.5
             && Math.min(r.bottom, box.bottom) > Math.max(r.top, box.top) + 0.5;
@@ -651,6 +660,8 @@ test('the source link is at the end of the page, off every control, and big enou
     await answer(page, [...songs].reverse());
     await page.waitForSelector('.rank-song');
     await check(`results at ${viewport.width}`);
+    await openHistory(page);
+    await check(`results with the history open at ${viewport.width}`);
     assert.deepEqual(errors, []);
     await context.close();
   }
@@ -700,6 +711,7 @@ test('answer numbers in the decision history stay on one line', async () => {
   const { page, context, errors, songs } = await open({ width: 320, height: 568 });
   await page.click('#startButton');
   await answer(page, [...songs].reverse());
+  await openHistory(page);
   await page.waitForSelector('#decisionHistoryBody tr');
   const heights = await page.evaluate(() => {
     const cell = document.querySelector('#decisionHistoryBody td.number');
@@ -1322,6 +1334,7 @@ for (const clipboard of ['refused', 'missing']) {
     await failedToast('#copyDecisionsButton');
     await answer(page, songs);
     await failedToast('#copyButton');
+    await openHistory(page);
     await failedToast('#copyHistoryButton');
     assert.deepEqual(thrown, []);
     await context.close();
@@ -1482,11 +1495,12 @@ const historyRows = page => page.locator('#decisionHistoryBody tr').evaluateAll(
 const record = (page, listId) => page.evaluate(id => JSON.parse(localStorage.getItem(`savedSort:${id}`)), listId);
 
 for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
-  test(`${name}: a finished ranking comes back after a reload, can be fixed, and Rank Again clears it`, async () => {
+  test(`${name}: a finished ranking comes back after a reload, can be fixed, and Rank Again keeps it as a past one`, async () => {
     const { page, context, errors, truth, listId, songs } = await sortWithSlip(viewport);
     assert.equal(await page.locator('#resultsSaveNote').textContent(), SAVED_NOTE);
     const shown = await ranking(page);
     const rows = await historyRows(page);
+    await openHistory(page);
     await page.click('#copyButton');
     await page.click('#copyHistoryButton');
     const copied = await page.evaluate(() => window.__copied.slice(-2));
@@ -1513,6 +1527,7 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     assert.deepEqual(await ranking(page), shown);
     assert.deepEqual(await historyRows(page), rows);
     assert.equal(await page.locator('#resultsSaveNote').textContent(), SAVED_NOTE);
+    await openHistory(page);
     await page.click('#copyButton');
     await page.click('#copyHistoryButton');
     assert.deepEqual(await page.evaluate(() => window.__copied.slice(-2)), copied);
@@ -1546,7 +1561,7 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     assert.equal(await page.locator('#resultList .move').count(), 0);
     assert.equal(await page.locator('#fixNote').isHidden(), true);
 
-    // Rank Another List shows the box again; Rank Again clears the ranking
+    // Rank Another List shows the box again; Rank Again moves the ranking
     await page.click('#restartButton');
     assert.equal(await page.locator('#resumeTitle').textContent(), 'Ranking finished');
     await page.click('#startOverButton');
@@ -1556,6 +1571,10 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     await reload();
     assert.equal(await page.locator('#resumeTitle').textContent(), 'Sort in progress');
     assert.equal(await page.locator('#resumeButton').textContent(), 'Resume');
+    assert.equal(await page.locator('.past-ranking').count(), 1);
+    await page.click('.past-ranking');
+    assert.deepEqual(await ranking(page), fixed);
+    assert.deepEqual(await historyRows(page), fixedRows);
     assert.deepEqual(errors, []);
     await context.close();
   });
@@ -1577,6 +1596,7 @@ test('storage full at finish: the results say the ranking is not saved, and noth
   assert.equal(await page.locator('#resultsSaveNote').textContent(), LOST_NOTE);
   assert.equal((await record(page, listId)).finished, undefined);
   // A redo then cannot promise to save either
+  await openHistory(page);
   for (const tick of await page.locator('#decisionHistoryBody .wrong-tick').all()) await tick.check();
   await page.click('#redoButton');
   assert.equal(await resultsShown(page), false);
@@ -1625,9 +1645,218 @@ test('two tabs: a sort part-way does not write over a finished ranking, and fini
   assert.notEqual(replaced.runId, finished.runId);
   assert.deepEqual(replaced.ranking, await ranking(second));
   assert.equal(await second.locator('#resultsSaveNote').textContent(), SAVED_NOTE);
-  // The first tab's ranking is no longer the stored one, and it says so
+  // The first tab's ranking is kept as a past one, and its screen follows
+  await first.waitForSelector('#deletePast:not([hidden])');
+  await first.waitForFunction(text => document.getElementById('resultsSaveNote').textContent === text, SAVED_NOTE);
+  assert.deepEqual(await first.locator('#compareSelect option').count(), 2);
+  // Deleted elsewhere, it is no longer stored, and the screen says so
+  await second.evaluate(([id, run]) => localStorage.removeItem(`pastRanking:${id}:${run}`), [listId, finished.runId]);
   await first.waitForFunction(() => document.getElementById('resultsSaveNote').textContent
     === 'Another tab cleared or replaced this ranking. Refreshing loses it.');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+for (const [name, viewport, listView] of [['phone, list view', PHONE, true], ['desktop, focus mode', DESKTOP, false]]) {
+  test(`${name}: Undo takes back answers one at a time, also after a reload`, async () => {
+    const { page, context, errors, songs, listId } = await open(viewport, { listView });
+    const count = () => page.locator('#comparison').textContent().then(t => Number(t.match(/\d+/)[0]) - (listView ? 0 : 1));
+    const saved = n => page.waitForFunction(([id, n]) =>
+      (JSON.parse(localStorage.getItem(`savedSort:${id}`))?.decisions.length ?? 0) === n, [listId, n]);
+    const firstPair = () => page.evaluate(() => {
+      const row = document.querySelector('#pairList .pair-row');
+      return (row ? [...row.querySelectorAll('.pair-button')] : ['btnA', 'btnB'].map(id => document.getElementById(id)))
+        .map(b => b.textContent).sort();
+    });
+    await page.click('#startButton');
+    await page.waitForFunction(() => document.getElementById('comparison').textContent !== '');
+    assert.equal(await page.locator('#undoButton').isDisabled(), true);
+    await answer(page, songs, 5);
+    await saved(5);
+    const last = (await record(page, listId)).decisions;
+    await page.click('#undoButton');
+    await saved(4);
+    assert.deepEqual((await record(page, listId)).decisions, last.slice(0, 4));
+    assert.equal(await count(), 4);
+    assert.deepEqual(await firstPair(), [...last[4]].sort(), 'the undone question does not come back first');
+
+    await page.reload();
+    await page.click('#resumeButton');
+    await page.click('#undoButton');
+    await saved(3);
+    assert.deepEqual((await record(page, listId)).decisions, last.slice(0, 3));
+    for (const n of [2, 1, 0]) {
+      await page.click('#undoButton');
+      await saved(n);
+    }
+    assert.equal(await record(page, listId), null);
+    await page.waitForFunction(() => document.getElementById('undoButton').disabled);
+    assert.equal(await sideScroll(page), 0);
+    // Answered the other way round now: nothing of the first answers is left
+    const other = [...songs].reverse();
+    await answer(page, other);
+    assert.deepEqual(await ranking(page), other);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  test(`${name}: past rankings are listed, compared and deleted`, async () => {
+    const { page, context, errors, songs, listId } = await open(viewport, { listView });
+    page.on('dialog', d => d.accept());
+    await page.click('#startButton');
+    await answer(page, songs);
+    assert.equal(await page.locator('#compareRow').isHidden(), true);
+    await page.click('#restartButton');
+    await page.click('#startOverButton');
+    // The big buttons show the last sort's songs until the first question is drawn
+    await page.waitForFunction(() => /^(0 of|Comparison #1 )/.test(document.getElementById('comparison').textContent));
+    const second = [songs[1], songs[0], ...songs.slice(2)];
+    await answer(page, second);
+    // Compared with the first ranking, on the results of the second
+    const options = page.locator('#compareSelect option');
+    assert.equal(await options.count(), 2);
+    await page.selectOption('#compareSelect', { index: 1 });
+    const tags = () => page.locator('#resultList .compared').allTextContents();
+    assert.deepEqual(await tags(), ['▲ was 2', '▼ was 1', ...songs.slice(2).map(() => 'same')]);
+    assert.equal(await sideScroll(page), 0);
+    await page.selectOption('#compareSelect', '');
+    assert.deepEqual(await tags(), []);
+
+    await page.click('#restartButton');
+    assert.equal(await page.locator('.past-ranking').count(), 1);
+    assert.ok((await page.locator('.past-ranking').textContent()).endsWith(`Top 3: ${songs.slice(0, 3).join(', ')}`));
+    assert.equal(await sideScroll(page), 0);
+    await page.click('.past-ranking');
+    assert.deepEqual(await ranking(page), songs);
+    assert.match(await page.locator('#pastDate').textContent(), /^Finished /);
+    await page.selectOption('#compareSelect', { index: 1 });
+    assert.deepEqual((await tags()).slice(0, 2), ['▼ later 2', '▲ later 1']);
+
+    // Fixing a past ranking changes it alone
+    const current = await record(page, listId);
+    await openHistory(page);
+    for (const tick of await page.locator('#decisionHistoryBody .wrong-tick').all()) await tick.check();
+    await page.click('#redoButton');
+    const reversed = [...songs].reverse();
+    await page.waitForFunction(() => /^Redo: (0|question 1)/.test(document.getElementById('comparison').textContent));
+    await answer(page, reversed);
+    assert.deepEqual(await ranking(page), reversed);
+    assert.deepEqual(await record(page, listId), current);
+    await page.click('#restartButton');
+    assert.equal(await page.locator('.past-ranking').count(), 1);
+    await page.click('.past-ranking');
+    assert.deepEqual(await ranking(page), reversed);
+    await page.click('#deletePast');
+    assert.equal(await page.locator('#selectionInterface').isVisible(), true);
+    assert.equal(await page.locator('#pastBox').isHidden(), true);
+    assert.deepEqual(await record(page, listId), current);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('Undo during a redo takes back only the redo\'s own answers', async () => {
+  const { page, context, errors, truth } = await sortWithSlip(PHONE);
+  await openHistory(page);
+  for (const tick of await page.locator('#decisionHistoryBody .wrong-tick').all()) await tick.check();
+  await page.click('#redoButton');
+  await page.waitForFunction(() => document.getElementById('comparison').textContent === 'Redo: 0 answered');
+  assert.equal(await page.locator('#undoButton').isDisabled(), true);
+  // Two wrong answers, taken back
+  await answer(page, [...truth].reverse(), 2);
+  for (const left of [1, 0]) {
+    await page.click('#undoButton');
+    await page.waitForFunction(n => document.getElementById('comparison').textContent === `Redo: ${n} answered`, left);
+  }
+  assert.equal(await page.locator('#undoButton').isDisabled(), true);
+  await answer(page, truth);
+  assert.deepEqual(await ranking(page), truth);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a long Preference History starts closed and shows 50 answers a page, keeping ticks', async () => {
+  const { page, context, errors, listId } = await open(PHONE);
+  // A stored ranking of the list, with its history repeated to 120 answers
+  await page.evaluate(id => import('./SongListFactory.js').then(({ songListRepo }) => {
+    const order = songListRepo.getList(id).songs;
+    const log = Array.from({ length: 120 }, (_, i) => ({
+      comparison: i + 1, chosen: order[i % (order.length - 1)], rejected: order[i % (order.length - 1) + 1], elapsedTime: null, type: 'decision'
+    }));
+    localStorage.setItem(`savedSort:${id}`, JSON.stringify({ v: 1, finished: true, savedAt: Date.now(), order, mergeInsertion: true, ranking: order, log, runId: 'r' }));
+  }), listId);
+  await page.reload();
+  await page.click('#resumeButton');
+  assert.equal(await page.locator('.decision-table').isVisible(), false);
+  assert.equal(await page.locator('#historyCount').textContent(), '120 answers');
+  await openHistory(page);
+  const numbers = () => page.locator('#decisionHistoryBody td.number').allTextContents().then(n => [n.length, n[0], n.at(-1)]);
+  assert.deepEqual(await numbers(), [50, '1', '50']);
+  assert.equal(await page.locator('#historyPrevious').isDisabled(), true);
+  await page.locator('.wrong-tick').nth(2).check();
+  await page.click('#historyNext');
+  await page.click('#historyNext');
+  assert.deepEqual(await numbers(), [20, '101', '120']);
+  assert.equal(await page.locator('#historyRange').textContent(), '101 to 120 of 120');
+  assert.equal(await page.locator('#historyNext').isDisabled(), true);
+  await page.locator('.wrong-tick').nth(0).check();
+  assert.equal(await page.locator('#redoCount').textContent(), '2 answers marked wrong');
+  await page.click('#historyPrevious');
+  await page.click('#historyPrevious');
+  assert.equal(await page.locator('.wrong-tick').nth(2).isChecked(), true);
+  assert.equal(await sideScroll(page), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the Back button returns to the list screen, and asks before losing anything', async () => {
+  const { page, context, errors, songs, truth, listId } = await sortWithSlip(PHONE);
+  const listShown = () => page.waitForSelector('#selectionInterface:not([hidden])');
+  const goBack = () => page.evaluate(() => history.back());
+  await goBack();
+  await listShown();
+  assert.equal(await page.locator('#resumeTitle').textContent(), 'Ranking finished');
+  // Mid-sort, with the answers saved
+  await page.click('#startOverButton');
+  await answer(page, songs, 2);
+  await goBack();
+  await listShown();
+  assert.equal(await page.locator('#resumeTitle').textContent(), 'Sort in progress');
+  assert.equal((await record(page, listId)).decisions.length, 2);
+  // Forward stays on the list screen
+  await page.evaluate(() => history.forward());
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('#selectionInterface').isVisible(), true);
+  // Finish Later takes its entry off again, also with a new start right after
+  await page.click('#resumeButton');
+  await page.evaluate(() => {
+    document.getElementById('leaveButton').click();
+    document.getElementById('resumeButton').click();
+  });
+  await page.waitForFunction(() => history.state?.away === true);
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('#sortingInterface').isVisible(), true);
+  await goBack();
+  await listShown();
+
+  // A redo is not saved part-way: Back asks, and staying keeps it
+  await page.click('.past-ranking');
+  await openHistory(page);
+  for (const tick of await page.locator('#decisionHistoryBody .wrong-tick').all()) await tick.check();
+  await page.click('#redoButton');
+  await answer(page, truth, 2);
+  const asked = [];
+  let accept = false;
+  page.on('dialog', d => { asked.push(d.message()); return accept ? d.accept() : d.dismiss(); });
+  await goBack();
+  await page.waitForFunction(() => history.state?.away === true);
+  assert.equal(await page.locator('#sortingInterface').isVisible(), true);
+  assert.match(await page.locator('#comparison').textContent(), /^Redo: 2 answered/);
+  accept = true;
+  await goBack();
+  await listShown();
+  assert.deepEqual(asked, ['Leave and lose these fixes?', 'Leave and lose these fixes?']);
+  assert.equal(await page.locator('.past-ranking').count(), 1);
   assert.deepEqual(errors, []);
   await context.close();
 });
