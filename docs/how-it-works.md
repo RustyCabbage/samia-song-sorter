@@ -4,7 +4,7 @@ As of 2026-12-22.
 
 ## Shape
 
-A static site with no build step and no runtime dependencies. GitHub Pages serves `main` as is, so a merge is live within a minute or two. `index.html` loads `interface.js` as an ES module, which imports everything else. `index.html` also lists every module needed at start as `modulepreload`, so the browser fetches them together, not one import at a time (on a slow phone connection the lists are ready about 0.4 s sooner); a new import needs a line there, and `tests/module-preload.test.mjs` fails without it. A browser that does not know `as="json"` skips that line and fetches the song data a moment later.
+A static site with no build step and no runtime dependencies. GitHub Pages serves `main` as is, so a merge is live within a minute or two. `index.html` loads `interface.js` as an ES module, which imports everything else. The head of `index.html` also has a script tag for every module needed at start and a preload for the song data, so the browser fetches them together, not one import at a time (on a slow phone connection the lists are ready about 0.4 s sooner). A new import needs a line there; `tests/module-preload.test.mjs` fails without it. The modules are not `modulepreload` links because Safari's engine then showed old copies after a refresh.
 
 | File | Role |
 |---|---|
