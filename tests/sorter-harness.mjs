@@ -1,7 +1,8 @@
 // Runs the real sorter classes in Node by stubbing the few browser globals
 // they touch, and answers each comparison from a hidden true order.
 globalThis.document ??= { getElementById: () => ({ textContent: '' }) };
-globalThis.requestAnimationFrame ??= (fn) => setTimeout(fn, 0);
+// Same queue as `settle` in runQueued, so questions are drawn between answers
+globalThis.requestAnimationFrame ??= (fn) => setImmediate(fn);
 
 const { default: MergeSorter } = await import('../sorter/MergeSorter.js');
 const { default: MergeInsertionSorter } = await import('../sorter/MergeInsertionSorter.js');
