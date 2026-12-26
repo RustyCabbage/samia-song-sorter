@@ -1661,8 +1661,8 @@ for (const [name, viewport, listView] of [['phone, list view', PHONE, true], ['d
   test(`${name}: Undo takes back answers one at a time, also after a reload`, async () => {
     const { page, context, errors, songs, listId } = await open(viewport, { listView });
     // The save can land before the next frame draws the question
-    const drawn = n => page.waitForFunction(text => document.getElementById('comparison').textContent.startsWith(text),
-      listView ? `${n} of ` : `Comparison #${n + 1} of `);
+    const drawn = (n, asList = listView) => page.waitForFunction(text => document.getElementById('comparison').textContent.startsWith(text),
+      asList ? `${n} of ` : `Comparison #${n + 1} of `);
     const saved = n => page.waitForFunction(([id, n]) =>
       (JSON.parse(localStorage.getItem(`savedSort:${id}`))?.decisions.length ?? 0) === n, [listId, n]);
     const firstPair = () => page.evaluate(() => {
@@ -1692,7 +1692,8 @@ for (const [name, viewport, listView] of [['phone, list view', PHONE, true], ['d
       await saved(n);
     }
     assert.equal(await record(page, listId), null);
-    await drawn(0);
+    // The reload put focus mode back to off
+    await drawn(0, true);
     await page.waitForFunction(() => document.getElementById('undoButton').disabled);
     assert.equal(await sideScroll(page), 0);
     // Answered the other way round now: nothing of the first answers is left
