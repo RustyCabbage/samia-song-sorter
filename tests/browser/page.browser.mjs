@@ -1660,7 +1660,9 @@ test('two tabs: a sort part-way does not write over a finished ranking, and fini
 for (const [name, viewport, listView] of [['phone, list view', PHONE, true], ['desktop, focus mode', DESKTOP, false]]) {
   test(`${name}: Undo takes back answers one at a time, also after a reload`, async () => {
     const { page, context, errors, songs, listId } = await open(viewport, { listView });
-    const count = () => page.locator('#comparison').textContent().then(t => Number(t.match(/\d+/)[0]) - (listView ? 0 : 1));
+    // The save can land before the next frame draws the question
+    const drawn = n => page.waitForFunction(text => document.getElementById('comparison').textContent.startsWith(text),
+      listView ? `${n} of ` : `Comparison #${n + 1} of `);
     const saved = n => page.waitForFunction(([id, n]) =>
       (JSON.parse(localStorage.getItem(`savedSort:${id}`))?.decisions.length ?? 0) === n, [listId, n]);
     const firstPair = () => page.evaluate(() => {
@@ -1677,7 +1679,7 @@ for (const [name, viewport, listView] of [['phone, list view', PHONE, true], ['d
     await page.click('#undoButton');
     await saved(4);
     assert.deepEqual((await record(page, listId)).decisions, last.slice(0, 4));
-    assert.equal(await count(), 4);
+    await drawn(4);
     assert.deepEqual(await firstPair(), [...last[4]].sort(), 'the undone question does not come back first');
 
     await page.reload();
@@ -1690,6 +1692,7 @@ for (const [name, viewport, listView] of [['phone, list view', PHONE, true], ['d
       await saved(n);
     }
     assert.equal(await record(page, listId), null);
+    await drawn(0);
     await page.waitForFunction(() => document.getElementById('undoButton').disabled);
     assert.equal(await sideScroll(page), 0);
     // Answered the other way round now: nothing of the first answers is left
