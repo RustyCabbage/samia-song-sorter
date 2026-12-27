@@ -2,9 +2,9 @@
 // progress or finished, so it can be picked up after a refresh or a closed
 // tab. Each function takes the storage object so tests can pass their own.
 
-const PREFIX = 'savedSort:';
+export const PREFIX = 'savedSort:';
 // Finished rankings set aside by a later sort of the list, one key each
-const PAST = 'pastRanking:';
+export const PAST = 'pastRanking:';
 const VERSION = 1;
 
 // The save as stored, or null when there is none or it cannot be read
@@ -224,7 +224,11 @@ export function loadSort(storage, list) {
   return saved;
 }
 
-function fitsList(saved, songs) {
+// Whether a record holds together against its own song order, as a backup's must
+export const isRecord = (record) => Array.isArray(record?.order) && fitsList(record, record.order) &&
+  typeof record.runId === 'string' && record.runId !== '' && !record.runId.includes(':');
+
+export function fitsList(saved, songs) {
   if (!saved || saved.v !== VERSION || typeof saved.mergeInsertion !== 'boolean') return false;
   // The page shows the time, so it must be a real date
   if (typeof saved.savedAt !== 'number' || Number.isNaN(new Date(saved.savedAt).getTime())) return false;

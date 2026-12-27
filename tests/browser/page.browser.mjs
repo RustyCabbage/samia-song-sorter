@@ -2183,3 +2183,55 @@ test('songs from an Apple Music or Deezer link fill the form', async () => {
 
 // scripts/check.mjs adds these up, so no part can drop a test unseen
 console.log(`part ${part} has ${inPart} of ${testCount} tests`);
+
+for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
+  test(`${name}: a saved backup brings a ranking and your own list back after the browser is cleared`, async () => {
+    const { page, context, errors, songs, listId } = await open(viewport);
+    await page.click('#startButton');
+    await answer(page, songs);
+    await page.click('#restartButton');
+    await page.selectOption('#artistSelector', 'Your Own List');
+    await page.fill('#ownName', 'Mine');
+    await page.fill('#ownSongs', 'One\nTwo\nThree');
+    await page.click('#startButton');
+    await page.waitForSelector('#sortingInterface:not([hidden])');
+    await page.click('#leaveButton');
+    assert.equal(await sideScroll(page), 0);
+
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#saveBackup')]);
+    assert.match(download.suggestedFilename(), /^song-sorter-backup-\d{4}-\d\d-\d\d\.json$/);
+    const saved = await readFile(await download.path());
+
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForSelector('#listSelector option', { state: 'attached' });
+    const choose = async (buffer) => {
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#restoreBackup')]);
+      await chooser.setFiles({ name: 'backup.json', mimeType: 'application/json', buffer });
+    };
+
+    await choose(Buffer.from('My Honey Ranking'));
+    await page.waitForFunction(() => document.getElementById('copyStatus').textContent === "That file isn't a backup.");
+    assert.equal(await page.locator('#restoreDialog').isVisible(), false);
+
+    await choose(saved);
+    await page.waitForSelector('#restoreDialog[open]');
+    assert.deepEqual(await page.locator('#restoreCounts li').allTextContents(),
+      ['1 finished ranking', '1 list of your own']);
+    assert.equal(await page.locator('#restoreBoth').isHidden(), true);
+    assert.equal(await sideScroll(page), 0);
+    await page.click('#confirmRestore');
+
+    // The list on screen shows its ranking without a reload
+    await page.selectOption('#artistSelector', await page.evaluate(async id => {
+      const { songListRepo } = await import('./SongListFactory.js');
+      return songListRepo.getList(id).artist;
+    }, listId));
+    await page.selectOption('#listSelector', listId);
+    assert.equal(await page.locator('#resumeTitle').textContent(), 'Ranking finished');
+    await page.selectOption('#artistSelector', 'Your Own List');
+    assert.ok((await page.locator('#listSelector option').allTextContents()).includes('Mine'));
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}

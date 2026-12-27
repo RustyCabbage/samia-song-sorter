@@ -1,5 +1,6 @@
 import {songListRepo, DEFAULT_THEME} from './SongListFactory.js';
 import {createOwnListScreen, NEW_LIST, OWN_ARTIST} from './OwnListScreen.js';
+import {setupBackup} from './BackupScreen.js';
 import {songSorterFactory} from './sorter/SongSorterFactory.js';
 import notificationManager from './NotificationManager.js';
 import {faviconManager} from './FaviconManager.js';
@@ -1503,6 +1504,18 @@ function initializeApp() {
   showSaveState(savingWorks);
 
   setupEventListeners();
+  setupBackup({
+    storage: savingWorks ? storage : null,
+    songsOf: id => songListRepo.getList(id)?.songs ?? null,
+    listName: id => songListRepo.getList(id)?.name,
+    formatTime: savedTime,
+    restored: () => {
+      // As after another tab changed the lists and saves
+      reloadOwnLists();
+      updateResumeBox();
+      ownLists.render();
+    }
+  });
   // Another tab wrote or deleted a save: show it now, not at the next answer
   window.addEventListener('storage', (e) => {
     if (e.key === ownLists.STORE_KEY) reloadOwnLists();
