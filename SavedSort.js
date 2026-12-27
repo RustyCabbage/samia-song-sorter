@@ -226,7 +226,8 @@ export function loadSort(storage, list) {
 
 // Whether a record holds together against its own song order, as a backup's must
 export const isRecord = (record) => Array.isArray(record?.order) && fitsList(record, record.order) &&
-  typeof record.runId === 'string' && record.runId !== '' && !record.runId.includes(':');
+  // Saves made before runs had ids have none; a finished one always has one
+  (record.runId === undefined || (typeof record.runId === 'string' && /^[^:]+$/.test(record.runId)));
 
 export function fitsList(saved, songs) {
   if (!saved || saved.v !== VERSION || typeof saved.mergeInsertion !== 'boolean') return false;

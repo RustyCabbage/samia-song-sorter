@@ -1512,6 +1512,13 @@ function initializeApp() {
     restored: () => {
       // As after another tab changed the lists and saves
       reloadOwnLists();
+      // With the paste form open the menu is left alone there: fill it here
+      if (state.currentArtist === OWN_ARTIST && ownLists.formShown()) {
+        const list = state.currentSongList;
+        populateSongListSelectorByArtist(OWN_ARTIST);
+        DOM.listSelector.value = list?.id ?? NEW_LIST;
+        state.currentSongList = list;
+      }
       updateResumeBox();
       ownLists.render();
     }

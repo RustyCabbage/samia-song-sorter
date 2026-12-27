@@ -2181,9 +2181,6 @@ test('songs from an Apple Music or Deezer link fill the form', async () => {
   await context.close();
 });
 
-// scripts/check.mjs adds these up, so no part can drop a test unseen
-console.log(`part ${part} has ${inPart} of ${testCount} tests`);
-
 for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
   test(`${name}: a saved backup brings a ranking and your own list back after the browser is cleared`, async () => {
     const { page, context, errors, songs, listId } = await open(viewport);
@@ -2205,6 +2202,9 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     await page.evaluate(() => localStorage.clear());
     await page.reload();
     await page.waitForSelector('#listSelector option', { state: 'attached' });
+    // Restored from the empty paste form, with something typed in it
+    await page.selectOption('#artistSelector', 'Your Own List');
+    await page.fill('#ownName', 'Half typed');
     const choose = async (buffer) => {
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#restoreBackup')]);
       await chooser.setFiles({ name: 'backup.json', mimeType: 'application/json', buffer });
@@ -2221,6 +2221,8 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     assert.equal(await page.locator('#restoreBoth').isHidden(), true);
     assert.equal(await sideScroll(page), 0);
     await page.click('#confirmRestore');
+    assert.ok((await page.locator('#listSelector option').allTextContents()).includes('Mine'));
+    assert.equal(await page.locator('#ownName').inputValue(), 'Half typed');
 
     // The list on screen shows its ranking without a reload
     await page.selectOption('#artistSelector', await page.evaluate(async id => {
@@ -2235,3 +2237,6 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     await context.close();
   });
 }
+
+// scripts/check.mjs adds these up, so no part can drop a test unseen
+console.log(`part ${part} has ${inPart} of ${testCount} tests`);

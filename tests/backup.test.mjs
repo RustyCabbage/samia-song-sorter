@@ -157,3 +157,37 @@ test('a file that is not a backup is refused and damaged parts are left out', ()
   assert.equal(read.lists.length, 1);
   assert.equal(isEmptyBackup(makeBackup(memoryStorage())), true);
 });
+
+test('a sort saved before runs had ids is backed up and not written over', () => {
+  const here = memoryStorage();
+  saveSort(here, 'x', partWay(undefined, [['a', 'b']]), 1);
+  assert.equal(makeBackup(here).saves.length, 1);
+  const file = memoryStorage();
+  saveFinished(file, 'x', finished('done'), 5);
+  restore(here, file);
+  assert.equal(loadSort(here, list).decisions.length, 1);
+});
+
+test('two of your own lists with the same songs both arrive', () => {
+  const from = memoryStorage();
+  from.setItem('ownLists', JSON.stringify([
+    { id: 'own:two', name: 'Mine (2)', songs }, { id: 'own:one', name: 'Mine', songs }]));
+  const to = memoryStorage();
+  restore(to, from);
+  assert.deepEqual(loadOwnLists(to).map(l => l.id), ['own:two', 'own:one']);
+});
+
+test('a ranking here from before the list changed is kept when the file takes its place', () => {
+  const here = memoryStorage();
+  saveFinished(here, 'x', finished('before'), 9);
+  const more = [...songs, 'd'];
+  const file = memoryStorage();
+  saveFinished(file, 'x', { ...finished('after'), order: more, ranking: more }, 5);
+  applyRestore(here, planRestore(here, fileOf(file), () => more).writes);
+  assert.equal(loadSort(here, { id: 'x', songs: more }).runId, 'after');
+  assert.deepEqual(loadPast(here, 'x').map(r => r.runId), ['before']);
+});
+
+test('a backup dated with text is refused', () => {
+  assert.equal(readBackup('{"app":"samia-song-sorter","v":1,"madeAt":"2026-01-01"}'), null);
+});

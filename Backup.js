@@ -37,7 +37,8 @@ export const isEmptyBackup = (backup) => !backup.lists.length && !backup.saves.l
 /** A backup file's text, with anything damaged left out; null when it is not a backup */
 export function readBackup(text) {
   const data = parse(text);
-  if (data?.app !== APP || data.v !== VERSION || !Number.isFinite(new Date(data.madeAt ?? NaN).getTime())) return null;
+  if (data?.app !== APP || data.v !== VERSION || typeof data.madeAt !== 'number' ||
+    Number.isNaN(new Date(data.madeAt).getTime())) return null;
   const entries = (list, ok) => (Array.isArray(list) ? list : [])
     .filter(e => typeof e?.listId === 'string' && e.listId !== '' && ok(e.record));
   return {
@@ -75,11 +76,13 @@ export function planRestore(storage, backup, songsOf) {
 
   // Your own lists first: a list may arrive under another id
   const lists = loadOwnLists(storage);
+  // Matched by songs only with a list the file has no other copy of
+  const unmatched = lists.filter(l => !backup.lists.some(b => b.id === l.id));
   const ids = new Map();
   let added = false;
   for (const list of backup.lists) {
     const here = lists.find(l => l.id === list.id);
-    const same = here && sameSongs(here.songs, list.songs) ? here : findSameList(lists, list);
+    const same = here && sameSongs(here.songs, list.songs) ? here : findSameList(unmatched, list);
     if (same) {
       ids.set(list.id, same.id);
       continue;
@@ -111,26 +114,24 @@ export function planRestore(storage, backup, songsOf) {
     // The page deletes a save that no longer fits its list
     const fits = !listSongs || fitsList(record, listSongs);
     const hereFits = here && (!listSongs || fitsList(here, listSongs));
-    const take = () => writes.set(key, JSON.stringify(record));
+    // A finished ranking here is never written over: it joins the past ones
+    const take = () => {
+      if (here?.finished) writes.set(`${PAST}${listId}:${here.runId}`, read(key));
+      writes.set(key, JSON.stringify(record));
+    };
 
     if (record.finished) {
       if (here?.runId === record.runId || read(`${PAST}${listId}:${record.runId}`) !== null) continue;
       if (here?.finished) both.push({listId, name: listName(listId)});
       if (!fits) addPast(listId, record);
-      else if (!hereFits) take();
-      else if (here.finished && record.savedAt > here.savedAt) {
-        writes.set(`${PAST}${listId}:${here.runId}`, read(key));
-        take();
-      } else addPast(listId, record);
+      else if (!hereFits || (here.finished && record.savedAt > here.savedAt)) take();
+      else addPast(listId, record);
     } else if (fits) {
-      if (!hereFits) take();
+      if (!here) take();
       else if (here.finished) {
         // Newer than the ranking: a later go at the list, as Rank Again is
-        if (record.savedAt > here.savedAt) {
-          writes.set(`${PAST}${listId}:${here.runId}`, read(key));
-          take();
-        }
-      } else if (carriesOn(record, here)) take();
+        if (!hereFits || record.savedAt > here.savedAt) take();
+      } else if (!hereFits || carriesOn(record, here)) take();
       else if (JSON.stringify([here.decisions, here.imports]) !== JSON.stringify([record.decisions, record.imports])) {
         kept.push({listId, name: listName(listId)});
       }
