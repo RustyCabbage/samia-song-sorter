@@ -56,7 +56,7 @@ function checkList(name, songs) {
   return {name: tidyListName(name) || 'My List', songs: clean};
 }
 
-const newId = () => 'own:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+export const newId = () => 'own:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 /** The lists kept in this browser, oldest first; unreadable ones are left out */
 export function loadOwnLists(storage) {
@@ -83,7 +83,7 @@ function write(storage, lists) {
 }
 
 // `name`, or "name (2)" and so on when another list already has it
-function freeName(lists, name, id) {
+export function freeName(lists, name, id) {
   const taken = new Set(lists.filter(l => l.id !== id).map(l => l.name));
   let free = name;
   for (let n = 2; taken.has(free); n++) {

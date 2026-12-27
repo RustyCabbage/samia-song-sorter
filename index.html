@@ -28,6 +28,8 @@
   <script type="module" src="SongText.js"></script>
   <script type="module" src="LinkImport.js"></script>
   <script type="module" src="SavedSort.js"></script>
+  <script type="module" src="Backup.js"></script>
+  <script type="module" src="BackupScreen.js"></script>
   <script type="module" src="MeshColors.js"></script>
   <script type="module" src="NotificationManager.js"></script>
   <script type="module" src="FaviconManager.js"></script>
@@ -157,6 +159,11 @@
       </label>
       <label for="sansFontToggle" id="sansFontLabel" class="slider-label">Sans-serif</label>
     </div>
+  </div>
+  <div id="backupRow" class="backup-row" hidden>
+    <button type="button" id="saveBackup" class="copy-text">Save Backup</button>
+    <button type="button" id="restoreBackup" class="copy-text">Restore Backup</button>
+    <input type="file" id="backupFile" accept=".json,application/json" hidden>
   </div>
 </section>
 
@@ -304,6 +311,23 @@
     </div>
   </div>
 </div>
+
+<dialog id="restoreDialog" class="modal-content restore-dialog" aria-labelledby="restoreTitle">
+  <div class="modal-header">
+    <h3 class="modal-title" id="restoreTitle">Restore Backup</h3>
+    <button type="button" id="closeRestore" class="close-button" aria-label="Close">&times;</button>
+  </div>
+  <div class="modal-body">
+    <p id="restoreDate"></p>
+    <ul id="restoreCounts"></ul>
+    <p id="restoreBoth"></p>
+    <p id="restoreKept"></p>
+  </div>
+  <div class="modal-footer">
+    <button type="button" id="cancelRestore" class="button small-button">Cancel</button>
+    <button type="button" id="confirmRestore" class="button small-button" autofocus>Restore</button>
+  </div>
+</dialog>
 
 <footer>
   <p class="source"><a href="https://github.com/RustyCabbage/samia-song-sorter" target="_blank">source</a></p>

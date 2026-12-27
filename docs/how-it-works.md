@@ -27,12 +27,13 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | `scripts/cover-theme.mjs`, `scripts/jpeg-thumb.mjs` | Turn a cover JPEG into a theme (see Themes), with the repo's own JPEG reader instead of an image dependency |
 | `ImportExportManager.js` | Copy and import controls and the import dialog |
 | `SavedSort.js` | Keeps one sort per list, in progress or finished, and its past rankings in `localStorage` (see Saved sorts) |
+| `Backup.js`, `BackupScreen.js` | Save Backup and Restore Backup (see Backups) |
 | `OwnListScreen.js`, `OwnLists.js`, `LinkImport.js`, `SongText.js` | Lists a visitor pastes in (see Your own lists) |
 | `relay/spotify-relay.js` | Cloudflare Worker that reads Spotify tracklists for the page (`docs/spotify-relay.md`); not served by the site's code |
 | `DecisionText.js` | Reads and writes decisions as text (`1. Song A > Song B`) and picks which imported decisions to add |
 | `FaviconManager.js`, `NotificationManager.js` | Favicon colour per theme; toast messages |
 
-`SavedSort.js` and `DecisionText.js` have no DOM, so tests run them in Node.
+`SavedSort.js`, `Backup.js` and `DecisionText.js` have no DOM, so tests run them in Node.
 
 ## Adding lists
 
@@ -161,6 +162,19 @@ Each list has at most one save, besides its past rankings, under `savedSort:<lis
 - Tapping one opens it on the results screen with its finish time and "Delete This Ranking", which asks first. A redo there changes that ranking alone and keeps its finish time.
 - "Compare with" shows when the list has another finished ranking. Each song then shows its place there: "was 3" for an earlier ranking, "later 3" when a past ranking is compared with a newer one, "same", or "not in it". Its arrow points up when the song stands higher in the newer of the two. The choice is not saved.
 - `tests/past-rankings.test.mjs` covers the storage; the browser test the screens.
+
+## Backups
+
+"Save Backup", at the bottom of the list screen, downloads `song-sorter-backup-YYYY-MM-DD.json`: your own lists, every save (in progress or finished) and every past ranking. The font choice is not in it. "Restore Backup" reads such a file, shows what it holds and, once confirmed, adds it to what the browser has. Both are hidden when storage is blocked.
+
+- Two finished rankings of a list: the newer one (`savedAt`) is the list's, the older becomes a past ranking.
+- A sort in progress in the browser stays, unless the file's is the same sort (order and sorter) with every one of its answers and more.
+- A finished ranking and a sort in progress: a sort here stays and the file's ranking becomes a past one. A file's sort takes the place of a ranking here, which becomes a past one, only when the sort is newer; an older one is left out.
+- A finished ranking made before the site's list changed becomes a past ranking; a sort in progress from then is left out.
+- One of your own lists with the same id but other songs arrives as a second list, "name (2)", with the file's rankings. A list with the same name and songs under another id is taken as the same list.
+- Restoring the same file again changes nothing. If storage has no room for all of it, nothing is written.
+- Records that do not hold together are skipped, as are files without `app: "samia-song-sorter"` and `v: 1`.
+- Tests: `tests/backup.test.mjs` and the browser test.
 
 ## When the page cannot load
 
