@@ -2002,6 +2002,37 @@ test('with reduced motion asked for, the backdrop canvas does not move', async (
   await context.close();
 });
 
+// A device that cannot keep up: the drift stops, and the next visit starts still
+test('when frames keep coming late the backdrop stops moving, and stays stopped after a reload', async () => {
+  const { page, context, errors } = await open(DESKTOP);
+  const picture = () => page.locator('.backdrop canvas').evaluate(c => c.toDataURL());
+  const moved = async () => {
+    await page.waitForTimeout(1000);
+    const first = await picture();
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    return await picture() !== first;
+  };
+  assert.equal(await moved(), true, 'the backdrop does not move to begin with');
+  // Every frame now arrives 60 ms late, as on a device that is struggling
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = fn => setTimeout(() => frame(fn), 60);
+  });
+  await page.waitForFunction(() => localStorage.getItem('backdropStill'), null, { timeout: 30000 });
+  assert.equal(await moved(), false, 'the backdrop moves on a slow device');
+  await page.reload();
+  await page.locator('.backdrop canvas').waitFor();
+  assert.equal(await moved(), false, 'the backdrop moves again after a reload');
+  // A week later the page tries again
+  await page.evaluate(() => localStorage.setItem('backdropStill', String(Date.now() - 8 * 24 * 60 * 60 * 1000)));
+  await page.reload();
+  await page.locator('.backdrop canvas').waitFor();
+  assert.equal(await moved(), true, 'an old result still holds the backdrop');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 // Your own list: paste, sort, come back, share by link, edit, delete
 for (const viewport of [PHONE, DESKTOP]) {
   test(`your own list at ${viewport.width}px: paste, sort, keep, share, edit, delete`, async () => {

@@ -2,7 +2,7 @@
 // The browser test checks these against the CSS animation itself.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { easeInOut, fieldsAt, PHONE_WIDTH } from '../Backdrop.js';
+import { easeInOut, fieldsAt, lagMeter, LAG_WINDOW, PHONE_WIDTH, SLOW_GAP } from '../Backdrop.js';
 
 test('ease-in-out matches CSS at its ends, middle and known points', () => {
   assert.equal(easeInOut(0), 0);
@@ -30,4 +30,30 @@ test('the drift goes back and forth: one full cycle later each field is in the s
   a.forEach((f, i) => {
     assert.ok(Math.abs(f.cx - b[i].cx) < 1e-6 && Math.abs(f.cy - b[i].cy) < 1e-6);
   });
+});
+
+const feed = (meter, gap, times) => Array.from({length: times}, () => meter.add(gap));
+
+test('steady lag stops the drift, after a full window of samples and not before', () => {
+  const results = feed(lagMeter(), SLOW_GAP + 10, LAG_WINDOW);
+  assert.equal(results.indexOf(true), LAG_WINDOW - 1);
+});
+
+test('normal frames do not stop the drift, nor does a battery saver at 30 a second', () => {
+  for (const gap of [17, 33, 67]) assert.ok(!feed(lagMeter(), gap, 500).includes(true), String(gap));
+});
+
+test('a short busy spell does not stop the drift', () => {
+  const meter = lagMeter();
+  for (let i = 0; i < 10; i++) {
+    assert.ok(!feed(meter, 33, 30).includes(true));
+    assert.ok(!feed(meter, 500, 15).includes(true));
+  }
+});
+
+test('reset forgets the samples so far', () => {
+  const meter = lagMeter();
+  feed(meter, 200, LAG_WINDOW - 1);
+  meter.reset();
+  assert.equal(meter.add(200), false);
 });
