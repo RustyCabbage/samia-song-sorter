@@ -44,9 +44,14 @@ const FADE = 0.6;
 
 // Two frames taking longer than this (ms) is a slow sample
 export const SLOW_GAP = 75;
-// The drift stops when two thirds of the last LAG_WINDOW samples are slow,
-// about 4 s of steady lag or more. A shorter busy spell does not stop it.
-export const LAG_WINDOW = 45;
+// The drift stops when two thirds of the samples from the last LAG_MS are
+// slow. Slow samples come further apart than good ones, so a busy spell has to
+// last about 5 s to get there.
+export const LAG_MS = 6000;
+// Fewer samples than this say too little
+const LAG_SAMPLES = 8;
+// A pause this long (ms) between samples (a dropdown held, say) starts again
+const LAG_BREAK = 2000;
 // Samples taken after a page opens before it stops checking, about 20 s
 const MAX_SAMPLES = 250;
 // Loading is slow on any device, so wait this long (ms) before counting
@@ -55,14 +60,18 @@ const SETTLE = 3000;
 export const REMEMBER_MS = 7 * 24 * 60 * 60 * 1000;
 const STILL_KEY = 'backdropStill';
 
-// add(gap) takes one sample and says whether the device is lagging
+// add(gap, at) takes one sample, made at `at` ms, and says whether the device
+// is lagging
 export function lagMeter() {
   let recent = [];
   return {
-    add(gap) {
-      recent.push(gap > SLOW_GAP);
-      if (recent.length > LAG_WINDOW) recent.shift();
-      return recent.length === LAG_WINDOW && recent.filter(Boolean).length >= LAG_WINDOW * 2 / 3;
+    add(gap, at) {
+      if (recent.length && at - recent.at(-1).at > LAG_BREAK) recent = [];
+      recent.push({at, slow: gap > SLOW_GAP});
+      // Keep one sample from LAG_MS ago or earlier, to show the time is covered
+      while (recent.length > 1 && at - recent[1].at >= LAG_MS) recent.shift();
+      return at - recent[0].at >= LAG_MS && recent.length >= LAG_SAMPLES &&
+        recent.filter(s => s.slow).length >= recent.length * 2 / 3;
     },
     reset() {
       recent = [];
@@ -169,9 +178,8 @@ export function startBackdrop(root = document) {
   let pausedFor = 0;
   const clock = now => (pausedAt ?? now) - pausedFor;
   // Set once the device is found too slow: the time the picture stays at. A
-  // visit that remembers this starts with the fields where they rest.
-  const remembered = rememberedSlow();
-  let stillAt = remembered ? 0 : null;
+  // visit that remembers this stays where the drift starts, as the CSS spans do.
+  let stillAt = rememberedSlow() ? 0 : null;
   const meter = lagMeter();
   let samples = 0;
   let sampling = false;
@@ -206,7 +214,7 @@ export function startBackdrop(root = document) {
     ctx.setTransform(canvas.width / innerWidth, 0, 0, canvas.height / innerHeight, 0, 0);
     ctx.fillStyle = rgba(c.page, 1);
     ctx.fillRect(0, 0, innerWidth, innerHeight);
-    fieldsAt(t, innerWidth, innerHeight, !reduced.matches && !remembered).forEach(({cx, cy, r}, i) => {
+    fieldsAt(t, innerWidth, innerHeight, !reduced.matches).forEach(({cx, cy, r}, i) => {
       // radial-gradient(closest-side, colour 30%, transparent 72%)
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
       g.addColorStop(0.3, rgba(c.fields[i], 1));
@@ -259,7 +267,7 @@ export function startBackdrop(root = document) {
       // The tab was hidden in between, so the gap says nothing
       if (drawnAt !== settledAt || document.hidden) return;
       samples++;
-      if (meter.add(performance.now() - from)) {
+      if (meter.add(performance.now() - from, performance.now())) {
         stillAt = (clock(now) - start) / 1000;
         rememberSlow();
       }
