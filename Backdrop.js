@@ -57,7 +57,7 @@ const MAX_SAMPLES = 250;
 // Loading is slow on any device, so wait this long (ms) before counting
 const SETTLE = 3000;
 // How long a slow result is remembered before the page tries moving again
-export const REMEMBER_MS = 7 * 24 * 60 * 60 * 1000;
+export const REMEMBER_MS = 24 * 60 * 60 * 1000;
 const STILL_KEY = 'backdropStill';
 
 // add(gap, at) takes one sample, made at `at` ms, and says whether the device
