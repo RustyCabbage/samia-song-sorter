@@ -8,7 +8,12 @@
 // second. The browser scales it up; the fields are soft, so it looks the same.
 // If this module does not run, the CSS spans stay and still work.
 //
-// fieldsAt and easeInOut are pure and exported for tests.
+// On a device that cannot keep up, the drift stops and the picture stays. The
+// page cannot ask how fast a device is, so it times its own frames: after a
+// draw, how long until the next two frames. That is about 33 ms at 60 frames a
+// second, and 67 ms where a battery saver limits the page to 30.
+//
+// fieldsAt, easeInOut and lagMeter are pure and exported for tests.
 
 // One field per span in styles/backdrop.css, in the same order. Positions are
 // that file's top/left/right/bottom offsets; size is 90vmax.
@@ -36,6 +41,62 @@ const SCALE = 1 / 8;
 const FPS = 15;
 // Theme changes fade over this many seconds.
 const FADE = 0.6;
+
+// Two frames taking longer than this (ms) is a slow sample
+export const SLOW_GAP = 75;
+// The drift stops when two thirds of the samples from the last LAG_MS are
+// slow. Slow samples come further apart than good ones, so a busy spell has to
+// last about 5 s to get there.
+export const LAG_MS = 6000;
+// Fewer samples than this say too little
+const LAG_SAMPLES = 8;
+// A pause this long (ms) between samples (a dropdown held, say) starts again
+const LAG_BREAK = 2000;
+// Samples taken after a page opens before it stops checking, about 20 s
+const MAX_SAMPLES = 250;
+// Loading is slow on any device, so wait this long (ms) before counting
+const SETTLE = 3000;
+// How long a slow result is remembered before the page tries moving again
+export const REMEMBER_MS = 7 * 24 * 60 * 60 * 1000;
+const STILL_KEY = 'backdropStill';
+
+// add(gap, at) takes one sample, made at `at` ms, and says whether the device
+// is lagging
+export function lagMeter() {
+  let recent = [];
+  return {
+    add(gap, at) {
+      if (recent.length && at - recent.at(-1).at > LAG_BREAK) recent = [];
+      recent.push({at, slow: gap > SLOW_GAP});
+      // Keep one sample from LAG_MS ago or earlier, to show the time is covered
+      while (recent.length > 1 && at - recent[1].at >= LAG_MS) recent.shift();
+      return at - recent[0].at >= LAG_MS && recent.length >= LAG_SAMPLES &&
+        recent.filter(s => s.slow).length >= recent.length * 2 / 3;
+    },
+    reset() {
+      recent = [];
+    },
+  };
+}
+
+// The saved result is only a convenience: blocked storage just means the page
+// measures again next time
+function rememberedSlow() {
+  try {
+    const age = Date.now() - Number(localStorage.getItem(STILL_KEY) ?? NaN);
+    return age >= 0 && age < REMEMBER_MS;
+  } catch {
+    return false;
+  }
+}
+
+function rememberSlow() {
+  try {
+    localStorage.setItem(STILL_KEY, String(Date.now()));
+  } catch {
+    // Full or blocked storage
+  }
+}
 
 // CSS "ease-in-out": cubic-bezier(0.42, 0, 0.58, 1)
 export function easeInOut(p) {
@@ -116,6 +177,13 @@ export function startBackdrop(root = document) {
   let pausedAt = null;
   let pausedFor = 0;
   const clock = now => (pausedAt ?? now) - pausedFor;
+  // Set once the device is found too slow: the time the picture stays at. A
+  // visit that remembers this stays where the drift starts, as the CSS spans do.
+  let stillAt = rememberedSlow() ? 0 : null;
+  const meter = lagMeter();
+  let samples = 0;
+  let sampling = false;
+  let settledAt = performance.now() + SETTLE;
 
   function readColours() {
     const style = getComputedStyle(document.documentElement);
@@ -142,7 +210,7 @@ export function startBackdrop(root = document) {
       }
     }
     shown = c;
-    const t = (clock(now) - start) / 1000;
+    const t = stillAt ?? (clock(now) - start) / 1000;
     ctx.setTransform(canvas.width / innerWidth, 0, 0, canvas.height / innerHeight, 0, 0);
     ctx.fillStyle = rgba(c.page, 1);
     ctx.fillRect(0, 0, innerWidth, innerHeight);
@@ -180,12 +248,31 @@ export function startBackdrop(root = document) {
   const tick = safely(now => {
     frame = 0;
     const fading = draw(now);
-    const moving = !reduced.matches && pausedAt === null;
+    const moving = !reduced.matches && stillAt === null && pausedAt === null;
+    if (moving && !fading) measure(now);
     if (fading) frame = requestAnimationFrame(tick);
     else if (moving) frame = setTimeout(() => {
       frame = requestAnimationFrame(tick);
     }, 1000 / FPS);
   });
+
+  // Time the two frames after this draw; stop the drift if they keep being late
+  function measure(now) {
+    if (sampling || samples >= MAX_SAMPLES || now < settledAt || document.hidden) return;
+    sampling = true;
+    const from = performance.now();
+    const drawnAt = settledAt;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      sampling = false;
+      // The tab was hidden in between, so the gap says nothing
+      if (drawnAt !== settledAt || document.hidden) return;
+      samples++;
+      if (meter.add(performance.now() - from, performance.now())) {
+        stillAt = (clock(now) - start) / 1000;
+        rememberSlow();
+      }
+    }));
+  }
 
   function wake() {
     if (!frame) frame = requestAnimationFrame(tick);
@@ -195,7 +282,8 @@ export function startBackdrop(root = document) {
     const next = readColours();
     if (colours && JSON.stringify(next) === JSON.stringify(colours)) return;
     // The first theme is set as the page opens: show it at once
-    if (colours && themed) {
+    // A still backdrop changes at once: a fade is many frames
+    if (colours && themed && stillAt === null) {
       // From what is on screen, so a change mid-fade does not jump
       fadeFrom = shown ?? colours;
       fadeStart = performance.now();
@@ -223,6 +311,11 @@ export function startBackdrop(root = document) {
     wake();
   }));
   reduced.addEventListener?.('change', wake);
+  // Coming back to a tab is slow for a moment: start the count again
+  document.addEventListener('visibilitychange', () => {
+    meter.reset();
+    settledAt = performance.now() + SETTLE;
+  });
   // Hold still while a list is being picked, so the dropdown opens without
   // the browser also redrawing the backdrop. A choice (change) or leaving
   // the dropdown starts the drift again, so a dropdown that keeps focus after
