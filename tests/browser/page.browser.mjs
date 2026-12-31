@@ -2024,8 +2024,8 @@ test('when frames keep coming late the backdrop stops moving, and stays stopped 
   await page.reload();
   await page.locator('.backdrop canvas').waitFor();
   assert.equal(await moved(), false, 'the backdrop moves again after a reload');
-  // A week later the page tries again
-  await page.evaluate(() => localStorage.setItem('backdropStill', String(Date.now() - 8 * 24 * 60 * 60 * 1000)));
+  // A day later the page tries again
+  await page.evaluate(() => localStorage.setItem('backdropStill', String(Date.now() - 25 * 60 * 60 * 1000)));
   await page.reload();
   await page.locator('.backdrop canvas').waitFor();
   assert.equal(await moved(), true, 'an old result still holds the backdrop');
