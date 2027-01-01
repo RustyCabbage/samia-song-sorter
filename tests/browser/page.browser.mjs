@@ -2269,9 +2269,6 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
   });
 }
 
-// scripts/check.mjs adds these up, so no part can drop a test unseen
-console.log(`part ${part} has ${inPart} of ${testCount} tests`);
-
 for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
   test(`the timer picks at random, stops after three, and the picks can be ticked (${name})`, async () => {
     const { page, context, errors, songs } = await open(viewport);
@@ -2315,11 +2312,22 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     assert.equal(await page.locator('#redoCount').textContent(), '3 answers marked wrong');
     assert.equal(await sideScroll(page), 0, 'results screen scrolls sideways');
 
-    // A redo has no timer
+    // A redo has no timer. Dropping many answers makes sure it asks something
+    for (const box of (await page.locator('#decisionHistoryBody tr:not(.marked) .wrong-tick').all()).slice(0, 10)) {
+      await box.check();
+    }
     await page.click('#redoButton');
+    await page.clock.runFor(200);
+    assert.equal(await resultsShown(page), false);
+    const question = await page.locator('#comparison').textContent();
     await page.clock.runFor(11000);
-    if (!await resultsShown(page)) assert.ok(await page.locator('#timerRow').isHidden());
+    assert.equal(await page.locator('#comparison').textContent(), question);
+    assert.ok(await page.locator('#timerRow').isHidden());
+    assert.ok(await page.locator('#sortTimerToggle').isHidden());
     assert.deepEqual(errors, []);
     await context.close();
   });
 }
+
+// scripts/check.mjs adds these up, so no part can drop a test unseen
+console.log(`part ${part} has ${inPart} of ${testCount} tests`);

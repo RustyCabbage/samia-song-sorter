@@ -436,6 +436,7 @@ html.sans-font .results-container li.top {
   margin-top: 0.9em;
 }
 
+.toggle-row[hidden],
 .timer-row[hidden],
 .timer-stopped[hidden],
 .random-row[hidden] {

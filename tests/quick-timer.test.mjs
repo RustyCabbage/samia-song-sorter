@@ -149,13 +149,18 @@ for (const [name, SorterClass] of Object.entries(SORTERS)) {
     // A redo keeps the mark on a kept pick, through an undo part-way too
     const log = songSorterFactory.getDecisionHistory().filter(d => d.type !== 'infer');
     const drop = log.findLast(d => !d.random);
-    songSorterFactory.redoSorting(log.filter(d => d !== drop), log.length);
+    const kept = log.filter(d => d === log.find(e => e.random) || log.indexOf(d) < 2);
+    assert.ok(drop && kept.length < log.length);
+    songSorterFactory.redoSorting(kept, log.length);
     await settle();
     assert.equal(marked().length, 1);
-    if (open()) {
-      songSorterFactory.pickAtRandom(open().id);
-      await settle();
-      assert.equal(marked().length, 2);
-    }
+    songSorterFactory.pickAtRandom(open().id);
+    await settle();
+    songSorterFactory.handleOption(true, open().id);
+    await settle();
+    songSorterFactory.undoLast();
+    await settle();
+    await settle();
+    assert.equal(marked().length, 2);
   });
 }

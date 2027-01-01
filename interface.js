@@ -346,7 +346,7 @@ const timer = new QuickTimer({
     clearTimeout(guardTimer);
     DOM.choices.classList.add('fresh');
     guardTimer = setTimeout(() => DOM.choices.classList.remove('fresh'), FRESH_ROW_MS);
-    const focused = DOM.choices.contains(document.activeElement);
+    const focused = DOM.choices.contains(document.activeElement) || DOM.timerRow.contains(document.activeElement);
     songSorterFactory.pickAtRandom(id);
     // The buttons are now hidden: the keyboard carries on from Continue
     if (focused && timer.holds.has('stopped')) DOM.timerContinue.focus();
