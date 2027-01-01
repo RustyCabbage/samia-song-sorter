@@ -28,6 +28,7 @@
   <script type="module" src="SongText.js"></script>
   <script type="module" src="LinkImport.js"></script>
   <script type="module" src="SavedSort.js"></script>
+  <script type="module" src="QuickTimer.js"></script>
   <script type="module" src="Backup.js"></script>
   <script type="module" src="BackupScreen.js"></script>
   <script type="module" src="MeshColors.js"></script>
@@ -154,6 +155,18 @@
     </div>
     <div class="toggle-row">
       <label class="switch">
+        <input type="checkbox" id="timerToggle" class="slider-toggle">
+        <span class="slider"></span>
+      </label>
+      <label for="timerToggle" class="slider-label">Timer</label>
+      <select id="timerSeconds" class="timer-select" aria-label="Time per question" hidden>
+        <option value="10">10 seconds</option>
+        <option value="30">30 seconds</option>
+        <option value="60">1 minute</option>
+      </select>
+    </div>
+    <div class="toggle-row">
+      <label class="switch">
         <input type="checkbox" id="sansFontToggle" class="slider-toggle">
         <span class="slider"></span>
       </label>
@@ -182,6 +195,15 @@
     <button id="btnA" class="button choice-button scale-hover"></button>
     <button id="btnB" class="button choice-button scale-hover"></button>
   </div>
+  <div id="timerRow" class="timer-row" aria-live="off" hidden>
+    <progress id="timerBar" class="timer-bar" max="100" value="100" aria-label="Time left"></progress>
+    <span id="timerLeft" class="timer-left"></span>
+    <button type="button" id="timerPause" class="leave-button">Pause</button>
+  </div>
+  <div id="timerStopped" class="timer-stopped" hidden>
+    <p>Paused after 3 random picks in a row.</p>
+    <button type="button" id="timerContinue" class="button action-button">Continue</button>
+  </div>
   <p id="saveNote" class="save-note">Refreshing loses progress.</p>
   <div class="sorting-actions">
     <button type="button" id="undoButton" class="leave-button undo-button" disabled>Undo</button>
@@ -198,6 +220,18 @@
       <label for="sortFocusModeToggle" id="sortFocusModeLabel" class="slider-label">Focus mode</label>
       <button type="button" class="help-button" aria-expanded="false" aria-controls="sortFocusModeHelp" aria-label="About focus mode">?</button>
       <p id="sortFocusModeHelp" class="help-text" hidden><span>One question at a time. Off: up to 10 at once, any order. Same total.</span></p>
+    </div>
+    <div class="toggle-row">
+      <label class="switch">
+        <input type="checkbox" id="sortTimerToggle" class="slider-toggle">
+        <span class="slider"></span>
+      </label>
+      <label for="sortTimerToggle" class="slider-label">Timer</label>
+      <select id="sortTimerSeconds" class="timer-select" aria-label="Time per question" hidden>
+        <option value="10">10 seconds</option>
+        <option value="30">30 seconds</option>
+        <option value="60">1 minute</option>
+      </select>
     </div>
     <div class="toggle-row">
       <label class="switch">
@@ -249,6 +283,10 @@
     <details id="historyFold" class="history-fold">
     <summary><h2>Preference History</h2> <span id="historyCount" class="history-count"></span></summary>
     <p class="fix-hint">Tick wrong answers. Only affected songs are asked again.</p>
+    <div id="randomRow" class="random-row" hidden>
+      <span id="randomCount"></span>
+      <button type="button" id="tickRandom" class="copy-text">Tick All Random</button>
+    </div>
     <div class="decision-table">
       <table aria-label="Preference history">
         <thead>

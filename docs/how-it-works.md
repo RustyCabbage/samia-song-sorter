@@ -1,6 +1,6 @@
 # How it works
 
-As of 2026-12-26.
+As of 2027-01-01.
 
 ## Shape
 
@@ -30,6 +30,7 @@ A static site with no build step and no runtime dependencies. GitHub Pages serve
 | `Backup.js`, `BackupScreen.js` | Save Backup and Restore Backup (see Backups) |
 | `OwnListScreen.js`, `OwnLists.js`, `LinkImport.js`, `SongText.js` | Lists a visitor pastes in (see Your own lists) |
 | `relay/spotify-relay.js` | Cloudflare Worker that reads Spotify tracklists for the page (`docs/spotify-relay.md`); not served by the site's code |
+| `QuickTimer.js` | The countdown on each question (see Timer) |
 | `DecisionText.js` | Reads and writes decisions as text (`1. Song A > Song B`) and picks which imported decisions to add |
 | `FaviconManager.js`, `NotificationManager.js` | Favicon colour per theme; toast messages |
 
@@ -85,6 +86,18 @@ Every theme comes from a Spotify image. `npm run add` fetches the embed page's i
 - There are no ties.
 - Every question not waiting on another answer is open at once. Merge sort runs all merges together, each passing songs on as it places them, so the next round can start early. Ford-Johnson asks each pairing, deeper rounds included, as soon as both songs are known; its insertions stay one at a time, since each answer picks the next question. The questions asked do not depend on answer order (`tests/open-questions.test.mjs`).
 - The list view (default) shows up to 10 open questions as rows and how many wait. The next waiting question takes an answered row's place, so rows under the pointer do not move; others join the bottom. A row new in its place, or moved up because nothing filled a gap, is faded and ignores taps for 0.4 s after its last move (`FRESH_ROW_MS`, class `fresh`), so a second tap cannot answer an unread question. Keyboard answers are not held back. Focus mode (a switch, off by default) shows the oldest open question as two big buttons. In code the list view is `state.listView`, the opposite of the switch (`focusModeToggle`). The sorting screen has its own Focus mode and Sans-serif switches (`sortFocusModeToggle`, `sortSansFontToggle`), kept in step with the first screen's. Switching focus mode mid-sort calls `SongSorterFactory.setShowAll`, which redraws the open questions the new way; queue, answers and progress stay as they were. Rows drawn by the switch all get the `fresh` wait, since they land where the pointer may be. Open questions live in `compareQueue` with an id. `handleOption(selectedLeft, id)` answers one; an import answers every open question it settles. Big buttons and rows answer the id of the question shown (`answerShown`), so a second click before the next is drawn does nothing.
+
+## Timer
+
+An optional limit of 10 seconds, 30 seconds or 1 minute per question, off by default and not kept over visits. When it runs out, one of the two songs is picked at random (`SongSorterFactory.pickAtRandom`).
+
+- One clock cannot cover a list of questions, so the timer turns focus mode on, and turning focus mode off turns it off.
+- The time stands still while the tab is hidden, while the import box is open, and after Pause. After 3 random picks in a row (`STREAK_LIMIT`) the question is hidden until Continue, so a sort left alone is not filled in at random.
+- For 0.4 s after a random pick the two buttons ignore presses, so a late press does not answer an unread question.
+- A redo has no timer.
+- A random pick is an ordinary answer with `random: true` on its history entry. A save of a sort in progress lists those pairs in `random`; a finished record keeps the flag in `log`. Answering the question by hand after an undo removes it.
+- The Preference History tags these answers "random". "Tick All Random" ticks the ones not yet dropped, and a redo asks them again.
+- `QuickTimer.js` has no DOM, so `tests/quick-timer.test.mjs` runs it with a stand-in clock, and the browser test fakes the page's clock.
 
 ## Undo
 
@@ -146,7 +159,7 @@ Each list has at most one save, besides its past rankings, under `savedSort:<lis
 - A list with a sort in progress shows "Sort in progress" with Resume and Start Over in place of Start.
 - Resume starts the same sorter on the saved order, adds the imports, then replays each saved answer as its question comes up (`replay` in `BaseSorter.doComparison`, checked before inference). The shuffle and Ford-Johnson switches do not apply to a resumed sort, and the box says so; focus mode does. "Inferred N comparisons" toasts stay hidden until the person's first answer or import (`tests/known-preference.test.mjs`). The box counts imported decisions apart from the person's answers.
 - "Finish Later" saves at once and returns to the selection screen. Start Over deletes the save.
-- When a sort finishes, a finished record replaces the save: `finished: true`, the song order, the sorter, the ranking, every answer of the history (number, both songs, type, time taken, and the `dropped` and `isNew` marks), the finish time (`savedAt`) and the run's `runId`. A finished redo writes it again with a new finish time. The move arrows and the "Fixed" line are not kept.
+- When a sort finishes, a finished record replaces the save: `finished: true`, the song order, the sorter, the ranking, every answer of the history (number, both songs, type, time taken, and the `dropped`, `isNew` and `random` marks), the finish time (`savedAt`) and the run's `runId`. A finished redo writes it again with a new finish time. The move arrows and the "Fixed" line are not kept.
 - A list with a finished record shows "Ranking finished" with the answer count, the finish time and the top 3 (top 2 for 2 songs), and See Ranking and Rank Again in place of Start. See Ranking opens the results screen with no questions: `SongSorterFactory.restoreSorter` rebuilds the sorter from the song order and the answers not dropped, so copying and fixing work as after the sort. Rank Again moves the record to the past rankings and starts a new sort.
 - On load the page opens on the list saved most recently, in progress or finished.
 - The results screen says "Saved in this browser. Safe to close the tab.", or "Can't save in this browser. Refreshing loses this ranking." when the write failed or storage is blocked. If it fails, what was stored before stays: the sort in progress, or for a redo the earlier ranking.
@@ -198,6 +211,7 @@ A plain script in `index.html` shows "The song lists didn't load..." and hides S
 - focus mode and sans-serif switched mid-sort at phone and desktop width: the view changes, the count carries on, rows shown by the switch wait before taking taps, and the ranking is exact;
 - sans-serif on: titles and song buttons use Inter from `fonts/`;
 - storage filling part-way: the cannot-save note shows, then clears;
+- the timer on a faked clock at phone and desktop width: Pause and the import box hold it, it stops after three random picks, the picks can be ticked, and a redo has no timer;
 - keyboard only: answers keep the focus, Tab reaches the copy and import buttons, the dialog holds Tab and Escape returns the focus;
 - a reload part-way, Resume (Start hidden) and the right final ranking;
 - a reload after finishing: See Ranking gives the same ranking and history, a fix made there survives a second reload with its dropped answers, and Rank Again clears it, at phone and desktop width;
