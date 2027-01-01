@@ -28,6 +28,8 @@ export default class BaseSorter {
       // The person's own answers, [chosen, rejected], in the order given. The
       // history can differ: a resume gives answers again in question order
       answers: [],
+      // pairKey of the answers the timer picked at random
+      random: new Set(),
       nextQuestionId: 0,
       lastDecisionTimestamp: null,
       inferCount: 0
@@ -95,6 +97,7 @@ export default class BaseSorter {
       for (const [chosen, rejected] of saved.imports) this.pushImport({chosen, rejected});
       for (const [chosen, rejected] of saved.decisions) this.replay.set(pairKey(chosen, rejected), chosen);
       this.sortState.answers = [...saved.decisions];
+      this.markRandom(saved.random);
       if (saved.first) this.firstKey = pairKey(...saved.first);
       this.sortState.lastAnswerAt = saved.savedAt;
     } else if (shuffle) {
@@ -129,6 +132,7 @@ export default class BaseSorter {
       this.importedDuringRedo = redo.imports.length > 0;
       for (const [chosen, rejected] of redo.answers) this.replay.set(pairKey(chosen, rejected), chosen);
       this.sortState.answers = [...redo.answers];
+      this.markRandom(redo.random);
       if (redo.first) this.firstKey = pairKey(...redo.first);
     }
 
@@ -150,9 +154,14 @@ export default class BaseSorter {
       // no longer follow from the rest, and a redo works them out again
       if (d.type === 'infer') continue;
       this.addToHistory({
-        comparison: d.comparison, chosen: d.chosen, rejected: d.rejected, elapsedTime: d.elapsedTime ?? null, type: d.type
+        comparison: d.comparison, chosen: d.chosen, rejected: d.rejected, elapsedTime: d.elapsedTime ?? null, type: d.type,
+        ...(d.random && {random: true})
       });
     }
+  }
+
+  markRandom(pairs = []) {
+    for (const [chosen, rejected] of pairs) this.sortState.random.add(pairKey(chosen, rejected));
   }
 
   /**
@@ -262,7 +271,7 @@ export default class BaseSorter {
    * Handle user option selection for the question with `id`, or the first
    * open question when no id is given
    */
-  handleOption(selectedLeft, id = null) {
+  handleOption(selectedLeft, id = null, random = false) {
     const queue = this.sortState.compareQueue;
     const index = id === null ? 0 : queue.findIndex(c => c.id === id);
     if (index < 0 || index >= queue.length) return;
@@ -273,6 +282,9 @@ export default class BaseSorter {
     this.sortState.lastAnswerAt = Date.now();
     const {songA, songB} = comparison;
     this.sortState.answers.push(selectedLeft ? [songA, songB] : [songB, songA]);
+    // Asked again after an undo, an answer given by hand loses the mark
+    if (random) this.sortState.random.add(pairKey(songA, songB));
+    else this.sortState.random.delete(pairKey(songA, songB));
     comparison.resolve({selectedLeft: selectedLeft, type: 'decision'});
     this.scheduleShow();
   }
@@ -312,7 +324,8 @@ export default class BaseSorter {
       chosen: chosen,
       rejected: rejected,
       elapsedTime: elapsedTimeFormatted,
-      type: type
+      type: type,
+      ...(type === 'decision' && this.sortState.random.has(pairKey(chosen, rejected)) && {random: true})
     });
     if (type === 'decision') this.onSaveNeeded?.();
   }
@@ -446,6 +459,7 @@ export default class BaseSorter {
     this.redoKept = [];
     this.firstKey = null;
     this.sortState.answers = [];
+    this.sortState.random.clear();
     this.replay.clear();
     this.sortState.decisionHistory = [];
     this.sortState.compareQueue = [];
@@ -497,10 +511,12 @@ export default class BaseSorter {
   getSnapshot() {
     const history = this.sortState.decisionHistory;
     const {completed, bestCase} = this.sortState.comparisons;
+    const random = history.filter(d => d.random).map(d => [d.chosen, d.rejected]);
     return {
       order: [...this.sortState.order],
       imports: history.filter(d => d.comparison === 'X').map(d => [d.chosen, d.rejected]),
       decisions: this.getAnswers(),
+      ...(random.length > 0 && {random}),
       // When the person last answered or imported, not when this was saved
       lastAnswerAt: this.sortState.lastAnswerAt ?? Date.now(),
       percent: bestCase > 0 ? Math.min(99, Math.floor(completed / bestCase * 100)) : 0

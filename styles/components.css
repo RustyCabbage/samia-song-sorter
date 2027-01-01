@@ -427,3 +427,93 @@ html.sans-font .results-container li.top {
 .restore-dialog .modal-body {
   text-align: left;
 }
+
+/* The timer on each question */
+.timer-row {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  margin-top: 0.9em;
+}
+
+.timer-row[hidden],
+.timer-stopped[hidden],
+.random-row[hidden] {
+  display: none;
+}
+
+.timer-bar {
+  flex: 1;
+  height: 10px;
+  border: none;
+  border-radius: 5px;
+  background: var(--line-color);
+  overflow: hidden;
+  appearance: none;
+}
+
+.timer-bar::-webkit-progress-bar {
+  background: var(--line-color);
+}
+
+.timer-bar::-webkit-progress-value {
+  background: var(--accent-color);
+}
+
+.timer-bar::-moz-progress-bar {
+  background: var(--accent-color);
+}
+
+.timer-left {
+  min-width: 2.8em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-row .leave-button {
+  min-width: 6em;
+  margin: 0;
+}
+
+.timer-stopped {
+  text-align: center;
+}
+
+/* Dimmed for a moment after a random pick, when presses are ignored */
+.choice-buttons.fresh {
+  opacity: 0.5;
+}
+
+.timer-select {
+  margin-left: auto;
+  min-height: 36px;
+  padding: 0.3em 0.6em;
+  font: inherit;
+  font-size: 0.875em;
+  border: 1px solid var(--line-color);
+  border-radius: var(--tile-radius);
+  background: var(--button-color);
+  color: var(--button-text-color);
+}
+
+.timer-select[hidden] {
+  display: none;
+}
+
+.random-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+}
+
+.random-tag {
+  display: inline-block;
+  padding: 0 0.5em;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.72em;
+  font-weight: 400;
+  white-space: nowrap;
+}

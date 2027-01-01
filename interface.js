@@ -9,6 +9,7 @@ import {
   archiveFinished, canSave, claimSort, clearOwnSort, clearPast, clearSort, isAheadElsewhere, isPastStored, isStored,
   latestSavedListId, loadPast, loadSort, readFinished, saveFinished, savePast, saveSort
 } from './SavedSort.js';
+import {QuickTimer} from './QuickTimer.js';
 import {answerChain, answerModels, fewestToDrop, movedSongs} from './sorter/FixMistakes.js';
 
 // Elements by id, looked up once
@@ -50,6 +51,19 @@ const DOM = (() => {
     importDecisionsButton: "importDecisionsButton",
     sortFocusModeToggle: "sortFocusModeToggle",
     sortSansFontToggle: "sortSansFontToggle",
+    timerToggle: "timerToggle",
+    timerSeconds: "timerSeconds",
+    sortTimerToggle: "sortTimerToggle",
+    sortTimerSeconds: "sortTimerSeconds",
+    timerRow: "timerRow",
+    timerBar: "timerBar",
+    timerLeft: "timerLeft",
+    timerPause: "timerPause",
+    timerStopped: "timerStopped",
+    timerContinue: "timerContinue",
+    randomRow: "randomRow",
+    randomCount: "randomCount",
+    tickRandom: "tickRandom",
     cleanPrefsToggle: "cleanPrefsToggle",
 
     // Results interface
@@ -113,6 +127,8 @@ const state = (() => {
     listView: (value) => {
       DOM.focusModeToggle.checked = !value;
       DOM.sortFocusModeToggle.checked = !value;
+      // The timer needs one question at a time
+      if (value && timer.seconds > 0) setTimer(false);
       // Switched in the middle of a sort: show the open questions the new way
       if (!DOM.sortingInterface.hidden) showQuestionView();
     },
@@ -315,6 +331,63 @@ function setupHelpHints() {
       }
     });
   }
+}
+
+// The optional countdown on each question (QuickTimer.js). One clock cannot
+// cover a list of questions, so it goes with focus mode. A redo is untimed.
+// After a random pick the big buttons ignore presses for FRESH_ROW_MS, so a
+// late press does not answer an unread question.
+let guardUntil = 0;
+let guardTimer = null;
+
+const timer = new QuickTimer({
+  onExpire: (id) => {
+    guardUntil = performance.now() + FRESH_ROW_MS;
+    clearTimeout(guardTimer);
+    DOM.choices.classList.add('fresh');
+    guardTimer = setTimeout(() => DOM.choices.classList.remove('fresh'), FRESH_ROW_MS);
+    const focused = DOM.choices.contains(document.activeElement);
+    songSorterFactory.pickAtRandom(id);
+    // The buttons are now hidden: the keyboard carries on from Continue
+    if (focused && timer.holds.has('stopped')) DOM.timerContinue.focus();
+  },
+  onChange: drawTimer
+});
+
+function drawTimer() {
+  const on = timer.seconds > 0 && !state.listView && !timer.holds.has('redo');
+  const stopped = on && timer.holds.has('stopped');
+  DOM.choices.hidden = state.listView || stopped;
+  DOM.timerStopped.hidden = !stopped;
+  DOM.timerRow.hidden = !on || stopped;
+  if (!on) return;
+  DOM.timerBar.value = timer.left / (timer.seconds * 10);
+  DOM.timerLeft.textContent = `${Math.ceil(timer.left / 1000)} s`;
+  DOM.timerPause.textContent = timer.holds.has('paused') ? 'Resume' : 'Pause';
+}
+
+// Both screens' switches and times, kept in step
+function setTimer(on, seconds = DOM.timerSeconds.value) {
+  DOM.timerToggle.checked = DOM.sortTimerToggle.checked = on;
+  DOM.timerSeconds.value = DOM.sortTimerSeconds.value = seconds;
+  DOM.timerSeconds.hidden = DOM.sortTimerSeconds.hidden = !on;
+  timer.setSeconds(on ? Number(seconds) : 0);
+  if (on) state.listView = false;
+}
+
+function continueTimer(e) {
+  timer.answered();
+  // The question that waited behind the note gets the whole time
+  songSorterFactory.setShowAll(false);
+  if (e.detail === 0) DOM.btnA.focus();
+}
+
+function answerBig(selectedLeft, e) {
+  if (performance.now() < guardUntil) return;
+  timer.answered();
+  songSorterFactory.answerShown(selectedLeft);
+  // A tap or click drops focus; a keyboard press keeps it for the next question
+  if (e.detail !== 0) (selectedLeft ? DOM.btnA : DOM.btnB).blur();
 }
 
 // Saving a sort, in progress or finished (SavedSort.js), so it survives a
@@ -563,17 +636,12 @@ const eventHandlers = {
     undoButton: undoAnswer,
     leaveButton: leaveSort,
     // Each answers the question it shows; a second click before the next
-    // question is drawn does nothing. A keyboard press (detail 0) keeps focus
-    // for the next question; a tap or click drops it so the button does not
-    // stay highlighted.
-    btnA: (e) => {
-      songSorterFactory.answerShown(true);
-      if (e.detail !== 0) DOM.btnA.blur();
-    },
-    btnB: (e) => {
-      songSorterFactory.answerShown(false);
-      if (e.detail !== 0) DOM.btnB.blur();
-    },
+    // question is drawn does nothing
+    btnA: (e) => answerBig(true, e),
+    btnB: (e) => answerBig(false, e),
+    timerPause: () => timer.hold('paused', !timer.holds.has('paused')),
+    timerContinue: continueTimer,
+    tickRandom: tickAllRandom,
     restartButton: resetInterface,
     pastMore: () => {
       renderPast(state.currentSongList, true);
@@ -612,6 +680,10 @@ const eventHandlers = {
     sansFontToggle: (e) => setSansFont(e.target.checked),
     sortFocusModeToggle: (e) => state.listView = !e.target.checked,
     sortSansFontToggle: (e) => setSansFont(e.target.checked),
+    timerToggle: (e) => setTimer(e.target.checked),
+    sortTimerToggle: (e) => setTimer(e.target.checked),
+    timerSeconds: (e) => setTimer(true, e.target.value),
+    sortTimerSeconds: (e) => setTimer(true, e.target.value),
     cleanPrefsToggle: (e) => state.useCleanPrefs = e.target.checked,
     resultsCleanPrefsToggle: (e) => state.useCleanPrefs = e.target.checked
   }
@@ -644,6 +716,7 @@ function showInterface(type) {
     DOM[elementKey].hidden = name !== type;
   }
 
+  if (type !== 'sorting') timer.reset();
   updateTitles(type);
   matchHistory(type);
 }
@@ -767,12 +840,16 @@ const run = {view: null, done: null, isRedo: false, redrawn: false};
 
 function follow(sorting, view, done, isRedo = false) {
   Object.assign(run, {view, done, isRedo, redrawn: false});
+  timer.reset();
+  timer.hold('redo', isRedo);
+  DOM.sortTimerToggle.closest('.toggle-row').hidden = isRedo;
   DOM.undoButton.disabled = !songSorterFactory.canUndo();
   sorting.then(done);
 }
 
 function drawQuestions(shown, openCount) {
   renderOpenQuestions(shown, openCount);
+  timer.show(shown[0].id);
   const canUndo = songSorterFactory.canUndo();
   // A disabled button drops the focus: hand it to the first question
   const refocus = !canUndo && document.activeElement === DOM.undoButton;
@@ -785,6 +862,7 @@ function undoAnswer() {
   state.refocusRow = null;
   DOM.pairList.replaceChildren();
   run.redrawn = true;
+  timer.reset();
   songSorterFactory.undoLast({...run.view, showAll: state.listView}).then(run.done);
   // No answers left would not save by itself, and the old save must go
   if (!run.isRedo) scheduleSave();
@@ -828,6 +906,7 @@ function showQuestionView(redraw = true) {
   DOM.pairList.hidden = !state.listView;
   DOM.batchNote.hidden = !state.listView;
   DOM.pairList.replaceChildren();
+  drawTimer();
   state.refocusRow = null;
   if (!redraw) return;
   songSorterFactory.setShowAll(state.listView);
@@ -899,7 +978,7 @@ function lastNumber() {
 function answerFrom(entry) {
   return {
     comparison: entry.comparison, chosen: entry.chosen, rejected: entry.rejected,
-    elapsedTime: entry.elapsedTime ?? null, type: entry.type
+    elapsedTime: entry.elapsedTime ?? null, type: entry.type, ...(entry.random && {random: true})
   };
 }
 
@@ -1306,6 +1385,12 @@ function renderHistory() {
       td.className = className;
       row.append(td);
     }
+    if (entry.random) {
+      const tag = document.createElement('span');
+      tag.className = 'random-tag';
+      tag.textContent = 'random';
+      row.querySelector('.chosen').append(' ', tag);
+    }
     const td = document.createElement('td');
     td.className = 'wrong';
     if (entry.dropped) {
@@ -1320,6 +1405,23 @@ function renderHistory() {
     return row;
   });
   DOM.decisionHistoryBody.replaceChildren(...rows);
+  const random = randomAnswers().length;
+  DOM.randomRow.hidden = random === 0;
+  DOM.randomCount.textContent = `${random} picked at random`;
+}
+
+// The timer's picks still standing
+const randomAnswers = () => fix.log.filter(e => e.random && !e.dropped);
+
+function tickAllRandom() {
+  for (const entry of randomAnswers()) fix.marked.add(entry);
+  for (const box of DOM.resultsInterface.querySelectorAll('.wrong-tick')) {
+    box.checked = fix.marked.has(fix.log[Number(box.dataset.index)]);
+    box.closest('li, tr')?.classList.toggle('marked', box.checked);
+  }
+  renderHistory();
+  updateWhyPanel();
+  updateRedoBar();
 }
 
 // Questions a redo would ask, from a few likely ways of answering it
@@ -1502,6 +1604,14 @@ function initializeApp() {
   if (linkedId) selectList(OWN_ARTIST, linkedId);
 
   showSaveState(savingWorks);
+
+  // The browser may keep the switches' state over a reload
+  setTimer(DOM.timerToggle.checked);
+  // No countdown while nobody can see the question, or behind the import box
+  const holdHidden = () => timer.hold('hidden', document.hidden);
+  document.addEventListener('visibilitychange', holdHidden);
+  new MutationObserver(() => timer.hold('import', !DOM.importModal.hidden))
+    .observe(DOM.importModal, {attributeFilter: ['hidden']});
 
   setupEventListeners();
   setupBackup({

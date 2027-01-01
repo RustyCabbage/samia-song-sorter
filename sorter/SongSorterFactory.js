@@ -85,7 +85,7 @@ export class SongSorterFactory {
       return await sorter.startSorting(snapshot.order, false, {...snapshot, decisions: answers, savedAt: snapshot.lastAnswerAt, first});
     }
     return await sorter.startRedo({
-      order: snapshot.order, kept: previous.redoKept, numberFrom: previous.redoFrom, answers, first,
+      order: snapshot.order, kept: previous.redoKept, numberFrom: previous.redoFrom, answers, first, random: snapshot.random,
       // The first imports in the history are the kept ones
       imports: snapshot.imports.slice(previous.redoKept.filter(d => d.type === 'import').length)
     });
@@ -138,6 +138,13 @@ export class SongSorterFactory {
     if (this.currentSorter) {
       this.currentSorter.handleOption(selectedLeft, id);
     }
+  }
+
+  /**
+   * The timer ran out on question `id`: pick a side at random and mark it
+   */
+  pickAtRandom(id) {
+    this.currentSorter?.handleOption(Math.random() < 0.5, id, true);
   }
 
   /**

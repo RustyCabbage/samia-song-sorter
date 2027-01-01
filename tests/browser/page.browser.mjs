@@ -2271,3 +2271,55 @@ for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
 
 // scripts/check.mjs adds these up, so no part can drop a test unseen
 console.log(`part ${part} has ${inPart} of ${testCount} tests`);
+
+for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
+  test(`the timer picks at random, stops after three, and the picks can be ticked (${name})`, async () => {
+    const { page, context, errors, songs } = await open(viewport);
+    await page.clock.install();
+    await page.locator('#timerToggle').evaluate(el => el.click());
+    assert.ok(await page.locator('#focusModeToggle').isChecked(), 'the timer turns focus mode on');
+    assert.equal(await sideScroll(page), 0, 'selection screen scrolls sideways');
+    await page.click('#startButton');
+    await page.clock.runFor(200);
+    assert.ok(await page.locator('#timerRow').isVisible());
+    assert.equal(await sideScroll(page), 0, 'sorting screen scrolls sideways');
+
+    // Paused, and behind the import box, nothing is picked
+    await page.click('#timerPause');
+    await page.clock.runFor(11000);
+    await page.click('#timerPause');
+    await page.click('#importDecisionsButton');
+    await page.clock.runFor(11000);
+    await page.click('#closeModal');
+    assert.match(await page.locator('#comparison').textContent(), /^Comparison #1 /);
+
+    for (let i = 0; i < 3; i++) await page.clock.runFor(10500);
+    await page.clock.runFor(11000);
+    assert.ok(await page.locator('#timerStopped').isVisible());
+    assert.ok(await page.locator('#choices').isHidden());
+    assert.match(await page.locator('#comparison').textContent(), /^Comparison #4 /);
+    await page.click('#timerContinue');
+    await page.clock.runFor(200);
+    assert.ok(await page.locator('#choices').isVisible());
+
+    // Answer the rest by hand
+    for (let i = 0; i < 100 && !await resultsShown(page); i++) {
+      await page.click('#btnA');
+      await page.clock.runFor(500);
+    }
+    assert.equal((await ranking(page)).length, songs.length);
+    await openHistory(page);
+    assert.equal(await page.locator('.random-tag').count(), 3);
+    assert.equal(await page.locator('#randomCount').textContent(), '3 picked at random');
+    await page.click('#tickRandom');
+    assert.equal(await page.locator('#redoCount').textContent(), '3 answers marked wrong');
+    assert.equal(await sideScroll(page), 0, 'results screen scrolls sideways');
+
+    // A redo has no timer
+    await page.click('#redoButton');
+    await page.clock.runFor(11000);
+    if (!await resultsShown(page)) assert.ok(await page.locator('#timerRow').isHidden());
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}

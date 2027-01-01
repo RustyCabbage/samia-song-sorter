@@ -244,13 +244,14 @@ export function fitsList(saved, songs) {
   if (saved.finished !== undefined) {
     return saved.finished === true && typeof saved.runId === 'string' &&
       saved.decisions === undefined && saved.imports === undefined && saved.percent === undefined &&
+      saved.random === undefined &&
       allSongs(saved.ranking) && Array.isArray(saved.log) && saved.log.every(e => logEntryOk(e, pairOk));
   }
   if (saved.ranking !== undefined || saved.log !== undefined) return false;
   if (!Number.isFinite(saved.percent) || saved.percent < 0 || saved.percent > 100) return false;
   const pairsOk = (pairs) => Array.isArray(pairs) && pairs.every(p =>
     Array.isArray(p) && p.length === 2 && pairOk(p[0], p[1]));
-  return pairsOk(saved.decisions) && pairsOk(saved.imports);
+  return pairsOk(saved.decisions) && pairsOk(saved.imports) && (saved.random === undefined || pairsOk(saved.random));
 }
 
 // One row of a finished sort's history: an answer numbered from 1, or an
@@ -262,7 +263,7 @@ function logEntryOk(entry, pairOk) {
     : entry.type === 'import' && entry.comparison === 'X';
   const flagOk = (flag) => flag === undefined || typeof flag === 'boolean';
   return numbered && (entry.elapsedTime === null || typeof entry.elapsedTime === 'string') &&
-    flagOk(entry.dropped) && flagOk(entry.isNew);
+    flagOk(entry.dropped) && flagOk(entry.isNew) && flagOk(entry.random);
 }
 
 /**
